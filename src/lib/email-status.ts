@@ -7,6 +7,10 @@ import {
   isResendTestSender,
 } from "./services/email-addresses.ts";
 import {
+  describeMailgunEmail,
+  type MailgunEmailStatus,
+} from "./services/email-mailgun.ts";
+import {
   isCaptureEmailDriverAllowed,
   resolveEmailDriver,
 } from "./services/email.ts";
@@ -87,7 +91,8 @@ export type EmailStatus =
       senderAddress: string;
       verified: boolean;
     }
-  | { state: "error"; message: string; senderAddress: string };
+  | { state: "error"; message: string; senderAddress: string }
+  | Extract<MailgunEmailStatus, { state: "mailgun" }>;
 
 /** The parts of the Resend SDK used here. Replaced by a fake in tests. */
 const RESEND_REGIONS = [
@@ -420,6 +425,23 @@ async function inspectEmail({
             onVercel: readEnv(env, "VERCEL") === "1",
             state: "capture_refused",
           },
+    };
+  }
+
+  if (!domainsClient && resolveEmailDriver(env) === "mailgun") {
+    const resolvedSettings = settings ?? (await getSettings(env));
+
+    return {
+      client: null,
+      domainId: null,
+      markReady: noop,
+      status: await describeMailgunEmail({
+        env,
+        markReady:
+          recordReady ??
+          ((ready: boolean) => defaultRecordReady(ready, resolvedSettings)),
+        settings: resolvedSettings,
+      }),
     };
   }
 
