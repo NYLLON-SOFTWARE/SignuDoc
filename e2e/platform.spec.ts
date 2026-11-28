@@ -5,6 +5,7 @@ import pg from "pg";
 
 import { e2eDatabaseUrl } from "../playwright.config";
 import { botCheckHeaders } from "./support/bot-check";
+import { clientAddressHeaders } from "./support/client-address";
 
 // The cleanup route and the sign-in limit, as the running app serves them.
 // What sits underneath (the rate limit statement, the job's lock and its
@@ -68,7 +69,7 @@ test("sign-in attempts are limited, and counted in the database", async ({
 }) => {
   // Its own address, so this does not use up the allowance of the browser
   // in the other test.
-  const headers = { "x-forwarded-for": "203.0.113.77" };
+  const headers = clientAddressHeaders("203.0.113.77");
   const countRows = async () =>
     (
       await database.query<{ total: number }>(

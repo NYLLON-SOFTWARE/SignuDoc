@@ -162,6 +162,15 @@ R2, local Postgres 16), on 2026-11-28, with Next 16.4.6,
 - **Worker size:** `wrangler deploy --dry-run` reports 47.4 MiB uncompressed
   (12.7 MiB gzipped), under the 64 MiB limit.
 
+- **Bot check and client IP.** With `E2E_TURNSTILE=1` (a Turnstile
+  stand-in; the real service is not reachable from the test machine) the
+  suite passes on Node and on the Worker, 26 of 26, including requests
+  refused for a missing or made-up token. Without it, 24 pass and the two
+  Turnstile tests are skipped. Tests that need an address of their own now
+  set `CF-Connecting-IP` as well as `X-Forwarded-For`
+  (`e2e/support/client-address.ts`), since the Worker no longer trusts the
+  latter.
+
 To run the e2e suite against the Worker, run
 `E2E_TARGET=cloudflare npm run test:e2e`. It builds with `build:cloudflare`,
 serves with `opennextjs-cloudflare preview`, keeps files in a local R2 bucket,

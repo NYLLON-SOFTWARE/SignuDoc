@@ -7,6 +7,7 @@ import {
   e2eSetupToken,
 } from "../playwright.config";
 import { botCheckHeaders } from "./support/bot-check";
+import { clientAddressHeaders } from "./support/client-address";
 import { extractLink, extractLinks, waitForEmail } from "./support/outbox";
 import { totpCode } from "./support/totp";
 import { startEmbedParent } from "./support/embed-parent";
@@ -2459,7 +2460,7 @@ test("two-step sign-in: an administrator sets it up and requires it of everyone"
     const context = await browser.newContext({
       // Better Auth allows three sign-ins per address in ten seconds. Each
       // browser here gets its own address so the steps do not race it.
-      extraHTTPHeaders: { "x-forwarded-for": "198.51.100.21" },
+      extraHTTPHeaders: clientAddressHeaders("198.51.100.21"),
     });
     const adminPage = await context.newPage();
 
@@ -2483,7 +2484,7 @@ test("two-step sign-in: an administrator sets it up and requires it of everyone"
     const context = await browser.newContext({
       // Better Auth allows three sign-ins per address in ten seconds. Each
       // browser here gets its own address so the steps do not race it.
-      extraHTTPHeaders: { "x-forwarded-for": "198.51.100.22" },
+      extraHTTPHeaders: clientAddressHeaders("198.51.100.22"),
     });
     const memberPage = await context.newPage();
 
