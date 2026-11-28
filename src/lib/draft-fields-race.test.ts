@@ -50,6 +50,7 @@ type MockSigner = {
   email: string;
   envelopeId: string;
   id: string;
+  language?: string | null;
   lastNotifiedAt: number | null;
   lastNudgedAt: number | null;
   name: string;
@@ -522,7 +523,10 @@ function createDraftDb() {
         signer.signatureMeaning = (values[10] as string | null) ?? null;
       }
       signer.signingStep = Number(values[11]);
-      signer.role = values[12] as MockSigner["role"];
+      if (values[12]) {
+        signer.language = (values[13] as string | null) ?? null;
+      }
+      signer.role = values[14] as MockSigner["role"];
 
       return queryResult([], 1);
     }
@@ -564,6 +568,7 @@ function createDraftDb() {
         email: String(values[3]),
         envelopeId: String(values[1]),
         id: String(values[0]),
+        language: (values[12] as string | null) ?? null,
         lastNotifiedAt: null,
         lastNudgedAt: null,
         name: String(values[2]),

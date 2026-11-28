@@ -399,6 +399,24 @@ function createFakeAuditDb() {
     }
 
     if (
+      sql.startsWith("UPDATE signers SET language = COALESCE(language, $1)")
+    ) {
+      // The language layer freezes the install default into draft signers
+      // when the envelope is sent. This test does not assert languages, so
+      // accepting the statement is enough.
+      return queryResult([], 1);
+    }
+
+    if (
+      sql.startsWith("UPDATE signers SET language = NULL") ||
+      sql.startsWith("UPDATE signers SET language = $1")
+    ) {
+      // Restoring the draft languages during the rollback after a failed
+      // invitation. Languages are not asserted here.
+      return queryResult([], 1);
+    }
+
+    if (
       sql.includes("webhook_deliveries") ||
       sql.includes("webhook_endpoints")
     ) {
