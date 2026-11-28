@@ -132,8 +132,14 @@ R2, local Postgres 16), on 2026-11-28, with Next 16.4.6,
   export to the backup bucket and copied 83 files from the files bucket.
 - **Hyperdrive.** With the binding set (`localConnectionString`) and no
   `DATABASE_URL`, repeated database-backed requests succeed.
-- **Unit tests:** 595 of 595 pass, including new tests for the R2 driver
-  (concurrent `keepExisting`) and the R2 backup store (multipart part sizes).
+- **Unit tests:** 598 of 598 pass, including new tests for the R2 driver
+  (concurrent `keepExisting`), the R2 backup store (multipart part sizes)
+  and the zero-copy update helpers. The database tests (`npm run test:db`)
+  pass, 428 of 428.
+- **After the seal-path rework** the e2e suite passes again on Node (24 of 24) and on the Worker. One Worker run had the first test time out before
+  sealing: "Send envelope" was clicked before the page had hydrated, on a
+  cold Worker. It passed when run again, and the other 23 passed, sealing
+  included.
   `npm run typecheck`, lint and Prettier pass. `next build` plus
   `scripts/check-function-traces.ts` still pass for the Vercel build.
 - **Worker size:** `wrangler deploy --dry-run` reports 47.4 MiB uncompressed
@@ -148,142 +154,109 @@ has no disk for the capture driver to write to (`EMAIL_CAPTURE_URL`).
 ## Memory
 
 A Worker isolate has **128 MB**, shared by every request it is handling,
-including ArrayBuffers and WebAssembly memory. Sealing holds several copies of
-the PDF at once: the source bytes, pdf-lib's parsed document, the saved bytes,
-the copy `@signpdf` signs, and the signed result.
+including ArrayBuffers and WebAssembly memory. A seal holds copies of the PDF
+in memory, so large PDFs are the risk. The seal path has been reworked to
+make far fewer copies; see [PDF copies in the seal path](#pdf-copies-in-the-seal-path).
 
-This was measured under Node (same V8) by rendering, stamping and sealing a
-PDF with a 3072-bit RSA seal. It compares peak RSS under very frequent GC
-(`--gc-interval`) with and without the render step. These are estimates, not
-workerd measurements:
+This was measured under Node (same V8): rendering, stamping and sealing a
+200-page PDF with four signers with CJK and Latin names. The figure is peak
+RSS under very frequent GC (`--gc-interval=2000`), with and without the
+render step, after the fonts are warm. RSS includes memory the allocator has
+not handed back yet, so these are upper bounds. They are not workerd
+measurements.
 
-| Source PDF       | Signer names | Extra peak memory for the render and seal |
-| ---------------- | ------------ | ----------------------------------------- |
-| 1 MB, 10 pages   | Latin        | ~30 MB                                    |
-| 1 MB, 10 pages   | CJK          | ~53 MB (the CJK font adds ~23 MB)         |
-| 19 MB, 200 pages | Latin        | ~165 MB                                   |
-| 19 MB, 200 pages | CJK          | ~179 MB                                   |
+| Source PDF | Seal                                 | Extra peak memory | CPU    |
+| ---------- | ------------------------------------ | ----------------- | ------ |
+| 1 MB       | default (self-signed, no timestamp)  | ~60 MB            | ~0.6 s |
+| 19 MB      | default                              | **~87 MB**        | ~1.0 s |
+| 1 MB       | B-LTA (CA seal, timestamp, OCSP/CRL) | ~79 MB            | ~0.7 s |
+| 19 MB      | B-LTA                                | **~125 MB**       | ~1.2 s |
+
+Before the rework, the 19 MB cases were about 168 MB and 324 MB.
 
 That is on top of the app's own baseline in the isolate. So:
 
-- **Typical documents (a few MB) should fit.**
-- **PDFs near the 20 MB upload limit will very likely fail** with error 1102
-  (exceeded memory), and concurrent seals in one isolate make it worse.
+- **Typical documents (a few MB) should fit**, with either seal.
+- **A default seal of a PDF near the 20 MB limit may fit**, but with little
+  room to spare, and not with two at once in one isolate.
+- **A B-LTA seal of a large PDF will very likely fail** with error 1102
+  (exceeded memory).
 
 Before production, measure on a real deployment (`wrangler tail`, watching for
-`exceededMemory`). Then pick one of:
+`exceededMemory`). Then, if needed:
 
-1. Lower the upload limit on Workers (`MAX_UPLOAD_SIZE_BYTES`, currently 20 MB)
-   to what the measurements allow, perhaps 5–8 MB. This is the simplest option.
-2. Cut the copies of the PDF made while sealing. See
-   [PDF copies in the seal path](#pdf-copies-in-the-seal-path): the default
-   seal holds about six copies at its peak, and about four of them can go.
-   This helps every platform.
-3. Move finalisation of large envelopes to a Container (or a Queue consumer
+1. Lower the upload limit on Workers (`MAX_UPLOAD_SIZE_BYTES`, currently
+   20 MB), especially with a CA seal or `SEAL_TIMESTAMP_URL`.
+2. Move finalisation of large envelopes to a Container (or a Queue consumer
    that hands off to one), keeping the rest on Workers.
 
-CPU looked fine: the 19 MB CJK seal took about 1.1 s of CPU under Node, well
-inside the configured 300 s.
+The CPU time is far inside the configured 300 s.
 
 ## PDF copies in the seal path
 
 Below, S is the size of the PDF. A copy counts towards the 128 MB while
 something still references it, so what matters is how many are alive at
-once (the peak), not how many are made in total. The counts come from
-reading the code (as of v0.9.2), and they agree with the measurements above.
-A 19 MB seal used about 165 MB more, which is six copies plus GC slack.
+once (the peak), not how many are made in total.
 
-### The default seal (self-signed seal, no `SEAL_TIMESTAMP_URL`)
+### What changed
 
-| #   | Step                                              | Where                  | New copy | Freed before the peak?                                                                                  |
-| --- | ------------------------------------------------- | ---------------------- | -------- | ------------------------------------------------------------------------------------------------------- |
-| 1   | Read the source                                   | `pdf-finalize.ts:2509` | S        | No: `sourcePdfObject` stays in scope until the seal returns                                             |
-| 2   | Parse                                             | `pdf-finalize.ts:2517` | ~S       | No. pdf-lib's `ByteStream.slice` is `Uint8Array.slice`, so **every stream is copied** out of the source |
-| 3   | Save with placeholder                             | `pdf-seal.ts:409`      | S        | No                                                                                                      |
-| 4   | `Buffer.from(unsigned)`                           | `pdf-seal.ts:411`      | S        | No (an argument to `sign`)                                                                              |
-| 5   | `@signpdf` `convertBuffer` (`Buffer.from` again)  | `@signpdf/utils`       | S        | Yes, after 6                                                                                            |
-| 6   | Write `/ByteRange` (`Buffer.concat`)              | `@signpdf/signpdf`     | S        | Yes, after 7                                                                                            |
-| 7   | Cut out the placeholder to hash (`Buffer.concat`) | `@signpdf/signpdf`     | S        | Yes, after 8                                                                                            |
-| 8   | Put the signature in (`Buffer.concat`)            | `@signpdf/signpdf`     | S        | No: the result                                                                                          |
-| 9   | `new Uint8Array(signed)`                          | `pdf-seal.ts:416`      | S        | No: the result                                                                                          |
+All of these help every platform, not only Workers, and none changes what is
+written into a sealed PDF.
 
-That is **9 S allocated and about 6 S alive at the peak**. The audit
-certificates are separate small documents, but they are rendered while the
-signed PDF (S) is still held for the return value.
+1. **The seal is signed in place, not with `@signpdf`'s `SignPdf`**
+   (`pdf-seal.ts`).
+   - `prepareSealedPdf` adds the placeholder, saves once, and writes the byte
+     range into the saved bytes.
+   - `buildCadesSignature` hashes the two ranges around the slot in turn
+     (`SignedContent` takes views).
+   - `fillSealSignature` writes the CMS into the slot.
 
-### With a certificate-authority seal or a timestamp server (LTV)
+   Before, `Buffer.from(unsigned)`, `@signpdf`'s input copy, its three
+   `Buffer.concat`s, our signer's `new Uint8Array(content)` and
+   `new Uint8Array(signed)` each copied the whole file: 7 S. Now there are
+   none.
 
-Each incremental update (`pdf-incremental.ts`) copies the whole file several
-times:
+2. **The source bytes are let go once parsed** (`loadSourcePdf` in
+   `pdf-finalize.ts`). pdf-lib copies every stream it reads (its
+   `ByteStream.slice` is `Uint8Array.slice`), so the bytes are no longer
+   needed. Before, they were held until the seal returned.
+3. **The incremental-update helpers do not copy the file**
+   (`pdf-incremental.ts`).
+   - They search a `Buffer` view of it and decode only short pieces:
+     `readTrailer` from `startxref` on, and `findSignatures` a window around
+     each `/ByteRange`.
+   - `prepareSignedUpdate` returns `signedRanges` (views) instead of a
+     concatenated `signedContent`.
+   - `appendSignedUpdate` signs its own update in place. `fillSignature`
+     still returns a copy, because its callers (provider signing) pass bytes
+     they keep.
 
-- `findSignatures` (`:353`) and `readTrailer` (`:99`) each make a full
-  `Buffer.from` copy, then a full `latin1` string (another S).
-- `loadLatest` (`:395`) parses the whole document with pdf-lib again (~S, and
-  the CPU) just to read the catalog, the DSS and the highest object number.
-- `appendIncrementalUpdate` (`:150`, `:214`) copies the input into `parts`,
-  concatenates, then copies that into a new `Uint8Array` (3 S).
-- `prepareSignedUpdate` (`:239`–`:265`) and `fillSignature` (`:277`–`:311`)
-  add a `Buffer.from` copy, a full `latin1` string, a `new Uint8Array` copy,
-  and a `Buffer.concat` of the signed ranges (about 7 S between them).
-- With `SEAL_TIMESTAMP_URL`, `clonePdf` (`seal-identity.ts:406`) saves and
-  re-parses the document (2 S) while the original is still alive, so the
-  seal can be retried without a timestamp.
+   Before, each update made 7–10 full copies or full-size strings.
 
-Most of this is short-lived between steps, but the caller still holds the
-source and the parsed document (2 S) the whole time. So the peak for each
-step is about 2 S plus 4–6 S, and B-LTA allocates 30–40 S in total.
+4. **`clonePdf` is gone** (`seal-identity.ts`). The placeholdered file is
+   saved once and signed with a timestamp. If the time-stamping service
+   fails, the same bytes are signed without one. Before, the document was
+   saved and re-parsed (2 S), and that copy was held beside the original.
+5. **Email attachments are not copied** before Resend encodes them
+   (`email.ts`). Resend reads a `Uint8Array` through a view. That is 1 S
+   fewer per message. The base64 and JSON encoding still come with Resend's
+   API.
 
-### The completion email (same request)
+### What is left
 
-Messages go one at a time (Resend's batch endpoint takes no attachments).
-For each one, `buildResendPayload` copies every attachment
-(`email.ts:162`, S), Resend base64-encodes it (1.33 S), and the JSON body and
-its encoding add about 2.7 S. With the signed PDF still held, **each send
-peaks at about 5–6 S**, once per recipient.
-
-### What can go
-
-In order of value for effort. All of these help every platform, not only
-Workers.
-
-1. **Sign in place instead of with `@signpdf`.** Write `/ByteRange` and then
-   the signature hex directly into the saved bytes (same length, padded),
-   and hash the two ranges with `createHash().update(a).update(b)` instead
-   of concatenating them. `buildCadesSignature` would take its content as
-   chunks. The repo already has most of this logic in
-   `prepareSignedUpdate` / `fillSignature`. This removes steps 4–9 except
-   the saved bytes themselves: **about 5 S fewer allocations, peak about
-   6 S → 3 S**.
-2. **Release the source bytes after parsing** (pdf-lib has copied what it
-   needs): **−1 S at the peak**, so about 2 S with item 1.
-3. **Make the incremental helpers zero-copy where they can.**
-   - Use `Buffer` views (`Buffer.from(b.buffer, b.byteOffset, b.byteLength)`)
-     instead of copies, and return `Buffer`s as they are (they already are
-     `Uint8Array`s).
-   - Look for the placeholder only in the appended update.
-   - Have `readTrailer` decode from `startxref` on, and have `findSignatures`
-     find `/ByteRange` with `Buffer.indexOf` rather than a full string.
-   - Fill the signature in place.
-
-   That is **about 8–10 S fewer allocations** per LTV run.
-
-4. **Drop `clonePdf`.** Save the document with its placeholder once, sign
-   those bytes with the timestamp, and if the timestamp server fails, sign
-   the same bytes without one. **−2 S held** during a timestamped seal.
-5. **Drop `Buffer.from(attachment.content)` in `buildResendPayload`.**
-   Resend already reads a `Uint8Array` through a view. **−1 S per message.**
-   The base64 and JSON encoding come with Resend's API. On Workers, consider
-   making `MAX_ATTACHMENT_BYTES` (25 MB) configurable and lower, so large
-   documents go out as links.
-6. Later: replace `loadLatest`'s full pdf-lib parse with a reader for just
-   the trailer, catalog and DSS. This saves ~S and real CPU, but it is a
-   bigger change to code that has to be right.
-
-With 1–5 the default seal should peak at about 2 S (the parsed document and
-the output) instead of about 6 S: about 40 MB instead of about 115 MB for a
-19 MB PDF, before the app's baseline. These are estimates; measure again
-after the change. Items 1–5 are small, local and covered by the existing
-seal and LTV tests, so they would make a good upstream PR on their own.
+- **The default seal:** the parsed document (~S) and the saved file (S),
+  plus pdf-lib's working memory while it parses and saves.
+- **LTV:** `loadLatest` still parses the whole file with pdf-lib to read the
+  catalog, the DSS and the highest object number (~S each time, twice for
+  B-LTA). Each update writes the longer file to new memory (S), which it
+  has to. A reader for just the trailer, catalog and DSS would save the parse
+  and its CPU. That is a bigger change to code that has to be right.
+- **Email:** each message still holds the base64 and JSON encoding of its
+  attachments (about 2.7 S). On Workers, consider making
+  `MAX_ATTACHMENT_BYTES` (25 MB) configurable and lower, so large documents
+  go out as links.
+- `@signpdf/signpdf` is no longer imported (`@signpdf/placeholder-pdf-lib`
+  and `@signpdf/utils` still are). It can be dropped from `package.json`.
 
 ## D1 instead of Postgres
 
