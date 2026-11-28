@@ -1,6 +1,7 @@
-// The requests that Vercel BotID vouches for. The browser adds a proof to
-// each of these (src/instrumentation-client.ts) and the server checks it
-// (src/lib/security/botid.ts), so both sides read this one list. A request
+// The requests the bot check (Vercel BotID or Cloudflare Turnstile) vouches
+// for. The browser adds a proof to each of these
+// (src/instrumentation-client.ts) and the server checks it
+// (src/lib/security/bot-protection.ts), so both sides read this one list. A request
 // the browser does not mark is treated as a bot by the server, which is why
 // the two must never drift apart.
 //

@@ -49,9 +49,28 @@ function resolveBlobUploadSource() {
   return `${apiUrl.replace(/\/+$/, "")}/`;
 }
 
+/** The origin Turnstile is served from, or false when it is off. */
+function turnstileSource(): string | false {
+  if (!process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY) {
+    return false;
+  }
+
+  try {
+    return new URL(
+      process.env.NEXT_PUBLIC_TURNSTILE_SCRIPT_URL ||
+        "https://challenges.cloudflare.com/turnstile/v0/api.js",
+    ).origin;
+  } catch {
+    return "https://challenges.cloudflare.com";
+  }
+}
+
 function buildContentSecurityPolicy(frameAncestors: string) {
   const preview = isVercelPreview();
   const botProtection = process.env.NEXT_PUBLIC_BOTID === "1";
+  // Turnstile's script and its challenge frame come from Cloudflare (or,
+  // in the end-to-end test, from a stand-in).
+  const turnstile = turnstileSource();
   const directives: Array<[name: string, sources: Array<string | false>]> = [
     ["default-src", ["'self'"]],
     ["base-uri", ["'self'"]],
@@ -93,7 +112,8 @@ function buildContentSecurityPolicy(frameAncestors: string) {
         // Not yet confirmed against a live deployment; see the note on
         // BotID in docs/self-hosting.md.
         botProtection && "'self'",
-        !preview && !botProtection && "'none'",
+        turnstile,
+        !preview && !botProtection && !turnstile && "'none'",
       ],
     ],
     ["worker-src", ["'self'", "blob:"]],
@@ -108,6 +128,7 @@ function buildContentSecurityPolicy(frameAncestors: string) {
         "'unsafe-inline'",
         !isProductionEnvironment() && "'unsafe-eval'",
         preview && "https://vercel.live",
+        turnstile,
       ],
     ],
   ];

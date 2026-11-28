@@ -29,6 +29,14 @@ export const e2eSetupToken = "e2e-setup-token";
 // bucket and emails handed to e2e/support/outbox-receiver.ts.
 const onCloudflare = process.env.E2E_TARGET === "cloudflare";
 const outboxPort = Number(process.env.E2E_OUTBOX_PORT ?? port + 2);
+// E2E_TURNSTILE=1 turns on the Turnstile bot check, against a stand-in
+// (e2e/support/turnstile-stand-in.ts), so every protected request in the
+// test also proves the browser attached a token the server accepted.
+const withTurnstile = process.env.E2E_TURNSTILE === "1";
+
+export const e2eTurnstilePort = Number(
+  process.env.E2E_TURNSTILE_PORT ?? port + 3,
+);
 // A stand-in for eID Easy, so the test can sign with a qualified
 // certificate in the signer's own name without the real service.
 const providerPort = Number(process.env.E2E_PROVIDER_PORT ?? port + 1);
@@ -57,6 +65,15 @@ const appEnv: Record<string, string> = {
   // The webhook receiver in the test listens on 127.0.0.1.
   WEBHOOK_ALLOW_PRIVATE_URLS: "1",
 };
+
+if (withTurnstile) {
+  const standIn = `http://127.0.0.1:${String(e2eTurnstilePort)}`;
+
+  appEnv.TURNSTILE_SITE_KEY = "e2e-site-key";
+  appEnv.TURNSTILE_SECRET_KEY = "e2e-turnstile-secret";
+  appEnv.TURNSTILE_SCRIPT_URL = `${standIn}/turnstile/v0/api.js`;
+  appEnv.TURNSTILE_VERIFY_URL = `${standIn}/turnstile/v0/siteverify`;
+}
 
 if (onCloudflare) {
   // Workers have no disk: files go to the local R2 bucket and emails to the
@@ -127,6 +144,18 @@ export default defineConfig({
       timeout: 60_000,
       url: `http://127.0.0.1:${String(providerPort)}/health`,
     },
+    ...(withTurnstile
+      ? [
+          {
+            command:
+              "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON e2e/support/turnstile-stand-in.ts",
+            env: { E2E_TURNSTILE_PORT: String(e2eTurnstilePort) },
+            reuseExistingServer: false,
+            timeout: 60_000,
+            url: `http://127.0.0.1:${String(e2eTurnstilePort)}/health`,
+          },
+        ]
+      : []),
     ...(onCloudflare
       ? [
           {

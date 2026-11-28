@@ -39,4 +39,7 @@
   // Set as secrets (wrangler secret put): BETTER_AUTH_SECRET, DATABASE_URL
   // (if not using Hyperdrive), RESEND_API_KEY, CRON_SECRET, SETUP_TOKEN, ...
   // Set as vars: APP_URL. STORAGE_DRIVER defaults to "r2" on Workers.
+  // Bot check (optional): TURNSTILE_SECRET_KEY as a secret, and
+  // TURNSTILE_SITE_KEY in the environment of `npm run build:cloudflare`,
+  // since the browser's copy is fixed when the app is built.
 }

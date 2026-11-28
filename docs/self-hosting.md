@@ -131,7 +131,8 @@ A deployment made with the button needs no environment variables. These are ther
 | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `SETUP_TOKEN`                                       | A secret the setup page asks for. See [Lock down a new install](#lock-down-a-new-install).                                                                                                             |
 | `CRON_SECRET`                                       | Closes the daily cleanup route to everyone but Vercel's own cron call. See [Daily cleanup](#daily-cleanup).                                                                                            |
-| `BOTID`                                             | `1` turns on Vercel BotID for sign-in, sign-up and setup. See [Bot protection](#bot-protection).                                                                                                       |
+| `BOTID`                                             | `1` turns on Vercel BotID (Vercel only). See [Bot protection](#bot-protection).                                                                                                                        |
+| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`        | Turn on Cloudflare Turnstile instead, on any host. The site key is read when the app is built. See [Bot protection](#bot-protection).                                                                  |
 | `RESEND_FROM_EMAIL`, `SUPPORT_EMAIL`                | Fix the sender and support addresses from the environment instead of in Settings.                                                                                                                      |
 | `BETTER_AUTH_SECRET`                                | Your own secret for signing sessions. Without it one is derived from the database password, so changing that password signs everyone out.                                                              |
 | `APP_URL`                                           | The site's public address, if it should not be the project's production domain.                                                                                                                        |
@@ -330,11 +331,19 @@ Sign-in, sign-up, password reset, the signing pages, uploads and sending are rat
 
 ## Bot protection
 
-The app can use [Vercel BotID](https://vercel.com/docs/botid), an invisible check that a request comes from a real browser, on the requests a script would go for: creating an account, signing in, asking for a password reset or verification email, the contact form and first-run setup.
+The app can check that a request comes from a person's browser on the requests a script would go for: creating an account, signing in, asking for a password reset or verification email, the contact form and first-run setup. It is off by default, and offers two providers. Pick one; if both are set, BotID is used.
 
-It is off by default. To turn it on, set `BOTID=1` on a Vercel deployment and redeploy; the setting is read when the app is built. BotID's basic check is free on every Vercel plan, and its deeper check is a paid option you switch on in the Vercel dashboard. It does nothing anywhere other than Vercel.
+**[Vercel BotID](https://vercel.com/docs/botid)**, on Vercel only: set `BOTID=1` and redeploy; the setting is read when the app is built. BotID's basic check is free on every Vercel plan, and its deeper check is a paid option you switch on in the Vercel dashboard. It is opt-in for now because it has not yet been proven against a live Vercel deployment. If you turn it on, try signing in from a private window straight away, and remove `BOTID` and redeploy if that fails.
 
-It is opt-in for now because it has not yet been proven against a live Vercel deployment. If you turn it on, try signing in from a private window straight away, and remove `BOTID` and redeploy if that fails. A check that cannot reach Vercel lets the request through, so an outage on that side does not lock people out; the rate limits apply either way.
+**[Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/)**, on any host (Vercel, Cloudflare Workers, your own server), and free:
+
+1. In the Cloudflare dashboard, under Turnstile, add a widget for your site's hostname, in **Managed** mode.
+2. Set `TURNSTILE_SITE_KEY` to its site key and `TURNSTILE_SECRET_KEY` to its secret key, then build and deploy again: the site key is read when the app is built, the secret when it runs.
+3. Try signing in from a private window straight away.
+
+The check is invisible unless Turnstile wants the visitor to do something, when a small box appears at the foot of the page. It needs the browser to load Turnstile from `challenges.cloudflare.com`, which the Content Security Policy then allows. Turnstile is not tested against Cloudflare from this repository's own tests (they use a stand-in), so treat the first sign-in on a new install as the check that it works. Cloudflare's [test keys](https://developers.cloudflare.com/turnstile/troubleshooting/testing/) let you try it on a staging site first.
+
+With either provider, a check that cannot be made (the provider is unreachable, or its secret is missing or wrong) lets the request through and is logged as `bot_check_unavailable`, so a mistake or an outage on that side does not lock people out. A request that fails the check gets a message asking the person to reload the page. The rate limits apply either way.
 
 ## Hosted mode
 

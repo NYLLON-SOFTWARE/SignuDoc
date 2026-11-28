@@ -15,6 +15,8 @@ const { version } = JSON.parse(readFileSync("./package.json", "utf8")) as {
 const buildingForCloudflare =
   process.env.SIGNUDOC_DEPLOY_TARGET === "cloudflare";
 
+const botIdOn = process.env.VERCEL === "1" && process.env.BOTID === "1";
+
 const nextConfig: NextConfig = {
   env: {
     NEXT_PUBLIC_SIGNUDOC_VERSION: version,
@@ -22,8 +24,17 @@ const nextConfig: NextConfig = {
     // code that adds its proof and the server code that checks it cannot
     // disagree. It only works on Vercel, and is opt-in with BOTID=1. See
     // src/lib/security/botid.ts.
-    NEXT_PUBLIC_BOTID:
-      process.env.VERCEL === "1" && process.env.BOTID === "1" ? "1" : "",
+    NEXT_PUBLIC_BOTID: botIdOn ? "1" : "",
+    // Cloudflare Turnstile instead, on any platform, when a site key is set
+    // (and BotID is not on). The secret, TURNSTILE_SECRET_KEY, is read at
+    // run time by the server only. See src/lib/security/bot-protection.ts.
+    NEXT_PUBLIC_TURNSTILE_SITE_KEY: botIdOn
+      ? ""
+      : (process.env.TURNSTILE_SITE_KEY?.trim() ?? ""),
+    // Where the Turnstile script is loaded from. Only the end-to-end test
+    // changes it, to a stand-in; leave it unset.
+    NEXT_PUBLIC_TURNSTILE_SCRIPT_URL:
+      process.env.TURNSTILE_SCRIPT_URL?.trim() ?? "",
   },
   experimental: {
     // Every request passes through the Proxy (src/proxy.ts), and Next.js

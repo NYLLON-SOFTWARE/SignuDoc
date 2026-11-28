@@ -124,8 +124,9 @@ Notes on each:
   fall through to self-hosted behaviour. That is the behaviour wanted:
   `EMAIL_DRIVER=capture` is still refused for a deployed site, and
   `WEBHOOK_ALLOW_PRIVATE_URLS` / `EMBED_ALLOW_HTTP_ORIGINS` only apply when set.
-  BotID stays off. It only works on Vercel; Turnstile would be the
-  Cloudflare equivalent.
+  BotID only works on Vercel; on Workers, turn on Cloudflare Turnstile
+  instead (`TURNSTILE_SITE_KEY` when building, `TURNSTILE_SECRET_KEY` as a
+  secret). See "Bot protection" in docs/self-hosting.md.
 
 ## What was tested
 
@@ -479,6 +480,5 @@ Cloudflare.
   `docs/soc2/vendor-duties.md`) still list Vercel, Neon and Blob. An audited
   install on Cloudflare needs Workers, R2 and Hyperdrive added, and the
   outbound HTTP note above.
-- **BotID** has no Cloudflare equivalent wired up (Turnstile would be one).
 - **Cloudflare Email Sending** as an alternative to Resend is a future
   "nice to have" (see [Email](#email-resend-and-cloudflare-email-sending)).

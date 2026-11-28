@@ -4,7 +4,7 @@ import {
   ContactSubmissionError,
   submitPublicContactMessage,
 } from "@/lib/contact";
-import { rejectBots } from "@/lib/security/botid";
+import { rejectBots } from "@/lib/security/bot-protection";
 import { logRouteError, logSecurityEvent } from "@/lib/security/logging";
 import {
   applyRateLimit,
