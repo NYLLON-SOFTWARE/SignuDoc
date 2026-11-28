@@ -18,7 +18,9 @@
   ],
   // Postgres through Hyperdrive. Without it the app connects to
   // DATABASE_URL directly, which is fine locally but opens a new connection
-  // to the database on every request in production.
+  // to the database on every request in production. Create it with
+  // --caching-disabled: Hyperdrive's query cache would serve stale reads
+  // (sessions, permissions, envelope state) for up to a minute after a write.
   // "hyperdrive": [
   //   {
   //     "binding": "HYPERDRIVE",

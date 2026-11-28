@@ -34,9 +34,17 @@ through Hyperdrive) before each deploy, as on any other host.
 2. **R2 buckets:** `wrangler r2 bucket create signudoc-files` and
    `wrangler r2 bucket create signudoc-backups`. Use separate buckets: the
    second one holds the daily backup.
-3. **Hyperdrive:** `wrangler hyperdrive create signudoc --connection-string=<direct Postgres URL>`,
+3. **Hyperdrive, with query caching off:**
+   `wrangler hyperdrive create signudoc --connection-string=<direct Postgres URL> --caching-disabled`,
    then uncomment the `hyperdrive` block in `wrangler.jsonc` and fill in the ID.
-   Neon and any other Postgres work.
+   Neon and any other Postgres work. **Caching must be off.** Hyperdrive caches
+   read queries for 60 seconds by default, and a write does not invalidate the
+   cache. SignuDoc would then read stale sessions, permissions and envelope
+   state, for example a signer's status just after they signed.
+   (`wrangler hyperdrive update <id> --caching-disabled` fixes an existing
+   one.) Set the Worker's `placement` to the database's region as well
+   (`"placement": { "region": "aws:us-east-1" }`, say), because a page runs
+   many queries one after another.
 4. **Variables and secrets.** Set `APP_URL` as a var. Set these with
    `wrangler secret put`: `BETTER_AUTH_SECRET` (required, because there is no
    `DATABASE_URL` password to derive one from), `RESEND_API_KEY`,
@@ -425,8 +433,37 @@ Cloudflare.
 
 - **No deploy to Cloudflare yet.** Still to check on the real platform:
   memory (above), **startup time** (1 s limit; the bundle is 47 MiB, and
-  `wrangler versions upload` reports it), real Hyperdrive against Neon, remote
-  R2, and Cron Triggers on schedule.
+  `wrangler versions upload` reports it), real Hyperdrive against Neon
+  (latency with and without `placement`), remote R2, and Cron Triggers on
+  schedule.
+- **`SEAL_P12_BASE64` may not fit in a Workers secret.** Secrets are limited
+  to 5 KB each, and a certificate authority's PKCS#12 with its chain is often
+  larger once base64-encoded. The self-signed default is not affected. Reading
+  the file from the R2 bucket (or splitting it across secrets) would fix it.
+- **The request proxy runs on OpenNext's experimental Node middleware
+  support.** Watch it on upgrades. The fallback is an Edge `middleware.ts`.
+- **Deploy pipeline.** Vercel runs the migrations in its build command
+  (`vercel.json`). On Cloudflare, the pipeline (Workers Builds or a GitHub
+  Action) must run `node db/migrate.mjs` against the direct database URL
+  before `npm run deploy:cloudflare`. `update-signudoc.yml` assumes Vercel
+  deploys every push. Preview deployments need their own database and
+  buckets, or they work on production's.
+- **CI.** Nothing builds the Worker in `ci.yml` yet. A job running
+  `npm run build:cloudflare` and `E2E_TARGET=cloudflare npm run test:e2e`
+  would catch upstream changes that break it.
+- **Logs to a SIEM.** The docs describe Vercel log drains. On Cloudflare the
+  same JSON lines go to Workers Logs (`observability` is on in
+  `wrangler.jsonc`). Ship them on with Workers Logpush, a Tail Worker, or
+  OpenTelemetry export.
+- **Client IP.** Off Vercel the app reads `x-forwarded-for` from its end,
+  which is correct behind Cloudflare. Preferring `cf-connecting-ip` on
+  Workers would be simpler and harder to get wrong.
+- **Files in `public/`** are served as static assets without going through
+  the proxy, so they miss its security headers (CSP and the rest). That is
+  low risk for static files; an assets `_headers` file could add them.
+- **Setup and Settings copy** have Vercel-specific guidance (`onVercel`), and
+  on Workers fall back to the generic self-hosting text. The signer privacy
+  page names Vercel Blob and Resend as processors.
 - **Bundle trimming.** The upload includes WASM the server never uses
   (`playwright-core`'s webp codec, pdfjs's jbig2, a second HarfBuzz build).
   There is headroom, but trimming it would help startup time.
