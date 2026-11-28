@@ -4,6 +4,7 @@ import { expect, test } from "@playwright/test";
 import pg from "pg";
 
 import { e2eDatabaseUrl } from "../playwright.config";
+import { botCheckHeaders } from "./support/bot-check";
 
 // The cleanup route and the sign-in limit, as the running app serves them.
 // What sits underneath (the rate limit statement, the job's lock and its
@@ -80,7 +81,7 @@ test("sign-in attempts are limited, and counted in the database", async ({
   for (let attempt = 0; attempt < 4; attempt += 1) {
     const response = await request.post("/api/auth/sign-in/email", {
       data: { email: "nobody@example.com", password: "not-the-password" },
-      headers,
+      headers: { ...headers, ...botCheckHeaders() },
     });
 
     statuses.push(response.status());

@@ -6,6 +6,7 @@ import {
   e2eOutboxDir,
   e2eSetupToken,
 } from "../playwright.config";
+import { botCheckHeaders } from "./support/bot-check";
 import { extractLink, extractLinks, waitForEmail } from "./support/outbox";
 import { totpCode } from "./support/totp";
 import { startEmbedParent } from "./support/embed-parent";
@@ -101,7 +102,10 @@ test("a new install is set up, a sender sends a PDF and a recipient signs it", a
           name: "Olive Outsider",
           password: PASSWORD,
         },
-        headers: { origin: new URL(adminPage.url()).origin },
+        headers: {
+          origin: new URL(adminPage.url()).origin,
+          ...botCheckHeaders(),
+        },
       },
     );
 
@@ -251,6 +255,7 @@ test("a new install is set up, a sender sends a PDF and a recipient signs it", a
         password: PASSWORD,
         setupToken: e2eSetupToken,
       },
+      headers: botCheckHeaders(),
     });
 
     expect(secondSetup.status()).toBe(409);
@@ -826,6 +831,7 @@ test("a new install is set up, a sender sends a PDF and a recipient signs it", a
       (
         await anonymousContext.request.post("/api/setup", {
           data: { ...claim, setupToken: e2eSetupToken },
+          headers: botCheckHeaders(),
         })
       ).status(),
     ).toBe(401);
@@ -856,18 +862,25 @@ test("a new install is set up, a sender sends a PDF and a recipient signs it", a
     await wrongAccountContext.close();
 
     expect(
-      (await page.request.post("/api/setup", { data: claim })).status(),
+      (
+        await page.request.post("/api/setup", {
+          data: claim,
+          headers: botCheckHeaders(),
+        })
+      ).status(),
     ).toBe(403);
     expect(
       (
         await page.request.post("/api/setup", {
           data: { ...claim, setupToken: "not the token" },
+          headers: botCheckHeaders(),
         })
       ).status(),
     ).toBe(403);
 
     const claimed = await page.request.post("/api/setup", {
       data: { ...claim, setupToken: e2eSetupToken },
+      headers: botCheckHeaders(),
     });
 
     expect(claimed.status()).toBe(201);
