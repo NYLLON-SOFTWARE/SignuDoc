@@ -258,6 +258,98 @@ written into a sealed PDF.
 - `@signpdf/signpdf` is no longer imported (`@signpdf/placeholder-pdf-lib`
   and `@signpdf/utils` still are). It can be dropped from `package.json`.
 
+## Email: Resend and Cloudflare Email Sending
+
+**Feasible.** Sending is already behind an interface (`EmailService` in
+`src/lib/services/email.ts`, with `resend` and `capture` drivers), and a
+`cloudflare` driver fits it. The real work is in the parts of the app around
+sending that assume Resend: checking the sending domain, the setup flow and
+the Settings page. Status as of 2026-11-28: Cloudflare Email Sending is in
+**public beta** and needs **Workers Paid**.
+
+### Where Resend is used
+
+Most of the 15 files that match "resend" mean the English word (resend a
+code, resend a webhook delivery). The provider itself is used in these
+places:
+
+| Place                                                                                                      | What it does                                                                                                             | Behind an interface?                              |
+| ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------- |
+| `services/email.ts`                                                                                        | Sends: `emails.send`, `batch.send`, retries on Resend's 429, idempotency keys, a `category` tag                          | **Yes**: `EmailService`, chosen by `EMAIL_DRIVER` |
+| `email-status.ts` (582 lines)                                                                              | Settings → email: adds the sending domain to Resend, shows its DNS records, rechecks verification, reads `RESEND_REGION` | No: Resend Domains API directly                   |
+| `api/setup`, `api/admin/email`                                                                             | Setup adds the domain to Resend; Settings adds and rechecks it                                                           | No                                                |
+| `services/email-addresses.ts`                                                                              | Falls back to Resend's shared test sender `onboarding@resend.dev`                                                        | No                                                |
+| `sending-domain.ts`                                                                                        | Suggests a `sign.` subdomain (Resend's advice), reads `RESEND_EMAIL_DOMAIN` from the Vercel integration                  | Mostly neutral                                    |
+| `components/settings/organization-settings.tsx`, `components/setup/setup-shell.tsx`, `signer-privacy` page | Copy and links naming Resend (31 matches in Settings)                                                                    | No                                                |
+| Env                                                                                                        | `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `RESEND_REGION`, `RESEND_EMAIL_DOMAIN`                                            | -                                                 |
+
+Nothing receives Resend webhooks (no delivery or bounce events), so there is
+nothing inbound to replace.
+
+### How Cloudflare Email Sending compares
+
+| Need                           | Resend today                                                                | Cloudflare Email Sending                                                                                                                                                                                                                                                        |
+| ------------------------------ | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Send HTML + text, reply-to     | Yes                                                                         | Yes: Workers binding (`send_email`), REST API, or SMTP                                                                                                                                                                                                                          |
+| Attachments                    | Up to 40 MB after base64; the app caps them at 25 MB                        | **25 MiB for the whole message**, encoded. So about 18 MiB of raw attachments, and the cap must depend on the driver. The binding takes `ArrayBufferView` content, so on Workers there is **no base64 or JSON copy in the isolate** (about 2.7 S saved per message, see above). |
+| Message ID for the audit trail | Yes                                                                         | Yes (`messageId`)                                                                                                                                                                                                                                                               |
+| Idempotency keys               | Yes. Used at 5 call sites (completion, retention, deletion, expiry notices) | **No.** A retried job could send a notice twice                                                                                                                                                                                                                                 |
+| Rate-limit retry               | 429 `rate_limit_exceeded`, retried                                          | `E_RATE_LIMIT_EXCEEDED` (retry) and `E_DAILY_LIMIT_EXCEEDED` (do not)                                                                                                                                                                                                           |
+| Tags                           | `category` tag                                                              | No tags. An `X-SignuDoc-Template` header can stand in                                                                                                                                                                                                                           |
+| Batch send                     | Used by `sendBatch`                                                         | No batch. **`sendBatch` has no callers outside `email.ts`**, so it can go                                                                                                                                                                                                       |
+| Domain setup                   | API: the app adds the domain and shows the DNS records                      | **Dashboard only**, and the domain **must be on Cloudflare DNS**. Onboarding adds the records itself (`cf-bounce` MX/SPF/DKIM, DMARC)                                                                                                                                           |
+| Test sending before setup      | Shared `onboarding@resend.dev` (reaches only the account owner)             | No shared sender. Before a domain is onboarded, mail can go only to the account's verified destination addresses                                                                                                                                                                |
+| Volume and cost                | Resend plan                                                                 | 3,000/month included, then $0.35 per 1,000. **New accounts start with a conservative daily quota** that grows with reputation                                                                                                                                                   |
+| Suppressions                   | Resend's                                                                    | Cloudflare's. With the default setting a suppressed recipient fails the send (`E_RECIPIENT_SUPPRESSED`)                                                                                                                                                                         |
+| Outside Workers                | -                                                                           | The REST API (account ID + API token) works from Vercel or Node too                                                                                                                                                                                                             |
+
+### Proposed shape
+
+1. **Driver** (`services/email/`): split `email.ts` into `resend.ts`,
+   `capture.ts` and a new `cloudflare.ts`.
+   - The new driver uses the `send_email` binding on Workers, or the REST API
+     elsewhere.
+   - `EMAIL_DRIVER=cloudflare` selects it, as does finding the binding.
+   - Each driver states its attachment limit, which `fitsAsAttachments` uses,
+     and handles its own rate-limit retries.
+   - Drop `sendBatch`.
+2. **Idempotency the app can rely on with any provider.** Claim the
+   idempotency key in Postgres before sending (a small table, or the existing
+   `email_sent` audit events with a unique key), and skip the send if it is
+   already claimed. Keep passing the key to Resend as well. This is better than
+   today even on Resend, whose keys expire after 24 hours.
+3. **Domain status behind an interface.** Split `email-status.ts` into a
+   neutral `EmailStatus` and a per-provider part.
+   - Resend keeps today's add, records and recheck flow.
+   - Cloudflare reports only what it can know: whether the binding or token
+     is configured, and the result of a test email. `E_SENDER_DOMAIN_NOT_AVAILABLE`
+     means not onboarded. It points to the dashboard for onboarding, and marks
+     the domain ready (`emailReadyAt`) after a successful test email.
+4. **Setup and Settings copy by provider.** Setup only adds the domain to
+   Resend when Resend is the driver. With Cloudflare it asks for a sender on an
+   onboarded domain, since there is no shared test sender. The privacy page
+   names whichever provider is in use. A neutral `EMAIL_FROM` could sit beside
+   `RESEND_FROM_EMAIL`.
+
+Rough size: the driver, its tests and the idempotency claim take about a day.
+The status split and the provider-aware Settings and setup copy take a few
+days, mostly UI wording.
+
+### Risks
+
+- **Beta**, and **daily quotas start low** on new accounts. For a signing app
+  a quota hit means a signer gets no link, so the app should report it clearly
+  (`E_DAILY_LIMIT_EXCEEDED`). Keeping Resend as an option is the safe default.
+- **Needs Cloudflare DNS** for the sending domain. That is natural for a
+  Workers deployment, but a real constraint for other self-hosters using the
+  REST API.
+- **Local development**: wrangler simulates the binding, but its simulator
+  cannot serialize binary attachments. Test the driver with a fake binding in
+  unit tests, and against a remote binding before release. The e2e suite keeps
+  using the capture driver.
+- **Compliance docs** list Resend as a supplier. Add Cloudflare Email Service
+  for installs that use it.
+
 ## D1 instead of Postgres
 
 **Not feasible as a second database backend without rewriting the data
