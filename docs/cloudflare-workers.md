@@ -260,6 +260,11 @@ written into a sealed PDF.
 
 ## Email: Resend and Cloudflare Email Sending
 
+> **Decision (2026-11-28): a future "nice to have", not being built now.**
+> Resend stays the email provider, including on Workers, where it works
+> unchanged over `fetch`. What follows is a review to start from if this is
+> picked up later.
+
 **Feasible.** Sending is already behind an interface (`EmailService` in
 `src/lib/services/email.ts`, with `resend` and `capture` drivers), and a
 `cloudflare` driver fits it. The real work is in the parts of the app around
@@ -435,3 +440,5 @@ Cloudflare.
   install on Cloudflare needs Workers, R2 and Hyperdrive added, and the
   outbound HTTP note above.
 - **BotID** has no Cloudflare equivalent wired up (Turnstile would be one).
+- **Cloudflare Email Sending** as an alternative to Resend is a future
+  "nice to have" (see [Email](#email-resend-and-cloudflare-email-sending)).
