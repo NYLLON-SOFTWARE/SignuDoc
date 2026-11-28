@@ -23,6 +23,8 @@ import {
   TAG,
   type Tlv,
 } from "./der.ts";
+import { isCloudflareWorkers } from "../platform/runtime.ts";
+import { fetchSingleHop } from "../platform/single-hop-fetch.ts";
 import { isPrivateAddress } from "./private-address.ts";
 import {
   appendDocumentSecurityStore,
@@ -448,6 +450,10 @@ function fetchOnce(
     timeoutMs: number;
   },
 ): Promise<FetchedResponse> {
+  if (isCloudflareWorkers()) {
+    return fetchOnceWithFetch(target, request, { maxBytes, signal, timeoutMs });
+  }
+
   return new Promise((resolve, reject) => {
     const send = target.protocol === "https:" ? httpsRequest : httpRequest;
     const outgoing = send(
@@ -512,6 +518,45 @@ function fetchOnce(
     outgoing.on("error", reject);
     outgoing.end(request?.body);
   });
+}
+
+/**
+ * fetchOnce on Cloudflare Workers, which have no `lookup` to pin the
+ * connection with. The caller has checked the URL as on Node, and sees each
+ * redirect. See platform/single-hop-fetch.ts.
+ */
+async function fetchOnceWithFetch(
+  target: URL,
+  request: { body: Buffer; contentType: string } | undefined,
+  {
+    maxBytes,
+    signal,
+    timeoutMs,
+  }: { maxBytes: number; signal?: AbortSignal; timeoutMs: number },
+): Promise<FetchedResponse> {
+  const response = await fetchSingleHop(target, {
+    body: request?.body,
+    headers: request ? { "content-type": request.contentType } : {},
+    maxBytes,
+    method: request ? "POST" : "GET",
+    signal: signal
+      ? AbortSignal.any([AbortSignal.timeout(timeoutMs), signal])
+      : AbortSignal.timeout(timeoutMs),
+  });
+
+  if (response.truncated) {
+    throw new LongTermValidationError(`${target.host} sent too much.`);
+  }
+
+  return {
+    body: Buffer.from(
+      response.body.buffer,
+      response.body.byteOffset,
+      response.body.byteLength,
+    ),
+    location: response.location,
+    status: response.status,
+  };
 }
 
 /**

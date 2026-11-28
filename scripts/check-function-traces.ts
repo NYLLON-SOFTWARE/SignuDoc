@@ -2,7 +2,7 @@
 // functions that draw finished PDFs.
 //
 // Each route must still list the fonts and the HarfBuzz subsetter that
-// src/lib/services/pdf-fonts.ts reads at runtime, and must not list
+// src/lib/services/pdf-font-assets/node.ts reads at runtime, and must not list
 // repository docs, tests or raw source. A file path the build cannot work
 // out (such as a path looked up from a map at run time) makes Next.js trace
 // the whole project into every function that imports it. See issue #108.

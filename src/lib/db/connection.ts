@@ -6,6 +6,10 @@ import pg, {
   type QueryResultRow,
 } from "pg";
 
+import {
+  getCloudflareRequestContext,
+  isCloudflareWorkers,
+} from "../platform/runtime.ts";
 import { getEnv } from "../utils/env.ts";
 import { requireConfigValue } from "../services/service-config.ts";
 
@@ -22,24 +26,16 @@ let cachedPool: Pool | null = null;
 export type DbExecutor = Pick<Pool, "query"> | Pick<PoolClient, "query">;
 export type DbPool = Pool;
 
-export function getDb(): Pool {
-  if (cachedPool) {
-    return cachedPool;
-  }
+/**
+ * The binding name of the Cloudflare Hyperdrive configuration, when the app
+ * runs on Workers. Without one, DATABASE_URL is used directly.
+ */
+export const HYPERDRIVE_BINDING = "HYPERDRIVE";
 
-  if (globalThis.__signudocPgPool) {
-    cachedPool = globalThis.__signudocPgPool;
-    return cachedPool;
-  }
-
-  const isOnVercel = process.env.VERCEL === "1";
+function createPool(connectionString: string, isOnVercel: boolean): Pool {
   const pool = new Pool({
     application_name: "signudoc",
-    connectionString: requireConfigValue(
-      "database",
-      "DATABASE_URL",
-      getEnv().databaseUrl,
-    ),
+    connectionString,
     connectionTimeoutMillis: 10_000,
     // A Vercel function instance is suspended between requests, so idle
     // connections are released quickly there instead of being left to die.
@@ -50,6 +46,65 @@ export function getDb(): Pool {
   pool.on("error", (error) => {
     console.error("[db] Postgres pool error", error);
   });
+
+  return pool;
+}
+
+// On Cloudflare Workers a connection opened while handling one request
+// cannot be used by another ("Cannot perform I/O on behalf of a different
+// request"), so a pool shared by the whole process, as below, would hang
+// every request after the first. There each request gets a pool of its
+// own, keyed by the request's context and dropped with it. The runtime
+// closes its sockets when the request ends. Hyperdrive keeps the real
+// connections to Postgres warm, so opening one per request is cheap.
+const requestPools = new WeakMap<object, Pool>();
+
+function getRequestPool(): Pool {
+  const cloudflare = getCloudflareRequestContext();
+
+  if (!cloudflare) {
+    throw new Error(
+      "The database was used outside a request on Cloudflare Workers, where every connection belongs to one request.",
+    );
+  }
+
+  const existing = requestPools.get(cloudflare.ctx);
+
+  if (existing) {
+    return existing;
+  }
+
+  const hyperdrive = cloudflare.env[HYPERDRIVE_BINDING] as
+    { connectionString?: string } | undefined;
+  const pool = createPool(
+    hyperdrive?.connectionString ??
+      requireConfigValue("database", "DATABASE_URL", getEnv().databaseUrl),
+    false,
+  );
+
+  requestPools.set(cloudflare.ctx, pool);
+  return pool;
+}
+
+export function getDb(): Pool {
+  if (cachedPool) {
+    return cachedPool;
+  }
+
+  if (isCloudflareWorkers()) {
+    return getRequestPool();
+  }
+
+  if (globalThis.__signudocPgPool) {
+    cachedPool = globalThis.__signudocPgPool;
+    return cachedPool;
+  }
+
+  const isOnVercel = process.env.VERCEL === "1";
+  const pool = createPool(
+    requireConfigValue("database", "DATABASE_URL", getEnv().databaseUrl),
+    isOnVercel,
+  );
 
   if (isOnVercel) {
     // Keeps the instance alive just long enough to close idle connections
@@ -63,6 +118,31 @@ export function getDb(): Pool {
 
   cachedPool = pool;
   return pool;
+}
+
+let requestBoundPool: Pool | null = null;
+
+/**
+ * The database for an object that is created once and kept across requests,
+ * such as the better-auth instance. Everywhere but Cloudflare Workers this
+ * is getDb(). On Workers it stands in for the pool of whichever request is
+ * running when it is used, since a pool belongs to one request there.
+ */
+export function getDbForLongLivedClients(): Pool {
+  if (!isCloudflareWorkers()) {
+    return getDb();
+  }
+
+  requestBoundPool ??= new Proxy(Object.create(Pool.prototype) as Pool, {
+    get(_target, property) {
+      const pool = getDb();
+      const value: unknown = Reflect.get(pool, property, pool);
+
+      return typeof value === "function" ? value.bind(pool) : value;
+    },
+  });
+
+  return requestBoundPool;
 }
 
 /**

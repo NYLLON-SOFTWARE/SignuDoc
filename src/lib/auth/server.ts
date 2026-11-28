@@ -9,7 +9,7 @@ import type { Pool } from "pg";
 import { cache } from "react";
 
 import { type Branding } from "../branding.ts";
-import { getDb } from "../db/connection.ts";
+import { getDbForLongLivedClients } from "../db/connection.ts";
 import {
   createEmailService,
   type EmailService,
@@ -271,7 +271,7 @@ const PASSWORD_PATHS = new Set([
 ]);
 
 export function createAppAuth({
-  database = getDb(),
+  database = getDbForLongLivedClients(),
   env = process.env,
   includeNextCookies = true,
 }: CreateAppAuthOptions = {}) {

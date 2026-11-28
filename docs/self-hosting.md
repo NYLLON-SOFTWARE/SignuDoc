@@ -359,6 +359,9 @@ Away from Vercel, a few things Vercel does for you are yours to set:
 - Files are kept on the machine's disk under `.data/storage` (`STORAGE_LOCAL_DIR` changes where), so that disk must survive restarts. To use a Vercel Blob store from elsewhere, set `BLOB_READ_WRITE_TOKEN`.
 - Leave `EMAIL_DRIVER` unset. The capture driver is for development only.
 
+To run on Cloudflare Workers instead of a Node server, see
+[Running SignuDoc on Cloudflare Workers](cloudflare-workers.md) (experimental).
+
 Self-hosted operators are responsible for:
 
 - linking to their own terms and privacy policy under Settings, Organization;

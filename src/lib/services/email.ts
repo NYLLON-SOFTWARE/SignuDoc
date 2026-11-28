@@ -252,6 +252,7 @@ function createCaptureEmailService(
     /*turbopackIgnore: true*/ env.EMAIL_CAPTURE_DIR?.trim() ||
       DEFAULT_CAPTURE_DIR,
   );
+  const captureUrl = readEnv(env, "EMAIL_CAPTURE_URL");
 
   async function capture(
     message: TransactionalEmailMessage,
@@ -263,35 +264,52 @@ function createCaptureEmailService(
       `${String(Date.now())}-${messageId}.json`,
     );
 
-    const temporaryPath = `${filePath}.tmp`;
-
-    // Written under a temporary name and renamed, so anything watching the
-    // outbox never reads a half-written file.
-    await mkdir(captureDir, { recursive: true });
-    await writeFile(
-      temporaryPath,
-      JSON.stringify(
-        {
-          ...buildResendPayload({ ...message, attachments: undefined }, config),
-          // The files themselves are not written out; their names, sizes
-          // and fingerprints are enough to check what would have been sent.
-          attachments: message.attachments?.map((attachment) => ({
-            bytes: attachment.content.byteLength,
-            contentType: attachment.contentType,
-            filename: attachment.filename,
-            sha256: createHash("sha256")
-              .update(attachment.content)
-              .digest("hex"),
-          })),
-          capturedAt: new Date().toISOString(),
-          messageId,
-          template: message.template,
-        },
-        null,
-        2,
-      ),
+    const record = JSON.stringify(
+      {
+        ...buildResendPayload({ ...message, attachments: undefined }, config),
+        // The files themselves are not written out; their names, sizes
+        // and fingerprints are enough to check what would have been sent.
+        attachments: message.attachments?.map((attachment) => ({
+          bytes: attachment.content.byteLength,
+          contentType: attachment.contentType,
+          filename: attachment.filename,
+          sha256: createHash("sha256").update(attachment.content).digest("hex"),
+        })),
+        capturedAt: new Date().toISOString(),
+        messageId,
+        template: message.template,
+      },
+      null,
+      2,
     );
-    await rename(temporaryPath, filePath);
+
+    if (captureUrl) {
+      // A platform with no disk to write to (Cloudflare Workers) hands each
+      // message to a receiver instead, which writes the same file.
+      const response = await fetch(captureUrl, {
+        body: record,
+        headers: {
+          "Content-Type": "application/json",
+          "X-Capture-File-Name": path.basename(filePath),
+        },
+        method: "POST",
+      });
+
+      if (!response.ok) {
+        throw new Error(
+          `The email capture receiver answered HTTP ${String(response.status)}.`,
+        );
+      }
+    } else {
+      const temporaryPath = `${filePath}.tmp`;
+
+      // Written under a temporary name and renamed, so anything watching the
+      // outbox never reads a half-written file.
+      await mkdir(captureDir, { recursive: true });
+      await writeFile(temporaryPath, record);
+      await rename(temporaryPath, filePath);
+    }
+
     console.info(
       `[email:capture] ${message.template} to ${message.to} -> ${filePath}`,
     );

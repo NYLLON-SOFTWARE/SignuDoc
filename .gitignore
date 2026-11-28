@@ -27,3 +27,8 @@ playwright-report/
 # Claude Code
 .claude/
 
+
+# OpenNext / Wrangler
+.open-next/
+.wrangler/
+.dev.vars

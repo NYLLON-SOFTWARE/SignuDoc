@@ -10,6 +10,11 @@ const { version } = JSON.parse(readFileSync("./package.json", "utf8")) as {
   version: string;
 };
 
+// Set by `npm run build:cloudflare` for the Cloudflare Workers build
+// (OpenNext). See docs/cloudflare-workers.md.
+const buildingForCloudflare =
+  process.env.SIGNUDOC_DEPLOY_TARGET === "cloudflare";
+
 const nextConfig: NextConfig = {
   env: {
     NEXT_PUBLIC_SIGNUDOC_VERSION: version,
@@ -30,6 +35,17 @@ const nextConfig: NextConfig = {
   },
   images: {
     unoptimized: true,
+  },
+  turbopack: {
+    resolveAlias: {
+      // Workers cannot read the HarfBuzz subsetter from disk or compile it
+      // from bytes, so that build imports it as a module. Any other build
+      // gets a stub: importing the .wasm there would trace the whole project
+      // into each function (see scripts/check-function-traces.ts).
+      "@signudoc/harfbuzz-subset-module": buildingForCloudflare
+        ? "./src/lib/services/pdf-font-assets/harfbuzz-module.workers.ts"
+        : "./src/lib/services/pdf-font-assets/harfbuzz-module.unavailable.ts",
+    },
   },
   // Finished PDFs are drawn with fonts read from disk at runtime, cut down
   // by a WebAssembly subsetter (src/lib/services/pdf-fonts.ts). Listing the

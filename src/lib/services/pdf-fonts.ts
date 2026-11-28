@@ -1,8 +1,7 @@
-import fs from "node:fs/promises";
-import path from "node:path";
-
 import fontkit from "@pdf-lib/fontkit";
 import type { Color, PDFDocument, PDFFont, PDFPage } from "pdf-lib";
+
+import { getPdfFontAssets, type PdfFontName } from "./pdf-font-assets/index.ts";
 
 // Fonts for the text SignuDoc draws into finished PDFs: field values on the
 // signed document, and every line of the audit certificate.
@@ -20,30 +19,10 @@ import type { Color, PDFDocument, PDFFont, PDFPage } from "pdf-lib";
 // Not handled: right-to-left scripts (Arabic, Hebrew) and scripts that need
 // glyph shaping (Thai, the Indic scripts). Those draw as "\uFFFD".
 
-const FONT_DIRECTORY = path.join(process.cwd(), "src", "assets", "fonts");
+// The files themselves come from getPdfFontAssets(): from disk on a Node
+// server, from static assets on Cloudflare Workers (pdf-font-assets/).
 
-// Each file is read by its own call, with its name written out, so the
-// build can work out the path and copy just that file into a deployed
-// function. A path looked up at run time makes it copy the entire project
-// instead.
-const FONT_READERS = {
-  bold: () => fs.readFile(path.join(FONT_DIRECTORY, "NotoSans-Bold.ttf")),
-  cjk: () =>
-    fs.readFile(path.join(FONT_DIRECTORY, "NotoSansCJKjp-Regular.ttf")),
-  regular: () => fs.readFile(path.join(FONT_DIRECTORY, "NotoSans-Regular.ttf")),
-  signature: () =>
-    fs.readFile(path.join(FONT_DIRECTORY, "GreatVibes-Regular.ttf")),
-} as const;
-
-const SUBSETTER_PATH = path.join(
-  process.cwd(),
-  "node_modules",
-  "harfbuzzjs",
-  "dist",
-  "harfbuzz-subset.wasm",
-);
-
-type FontName = keyof typeof FONT_READERS;
+type FontName = PdfFontName;
 
 type LoadedFont = {
   bytes: Uint8Array;
@@ -56,14 +35,12 @@ function loadFont(name: FontName): Promise<LoadedFont> {
   let loaded = loadedFonts.get(name);
 
   if (!loaded) {
-    loaded = FONT_READERS[name]().then((buffer) => {
-      const bytes = new Uint8Array(buffer);
-
-      return {
+    loaded = getPdfFontAssets()
+      .then((assets) => assets.readFont(name))
+      .then((bytes) => ({
         bytes,
         characters: new Set(fontkit.create(bytes).characterSet),
-      };
-    });
+      }));
     // A failed read is not remembered, so the next PDF tries again.
     loaded.catch(() => loadedFonts.delete(name));
     loadedFonts.set(name, loaded);
@@ -105,10 +82,9 @@ let subsetterPromise: Promise<SubsetterExports> | null = null;
 
 function loadSubsetter(): Promise<SubsetterExports> {
   if (!subsetterPromise) {
-    subsetterPromise = fs
-      .readFile(SUBSETTER_PATH)
-      .then((wasm) => WebAssembly.instantiate(wasm))
-      .then((result) => result.instance.exports as unknown as SubsetterExports);
+    subsetterPromise = getPdfFontAssets()
+      .then((assets) => assets.instantiateSubsetter())
+      .then((instance) => instance.exports as unknown as SubsetterExports);
     subsetterPromise.catch(() => {
       subsetterPromise = null;
     });

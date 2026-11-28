@@ -23,9 +23,65 @@ export const e2eDataDir = path.resolve(".data", "e2e");
 export const e2eOutboxDir = path.join(e2eDataDir, "outbox");
 // First-run setup asks for this, as it does on a deployment that sets one.
 export const e2eSetupToken = "e2e-setup-token";
+// E2E_TARGET=cloudflare runs the same test against the app built for
+// Cloudflare Workers (npm run build:cloudflare) and served by workerd
+// locally through `opennextjs-cloudflare preview`, with files in a local R2
+// bucket and emails handed to e2e/support/outbox-receiver.ts.
+const onCloudflare = process.env.E2E_TARGET === "cloudflare";
+const outboxPort = Number(process.env.E2E_OUTBOX_PORT ?? port + 2);
 // A stand-in for eID Easy, so the test can sign with a qualified
 // certificate in the signer's own name without the real service.
 const providerPort = Number(process.env.E2E_PROVIDER_PORT ?? port + 1);
+
+const appEnv: Record<string, string> = {
+  APP_URL: baseURL,
+  BETTER_AUTH_SECRET: "e2e-only-secret-not-used-anywhere-else-0123456789",
+  BETTER_AUTH_URL: baseURL,
+  DATABASE_URL: e2eDatabaseUrl,
+  EMAIL_CAPTURE_DIR: e2eOutboxDir,
+  EIDEASY_API_URL: `http://127.0.0.1:${String(providerPort)}/eideasy`,
+  EIDEASY_CLIENT_ID: "test-client",
+  EIDEASY_SECRET: "test-secret",
+  EMAIL_DRIVER: "capture",
+  NEXT_TELEMETRY_DISABLED: "1",
+  // The breach check calls an outside service; the test must not.
+  PASSWORD_BREACH_CHECK: "off",
+  SETUP_TOKEN: e2eSetupToken,
+  // "local" unless E2E_STORAGE_DRIVER says otherwise. With "blob" and a
+  // BLOB_READ_WRITE_TOKEN in the environment, the same test runs against
+  // a real Vercel Blob store, direct browser upload included.
+  STORAGE_DRIVER: process.env.E2E_STORAGE_DRIVER ?? "local",
+  STORAGE_LOCAL_DIR: path.join(e2eDataDir, "storage"),
+  // The page that frames embedded signing in the test is plain http.
+  EMBED_ALLOW_HTTP_ORIGINS: "1",
+  // The webhook receiver in the test listens on 127.0.0.1.
+  WEBHOOK_ALLOW_PRIVATE_URLS: "1",
+};
+
+if (onCloudflare) {
+  // Workers have no disk: files go to the local R2 bucket and emails to the
+  // outbox receiver.
+  appEnv.STORAGE_DRIVER = "r2";
+  appEnv.EMAIL_CAPTURE_URL = `http://127.0.0.1:${String(outboxPort)}/`;
+  delete appEnv.STORAGE_LOCAL_DIR;
+  delete appEnv.EMAIL_CAPTURE_DIR;
+}
+
+function appServerCommand(): string {
+  if (onCloudflare) {
+    // wrangler does not read the process environment; each setting is passed
+    // as a Worker variable instead.
+    const vars = Object.entries(appEnv)
+      .map(([key, value]) => `--var ${key}:${value}`)
+      .join(" ");
+
+    return `npm run build:cloudflare && npx opennextjs-cloudflare preview --port ${String(port)} --persist-to .wrangler/e2e-state ${vars}`;
+  }
+
+  return process.env.E2E_DEV === "1"
+    ? `npx next dev --port ${String(port)}`
+    : `npx next build && npx next start --port ${String(port)}`;
+}
 
 export default defineConfig({
   expect: { timeout: 20_000 },
@@ -51,34 +107,8 @@ export default defineConfig({
   },
   webServer: [
     {
-      command:
-        process.env.E2E_DEV === "1"
-          ? `npx next dev --port ${String(port)}`
-          : `npx next build && npx next start --port ${String(port)}`,
-      env: {
-        APP_URL: baseURL,
-        BETTER_AUTH_SECRET: "e2e-only-secret-not-used-anywhere-else-0123456789",
-        BETTER_AUTH_URL: baseURL,
-        DATABASE_URL: e2eDatabaseUrl,
-        EMAIL_CAPTURE_DIR: e2eOutboxDir,
-        EIDEASY_API_URL: `http://127.0.0.1:${String(providerPort)}/eideasy`,
-        EIDEASY_CLIENT_ID: "test-client",
-        EIDEASY_SECRET: "test-secret",
-        EMAIL_DRIVER: "capture",
-        NEXT_TELEMETRY_DISABLED: "1",
-        // The breach check calls an outside service; the test must not.
-        PASSWORD_BREACH_CHECK: "off",
-        SETUP_TOKEN: e2eSetupToken,
-        // "local" unless E2E_STORAGE_DRIVER says otherwise. With "blob" and a
-        // BLOB_READ_WRITE_TOKEN in the environment, the same test runs against
-        // a real Vercel Blob store, direct browser upload included.
-        STORAGE_DRIVER: process.env.E2E_STORAGE_DRIVER ?? "local",
-        STORAGE_LOCAL_DIR: path.join(e2eDataDir, "storage"),
-        // The page that frames embedded signing in the test is plain http.
-        EMBED_ALLOW_HTTP_ORIGINS: "1",
-        // The webhook receiver in the test listens on 127.0.0.1.
-        WEBHOOK_ALLOW_PRIVATE_URLS: "1",
-      },
+      command: appServerCommand(),
+      env: appEnv,
       reuseExistingServer: false,
       timeout: 300_000,
       // Playwright starts the server before the test database is prepared:
@@ -97,6 +127,21 @@ export default defineConfig({
       timeout: 60_000,
       url: `http://127.0.0.1:${String(providerPort)}/health`,
     },
+    ...(onCloudflare
+      ? [
+          {
+            command:
+              "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON e2e/support/outbox-receiver.ts",
+            env: {
+              E2E_OUTBOX_DIR: e2eOutboxDir,
+              E2E_OUTBOX_PORT: String(outboxPort),
+            },
+            reuseExistingServer: false,
+            timeout: 60_000,
+            url: `http://127.0.0.1:${String(outboxPort)}/health`,
+          },
+        ]
+      : []),
   ],
   workers: 1,
 });

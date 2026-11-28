@@ -10,6 +10,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "build:cloudflare": "SIGNUDOC_DEPLOY_TARGET=cloudflare opennextjs-cloudflare build && node scripts/cloudflare/copy-assets.mjs",
+    "preview:cloudflare": "npm run build:cloudflare && opennextjs-cloudflare preview",
+    "deploy:cloudflare": "npm run build:cloudflare && opennextjs-cloudflare deploy",
     "db:start": "docker compose up -d --wait db && node db/migrate.mjs",
     "db:stop": "docker compose down",
     "db:reset": "docker compose down -v && docker compose up -d --wait db && node db/migrate.mjs",
@@ -53,6 +56,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@opennextjs/cloudflare": "^1.20.19",
     "@playwright/test": "1.63.0",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^24",
@@ -64,7 +68,8 @@
     "eslint-config-next": "16.4.6",
     "prettier": "^3.10.0",
     "tailwindcss": "^4.3.5",
-    "typescript": "^5"
+    "typescript": "^5",
+    "wrangler": "^4.169.0"
   },
   "overrides": {
     "@vercel/cli-config": {

@@ -3,6 +3,8 @@ import { request as httpRequest, type IncomingMessage } from "node:http";
 import { request as httpsRequest } from "node:https";
 import type { LookupFunction } from "node:net";
 
+import { isCloudflareWorkers } from "../platform/runtime.ts";
+import { fetchSingleHop } from "../platform/single-hop-fetch.ts";
 import { isPrivateAddress } from "../services/private-address.ts";
 import type { EnvSource } from "../utils/env.ts";
 
@@ -164,6 +166,11 @@ export function postWebhook(
 
   const allowPrivate = privateWebhookUrlsAllowed(env);
   const body = Buffer.from(input.body, "utf8");
+  const timeoutMs = options.timeoutMs ?? WEBHOOK_TIMEOUT_MS;
+
+  if (isCloudflareWorkers()) {
+    return postWithFetch(target, body, input.headers, timeoutMs);
+  }
 
   return new Promise((resolve) => {
     let settled = false;
@@ -229,4 +236,47 @@ export function postWebhook(
     });
     outgoing.end(body);
   });
+}
+
+/**
+ * postWebhook on Cloudflare Workers, which have no `lookup` to pin the
+ * connection with. The URL has been checked as on Node, a 3xx answer is
+ * returned as it is rather than followed, and only the first few KB are
+ * read. See platform/single-hop-fetch.ts for what is lost and why it
+ * matters less there.
+ */
+async function postWithFetch(
+  target: URL,
+  body: Uint8Array,
+  headers: Record<string, string>,
+  timeoutMs: number,
+): Promise<WebhookPostResult> {
+  try {
+    const response = await fetchSingleHop(target, {
+      body,
+      headers,
+      maxBytes: MAX_RESPONSE_BYTES,
+      method: "POST",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+
+    return {
+      body: new TextDecoder().decode(response.body),
+      ok: response.status >= 200 && response.status < 300,
+      status: response.status,
+    };
+  } catch (error) {
+    const name = error instanceof Error ? error.name : "";
+
+    return {
+      error:
+        name === "TimeoutError" || name === "AbortError"
+          ? `No answer within ${String(timeoutMs / 1000)} seconds.`
+          : error instanceof Error
+            ? error.message
+            : "The request failed.",
+      ok: false,
+      status: null,
+    };
+  }
 }

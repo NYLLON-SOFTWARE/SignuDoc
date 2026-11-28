@@ -1,7 +1,5 @@
 import { randomUUID } from "node:crypto";
 
-import { waitUntil } from "@vercel/functions";
-
 import { getApiEnvelopeWithOwner } from "../api/envelope-view.ts";
 import {
   getDb,
@@ -9,6 +7,7 @@ import {
   queryOne,
   type DbExecutor,
 } from "../db/connection.ts";
+import { runAfterResponse } from "../platform/index.ts";
 import { isMissingSchemaError } from "../settings.ts";
 import type { EnvSource } from "../utils/env.ts";
 import { signingSecretsFor } from "./endpoints.ts";
@@ -521,16 +520,16 @@ async function drainQuietly() {
 
 /**
  * Starts sending due deliveries without holding up the response.
- * waitUntil keeps a Vercel function alive until it is done; on a server
- * that stays up it is not needed, and the work simply runs.
+ * runAfterResponse keeps a Vercel function or a Worker alive until it is
+ * done; on a server that stays up it is not needed, and the work simply runs.
  */
 export function scheduleWebhookDrain() {
-  waitUntil(drainQuietly());
+  runAfterResponse(drainQuietly());
 }
 
 /** Like scheduleWebhookDrain, but only when something is due. */
 export function scheduleWebhookDrainIfDue() {
-  waitUntil(
+  runAfterResponse(
     (async () => {
       if (await hasDueWebhookDeliveries().catch(() => false)) {
         await drainQuietly();

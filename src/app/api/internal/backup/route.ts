@@ -1,20 +1,17 @@
 import { NextResponse } from "next/server";
 
-import {
-  createVercelBlobStore,
-  isBackupStoreTheAppStore,
-  readBackupSettings,
-  runBackup,
-} from "@/lib/backup";
+import { runBackup } from "@/lib/backup";
+import { resolveBackupPlan } from "@/lib/backup-plan";
 import { consumeRateLimit } from "@/lib/security/rate-limit";
 import { identifyRetentionCaller } from "@/lib/retention-job";
 import { logRouteError, logSecurityEvent } from "@/lib/security/logging";
 import { getClientIpAddress, getRequestPathname } from "@/lib/security/request";
-import { resolveStorageDriver } from "@/lib/services/storage/driver";
 
-// The daily backup to a second Blob store (src/lib/backup.ts), called by
-// Vercel's cron job (vercel.json). It does nothing until
-// BACKUP_BLOB_READ_WRITE_TOKEN is set.
+// The daily backup to a second Blob store or R2 bucket (src/lib/backup.ts,
+// src/lib/backup-plan.ts), called by Vercel's cron job (vercel.json) or a
+// Cloudflare Cron Trigger (cloudflare/worker.mjs). It does nothing until a
+// backup store is set up: BACKUP_BLOB_READ_WRITE_TOKEN on Vercel Blob, a
+// SIGNUDOC_BACKUPS bucket binding on R2.
 //
 // Callers are trusted the same way as the daily cleanup's: with CRON_SECRET
 // set, only Vercel's own call gets in. Without it, anyone may call, and a
@@ -35,19 +32,18 @@ async function handle(request: Request) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   }
 
-  const settings = readBackupSettings();
+  const plan = resolveBackupPlan();
 
-  if (!settings || resolveStorageDriver() !== "blob") {
+  if (!plan) {
     return caller === "authorized"
       ? NextResponse.json({ status: "not_configured" })
       : new NextResponse(null, { status: 204 });
   }
 
-  if (isBackupStoreTheAppStore(settings)) {
+  if ("misconfigured" in plan) {
     logSecurityEvent("error", {
       category: "backup_misconfigured",
-      message:
-        "BACKUP_BLOB_READ_WRITE_TOKEN is for the app's own Blob store. Make a second store for backups and use its token.",
+      message: plan.misconfigured,
       path: getRequestPathname(request),
     });
 
@@ -72,9 +68,9 @@ async function handle(request: Request) {
   try {
     const summary = await runBackup({
       deadline: startedAt + COPY_BUDGET_MS,
-      keepDays: settings.keepDays,
-      source: createVercelBlobStore(),
-      target: createVercelBlobStore(settings.token),
+      keepDays: plan.keepDays,
+      source: plan.source,
+      target: plan.target,
     });
     const failed = summary.fileFailures.length > 0;
 

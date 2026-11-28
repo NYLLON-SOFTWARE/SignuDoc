@@ -1,0 +1,40 @@
+// Cloudflare Workers deployment (OpenNext). See docs/cloudflare-workers.md.
+//   npm run build:cloudflare     build .open-next/
+//   npm run preview:cloudflare   build, then serve locally with workerd
+//   npm run deploy:cloudflare    build, then deploy
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "signudoc",
+  // Wraps the worker OpenNext generates, adding the Cron Trigger handler.
+  "main": "cloudflare/worker.mjs",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "signudoc" }],
+  // The app's files, and a second bucket for the daily backup.
+  "r2_buckets": [
+    { "binding": "SIGNUDOC_FILES", "bucket_name": "signudoc-files" },
+    { "binding": "SIGNUDOC_BACKUPS", "bucket_name": "signudoc-backups" },
+  ],
+  // Postgres through Hyperdrive. Without it the app connects to
+  // DATABASE_URL directly, which is fine locally but opens a new connection
+  // to the database on every request in production.
+  // "hyperdrive": [
+  //   {
+  //     "binding": "HYPERDRIVE",
+  //     "id": "<hyperdrive config id>",
+  //     "localConnectionString": "postgres://signudoc:signudoc@127.0.0.1:5432/signudoc"
+  //   }
+  // ],
+  // The jobs Vercel Cron runs from vercel.json, at the same times (UTC).
+  // Each one must be listed in JOBS in cloudflare/worker.mjs.
+  "triggers": {
+    "crons": ["0 8 * * *", "0 9 * * *", "30 9 * * *"],
+  },
+  // Sealing a PDF is CPU-heavy (RSA signing, font subsetting). Workers Paid.
+  "limits": { "cpu_ms": 300000 },
+  "observability": { "enabled": true },
+  // Set as secrets (wrangler secret put): BETTER_AUTH_SECRET, DATABASE_URL
+  // (if not using Hyperdrive), RESEND_API_KEY, CRON_SECRET, SETUP_TOKEN, ...
+  // Set as vars: APP_URL. STORAGE_DRIVER defaults to "r2" on Workers.
+}

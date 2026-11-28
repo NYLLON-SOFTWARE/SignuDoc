@@ -1,9 +1,12 @@
+import { isCloudflareWorkers } from "../../platform/runtime.ts";
 import { type EnvSource } from "../../utils/env.ts";
 
 // Which storage the app uses. Kept free of the drivers themselves so the
 // request proxy can ask without loading them.
 
-export type StorageDriver = "blob" | "local";
+export type StorageDriver = "blob" | "local" | "r2";
+
+const STORAGE_DRIVERS: readonly StorageDriver[] = ["blob", "local", "r2"];
 
 /** True when a Vercel Blob store is connected to the project. */
 export function hasBlobCredentials(env: EnvSource = process.env): boolean {
@@ -16,6 +19,8 @@ export function hasBlobCredentials(env: EnvSource = process.env): boolean {
  * - "blob": Vercel Blob. Chosen automatically once a Blob store is connected
  *   to the project, and always on Vercel, where there is no disk to keep
  *   files on.
+ * - "r2": a Cloudflare R2 bucket bound to the Worker. The default on
+ *   Cloudflare Workers, which have no disk to keep files on.
  * - "local": files on this machine's disk. The default everywhere else.
  *
  * STORAGE_DRIVER overrides the choice.
@@ -25,17 +30,21 @@ export function resolveStorageDriver(
 ): StorageDriver {
   const configuredDriver = env.STORAGE_DRIVER?.trim().toLowerCase();
 
-  if (configuredDriver === "blob" || configuredDriver === "local") {
-    return configuredDriver;
+  if (STORAGE_DRIVERS.includes(configuredDriver as StorageDriver)) {
+    return configuredDriver as StorageDriver;
   }
 
   if (configuredDriver) {
     throw new Error(
-      `Unknown STORAGE_DRIVER "${configuredDriver}". Use "blob" or "local", or leave it unset.`,
+      `Unknown STORAGE_DRIVER "${configuredDriver}". Use "blob", "local" or "r2", or leave it unset.`,
     );
   }
 
-  return hasBlobCredentials(env) || env.VERCEL === "1" ? "blob" : "local";
+  if (hasBlobCredentials(env) || env.VERCEL === "1") {
+    return "blob";
+  }
+
+  return isCloudflareWorkers() ? "r2" : "local";
 }
 
 /**
