@@ -4,7 +4,8 @@
 > Worker build running locally in workerd, and a first deployment to
 > Cloudflare's network has been tested (see
 > [On Cloudflare's network](#on-cloudflares-network)). That test found one
-> memory failure, now fixed: the completion email for a large document. Read
+> memory failure, now fixed and retested: the completion email with a
+> large document attached. Read
 > [What is not done](#what-is-not-done) before relying on it.
 
 SignuDoc can be built as a native Cloudflare Worker with the
@@ -145,12 +146,13 @@ Notes on each:
   chunks. Requests still succeeded,
   since nothing on Workers calls Blob. Import only types from
   `@vercel/blob` (`import type`); a value import brings it back.
-- **Attachments are capped at 10 MB on Workers** (`resolveMaxAttachmentBytes`
+- **Attachments are capped at 2 MB on Workers** (`resolveMaxAttachmentBytes`
   in `src/lib/services/email.ts`; 25 MB elsewhere, and
   `EMAIL_ATTACHMENT_MAX_MB` sets either). Sending a message holds its
-  attachments about five times over (the bytes, Resend's base64 copy, the
-  JSON body and its encoded form). With a 19 MB signed PDF that ran the
-  isolate out of memory on Cloudflare (see
+  attachments several times over (the bytes, Resend's base64 copy, the JSON
+  body and its encoded form), right after a seal whose garbage may not have
+  been collected yet. On Cloudflare, 19.4 MB and 9.4 MB of attachments ran
+  the isolate out of memory, and 2.05 MB went out (see
   [On Cloudflare's network](#on-cloudflares-network)). A larger document
   goes out with the download links every completion email already has.
 - **`process.env.VERCEL`** is unset on Workers, so the Vercel-only branches
@@ -238,10 +240,8 @@ What this shows:
   Three milliseconds later, while the signer's copy with the 19.4 MB signed
   PDF attached was being sent, the isolate was killed (`exceededMemory`,
   1.6 s CPU). The signer got no email, and their browser showed an error
-  although the signing had succeeded. Attachments are now capped at 10 MB
-  on Workers, so this message goes out with links. The cap is an estimate
-  from the five-copies rule; a document between 10 and 18 MB has not been
-  sent on Workers yet.
+  although the signing had succeeded. Attachments are now capped on
+  Workers, so this message goes out with links (see the retests below).
 - **The "Wasm code generation disallowed" rejections** in the logs came from
   the Vercel Blob SDK, and are gone now that it loads on first use. They
   were reproduced, and their absence confirmed, in local workerd.
@@ -253,8 +253,27 @@ What this shows:
 
 After the two fixes, unit tests (615 of 615), the DB tests (428 of 428) and
 the e2e suite on Node and on the Worker in local workerd (24 passed, the 2
-Turnstile tests skipped, on each) pass. The fixes have not been redeployed
-to Cloudflare yet.
+Turnstile tests skipped, on each) pass.
+
+Retests on Cloudflare after redeploying the two fixes (no
+`unhandledRejection` from the Blob SDK in any of them):
+
+| Document           | Attachments | Cap    | Submit                                 | Signer's completion email             |
+| ------------------ | ----------- | ------ | -------------------------------------- | ------------------------------------- |
+| 200 pages, 18 MiB  | 19.4 MiB    | 10 MiB | 200, 896 ms CPU, 5.8 s wall            | Sent, links only                      |
+| 100 pages, 9.1 MiB | 9.4 MiB     | 10 MiB | **Killed for memory** after the commit | **Not sent**; the signer saw an error |
+| 18 pages, 1.7 MiB  | 1.96 MiB    | 2 MiB  | 200, 751 ms CPU, 7.4 s wall            | Sent, both PDFs attached              |
+
+So the 10 MB cap first committed was too high, and the default on Workers
+is now 2 MB. Every seal was valid over the whole file, and `/api/verify`
+matched. The 2 MiB case was run with `EMAIL_ATTACHMENT_MAX_MB=2` set as a
+Worker secret; delete that secret once the 2 MB default is deployed.
+
+The scheduled jobs run too: the 08:00 UTC backup copied 17 files to the
+backup bucket and wrote a database export (1.7 s CPU, 105 s wall). It also
+logged `[db] Postgres pool error TypeError: This socket has been closed.`
+That error is not fatal: the job finished and returned 200. It is probably
+the pool noticing an idle connection that Hyperdrive or workerd closed.
 
 ## Memory
 
@@ -287,8 +306,8 @@ That is on top of the app's own baseline in the isolate. So:
   [On Cloudflare's network](#on-cloudflares-network)), but with little room
   to spare, and not with two at once in one isolate.
 - **The completion email with a large PDF attached did not fit**, on the
-  same deployment. Attachments are now capped at 10 MB on Workers
-  (`EMAIL_ATTACHMENT_MAX_MB`).
+  same deployment, even at 9.4 MB. Attachments are now capped at 2 MB on
+  Workers (`EMAIL_ATTACHMENT_MAX_MB`).
 - **A B-LTA seal of a large PDF will very likely fail** with error 1102
   (exceeded memory). Not yet tried on Cloudflare.
 
@@ -362,11 +381,11 @@ written into a sealed PDF.
   has to. A reader for just the trailer, catalog and DSS would save the parse
   and its CPU. That is a bigger change to code that has to be right.
 - **Email:** each message still holds the base64 and JSON encoding of its
-  attachments (about 2.7 S, and about five times S in all once the bytes
-  and the encoded request body are counted). This ran a Worker out of
-  memory on Cloudflare with a 19 MB PDF. **Done:** the cap is now
-  configurable (`EMAIL_ATTACHMENT_MAX_MB`, 0 to 25) and 10 MB by default on
-  Workers, so large documents go out as links.
+  attachments (about 2.7 S for base64 and JSON, more once the bytes and
+  the encoded request body are counted). This ran a Worker out of memory on
+  Cloudflare with 19.4 MB and with 9.4 MB of attachments. **Done:** the cap
+  is now configurable (`EMAIL_ATTACHMENT_MAX_MB`, 0 to 25) and 2 MB by
+  default on Workers, so larger documents go out as links.
 - `@signpdf/signpdf` is no longer imported (`@signpdf/placeholder-pdf-lib`
   and `@signpdf/utils` still are). It can be dropped from `package.json`.
 
@@ -539,9 +558,8 @@ Cloudflare.
   [On Cloudflare's network](#on-cloudflares-network)). Still to check on the
   real platform: **startup time** (1 s limit; the bundle is 47 MiB, and
   `wrangler versions upload` reports it), Hyperdrive latency with and
-  without `placement`, Cron Triggers on schedule, a CA seal or B-LTA, and
-  the 10 MB attachment cap with a document of about 10 MB (redeploy, then
-  send one and watch `wrangler tail`).
+  without `placement`, the retention and webhooks Cron Triggers (the
+  backup one ran), and a CA seal or B-LTA.
 - **A request killed after an envelope is completed loses the rest of its
   work, on any platform.** `submitSigningOnce` in `signing.ts` commits the
   completed envelope before it calls `sendCompletionEmails`, so the signed

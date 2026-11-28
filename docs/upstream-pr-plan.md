@@ -227,7 +227,8 @@ on first use", which adds `src/lib/services/vercel-blob-sdk.ts`.
 
 ### 12. A configurable attachment cap, lower on Workers
 
-Source: the same commit as 11.
+Source: the same commit as 11, and the later commit that lowers the
+Workers default from 10 MB to 2 MB.
 
 - **Why upstream wants it:** `EMAIL_ATTACHMENT_MAX_MB` (0 to 25, 25 by
   default as today) lets an install send links instead of attachments
@@ -236,10 +237,11 @@ Source: the same commit as 11.
   function memory on Vercel. A value out of range counts as unset, like
   `BACKUP_KEEP_DAYS`.
 - **Why the Workers target needs it:** sending a message holds its
-  attachments about five times over. On the real deployment an 18 MB PDF
-  was sealed and stored, and then the isolate was killed for memory while
-  the signer's copy (with the 19.4 MB signed PDF attached) was being sent.
-  The default on Workers is 10 MB (`WORKERS_MAX_ATTACHMENT_BYTES`), through
+  attachments several times over, right after the seal. On the real
+  deployment, envelopes of 18 MB and 9 MB were sealed and stored, and then
+  the isolate was killed for memory while the signer's copy was being sent
+  with 19.4 MB and 9.4 MB of attachments. 2.05 MB went out attached. The
+  default on Workers is 2 MB (`WORKERS_MAX_ATTACHMENT_BYTES`), through
   `getPlatform()` from pull request 3. If this goes up before 3, leave the
   Workers default out and add it with 3 or 10.
 - **Files:** hunks of `src/lib/services/email.ts` (`resolveMaxAttachmentBytes`,
@@ -307,7 +309,10 @@ that pull requests 11 and 12 fix. With those fixes:
   rejection in the Worker's log;
 - `npm run typecheck`, ESLint and Prettier.
 
-The fixes have not been redeployed to Cloudflare yet. Before pull request
-10, redeploy, send a document of about 10 MB to check the Workers
-attachment cap, and measure the rest of "What is not done" in
-cloudflare-workers.md (startup time first).
+After redeploying, the retests on Cloudflare showed the Blob SDK fix works
+and the first 10 MB attachment cap was too high (9.4 MB still ran out of
+memory). The default on Workers is now 2 MB, tested with
+`EMAIL_ATTACHMENT_MAX_MB=2` as a Worker secret and a 2.05 MB attachment.
+Before pull request 10, redeploy with the 2 MB default (and delete that
+secret), and measure the rest of "What is not done" in cloudflare-workers.md
+(startup time first).

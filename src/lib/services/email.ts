@@ -46,15 +46,17 @@ const MEGABYTE = 1024 * 1024;
 export const MAX_ATTACHMENT_BYTES = 25 * MEGABYTE;
 
 /**
- * The default on Cloudflare Workers. An isolate has 128 MB in all, and while
- * a message is sent its attachments are held several times over: the bytes,
- * Resend's base64 copy, the JSON request body and its encoded form, about
- * five times their size. On a real deployment a 19 MB signed PDF was sealed
- * without trouble, and the isolate was then killed for memory while the
- * signer's copy was being sent. Larger documents go out as links instead,
- * which every completion email carries anyway.
+ * The default on Cloudflare Workers. An isolate has 128 MB in all. While a
+ * message is sent, its attachments are held several times over: the bytes,
+ * Resend's base64 copy, the JSON request body and its encoded form. The email
+ * also goes out right after the seal, whose garbage may not have been
+ * collected yet. On a real deployment, envelopes of 18 MB and 9 MB were
+ * sealed without trouble, and the isolate was then killed for memory while
+ * the signer's copy was being sent with 19.4 MB and 9.4 MB of attachments.
+ * 2.05 MB of attachments went out. Larger documents go out as links
+ * instead, which every completion email carries anyway.
  */
-export const WORKERS_MAX_ATTACHMENT_BYTES = 10 * MEGABYTE;
+export const WORKERS_MAX_ATTACHMENT_BYTES = 2 * MEGABYTE;
 
 /**
  * The most attachment bytes one message may carry before it goes out with

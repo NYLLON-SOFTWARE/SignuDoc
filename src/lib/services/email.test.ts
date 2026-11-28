@@ -340,14 +340,14 @@ test("the capture driver is allowed in development and local production builds, 
   }
 });
 
-test("attachments are capped at 25 MB, and at 10 MB on Cloudflare Workers, where a 19 MB copy ran the isolate out of memory", () => {
+test("attachments are capped at 25 MB, and at 2 MB on Cloudflare Workers, where a 9 MB copy ran the isolate out of memory", () => {
   assert.equal(resolveMaxAttachmentBytes({}, "node"), MAX_ATTACHMENT_BYTES);
   assert.equal(resolveMaxAttachmentBytes({}, "vercel"), MAX_ATTACHMENT_BYTES);
   assert.equal(
     resolveMaxAttachmentBytes({}, "cloudflare"),
     WORKERS_MAX_ATTACHMENT_BYTES,
   );
-  assert.equal(WORKERS_MAX_ATTACHMENT_BYTES, 10 * 1024 * 1024);
+  assert.equal(WORKERS_MAX_ATTACHMENT_BYTES, 2 * 1024 * 1024);
 });
 
 test("EMAIL_ATTACHMENT_MAX_MB sets the cap from 0 (links only) to 25, on any platform", () => {
