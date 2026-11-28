@@ -1,10 +1,11 @@
 # Running SignuDoc on Cloudflare Workers
 
 > **Status: experimental.** The whole end-to-end suite passes against the
-> Worker build running locally in workerd. It has **not yet run on
-> Cloudflare's network**, and large PDFs are likely to exceed a Worker's
-> memory limit (see [Memory](#memory)). Read [What is not done](#what-is-not-done)
-> before relying on it.
+> Worker build running locally in workerd, and a first deployment to
+> Cloudflare's network has been tested (see
+> [On Cloudflare's network](#on-cloudflares-network)). That test found one
+> memory failure, now fixed: the completion email for a large document. Read
+> [What is not done](#what-is-not-done) before relying on it.
 
 SignuDoc can be built as a native Cloudflare Worker with the
 [OpenNext Cloudflare adapter](https://opennext.js.org/cloudflare). It runs on
@@ -45,11 +46,25 @@ through Hyperdrive) before each deploy, as on any other host.
    one.) Set the Worker's `placement` to the database's region as well
    (`"placement": { "region": "aws:us-east-1" }`, say), because a page runs
    many queries one after another.
-4. **Variables and secrets.** Set `APP_URL` as a var. Set these with
+4. **Variables and secrets.** Set `APP_URL` as a var in `wrangler.jsonc`
+   (`"vars": { "APP_URL": "https://…" }`), not in the dashboard:
+   `wrangler deploy` replaces dashboard vars. It must be `https` and not
+   localhost; the `workers.dev` address is fine for a test. Set these with
    `wrangler secret put`: `BETTER_AUTH_SECRET` (required, because there is no
    `DATABASE_URL` password to derive one from), `RESEND_API_KEY`,
    `CRON_SECRET`, `SETUP_TOKEN`, and the SSO and provider settings you use.
    `STORAGE_DRIVER` defaults to `r2` on Workers.
+   - Pipe the auth secret in, so there is no prompt to paste into:
+     `openssl rand -hex 32 | npx wrangler secret put BETTER_AUTH_SECRET`.
+     An empty value pasted at the prompt is stored, `wrangler secret list`
+     shows the name, and setup then fails with "auth service requires
+     environment variables: BETTER_AUTH_SECRET". That happened on the first
+     deployment.
+   - `RESEND_API_KEY` is needed even for a test. Without
+     `EMAIL_DRIVER` the driver is Resend, and `capture` is refused on any
+     address that is not localhost. With no verified domain, mail comes from
+     `onboarding@resend.dev` and reaches only the Resend account's own
+     address, which is enough to send test envelopes to yourself.
 
 ## How it fits together
 
@@ -120,6 +135,24 @@ Notes on each:
   Next 16's Node-runtime proxy on Workers, but flags it as **experimental and
   not maintained by the OpenNext maintainers**. If it breaks in a later
   version, the fallback is an Edge `middleware.ts`: the proxy uses no Node APIs.
+- **The Vercel Blob SDK is loaded on first use** (`src/lib/services/vercel-blob-sdk.ts`).
+  Both of its entry points import undici, which compiles its HTTP parser
+  from WebAssembly bytes as soon as it loads. Workers refuse that, and
+  undici leaves the failure unhandled. So while `storage/blob.ts`,
+  `backup.ts`, `api/uploads.ts` and `direct-upload.ts` imported the SDK at
+  the top, the Worker logged an `unhandledRejection` ("Wasm code generation
+  disallowed by embedder") each time an isolate loaded one of their
+  chunks. Requests still succeeded,
+  since nothing on Workers calls Blob. Import only types from
+  `@vercel/blob` (`import type`); a value import brings it back.
+- **Attachments are capped at 10 MB on Workers** (`resolveMaxAttachmentBytes`
+  in `src/lib/services/email.ts`; 25 MB elsewhere, and
+  `EMAIL_ATTACHMENT_MAX_MB` sets either). Sending a message holds its
+  attachments about five times over (the bytes, Resend's base64 copy, the
+  JSON body and its encoded form). With a 19 MB signed PDF that ran the
+  isolate out of memory on Cloudflare (see
+  [On Cloudflare's network](#on-cloudflares-network)). A larger document
+  goes out with the download links every completion email already has.
 - **`process.env.VERCEL`** is unset on Workers, so the Vercel-only branches
   fall through to self-hosted behaviour. That is the behaviour wanted:
   `EMAIL_DRIVER=capture` is still refused for a deployed site, and
@@ -177,6 +210,52 @@ serves with `opennextjs-cloudflare preview`, keeps files in a local R2 bucket,
 and receives emails through `e2e/support/outbox-receiver.ts`, because a Worker
 has no disk for the capture driver to write to (`EMAIL_CAPTURE_URL`).
 
+## On Cloudflare's network
+
+A first deployment was tested on 2026-11-28: Workers Paid, the `workers.dev`
+address, R2, Hyperdrive with caching off in front of Postgres, Resend with
+its shared test sender, and the self-signed default seal (no CA seal, no
+timestamp server). Envelopes were made and sent through the API, signed by a
+person from the emailed link, and checked with `wrangler tail`, `pdfsig` and
+`/api/verify`.
+
+| Step                                         | 2-page PDF                     | 200-page, 18.3 MiB PDF                                          |
+| -------------------------------------------- | ------------------------------ | --------------------------------------------------------------- |
+| Create and send (API, one multipart request) | 201, 5.3 s (a cold start)      | 201, 19.5 s, most of it the upload                              |
+| Serve the PDF to the signing page            | -                              | 200, 756 ms CPU                                                 |
+| Submit, render, seal, store                  | 200, 3.3 s CPU, 11.1 s wall    | **Sealed and stored**, then killed for memory (see below)       |
+| Sealed PDF and certificate                   | Valid seal over the whole file | Valid seal over the whole file, all 200 pages                   |
+| CJK title on the certificate                 | `NotoSansCJKJP` subset, intact | `NotoSansCJKJP` subset, intact                                  |
+| `/api/verify` on both files                  | `match: true`                  | `match: true`                                                   |
+| Completion emails                            | Both sent                      | The sender's sent; **the signer's not sent** (`exceededMemory`) |
+
+What this shows:
+
+- **The seal fits.** Sealing an 18 MB, 200-page PDF with the default seal
+  stayed inside 128 MB, as the Node measurements below suggested.
+- **The completion email did not, before the fix.** The envelope was
+  committed as completed, and the sender's email (no attachments) went out.
+  Three milliseconds later, while the signer's copy with the 19.4 MB signed
+  PDF attached was being sent, the isolate was killed (`exceededMemory`,
+  1.6 s CPU). The signer got no email, and their browser showed an error
+  although the signing had succeeded. Attachments are now capped at 10 MB
+  on Workers, so this message goes out with links. The cap is an estimate
+  from the five-copies rule; a document between 10 and 18 MB has not been
+  sent on Workers yet.
+- **The "Wasm code generation disallowed" rejections** in the logs came from
+  the Vercel Blob SDK, and are gone now that it loads on first use. They
+  were reproduced, and their absence confirmed, in local workerd.
+- **Fonts and HarfBuzz** from static assets and the module import work on
+  Cloudflare's network, not just in workerd.
+- **Not covered:** startup time, Cron Triggers on their schedule, a CA seal
+  or B-LTA, Hyperdrive latency with and without `placement`, and two large
+  seals at once.
+
+After the two fixes, unit tests (615 of 615), the DB tests (428 of 428) and
+the e2e suite on Node and on the Worker in local workerd (24 passed, the 2
+Turnstile tests skipped, on each) pass. The fixes have not been redeployed
+to Cloudflare yet.
+
 ## Memory
 
 A Worker isolate has **128 MB**, shared by every request it is handling,
@@ -203,12 +282,17 @@ Before the rework, the 19 MB cases were about 168 MB and 324 MB.
 That is on top of the app's own baseline in the isolate. So:
 
 - **Typical documents (a few MB) should fit**, with either seal.
-- **A default seal of a PDF near the 20 MB limit may fit**, but with little
-  room to spare, and not with two at once in one isolate.
+- **A default seal of a PDF near the 20 MB limit fits.** That was confirmed
+  on Cloudflare with an 18 MB, 200-page PDF (see
+  [On Cloudflare's network](#on-cloudflares-network)), but with little room
+  to spare, and not with two at once in one isolate.
+- **The completion email with a large PDF attached did not fit**, on the
+  same deployment. Attachments are now capped at 10 MB on Workers
+  (`EMAIL_ATTACHMENT_MAX_MB`).
 - **A B-LTA seal of a large PDF will very likely fail** with error 1102
-  (exceeded memory).
+  (exceeded memory). Not yet tried on Cloudflare.
 
-Before production, measure on a real deployment (`wrangler tail`, watching for
+Keep measuring on the real deployment (`wrangler tail`, watching for
 `exceededMemory`). Then, if needed:
 
 1. Lower the upload limit on Workers (`MAX_UPLOAD_SIZE_BYTES`, currently
@@ -278,9 +362,11 @@ written into a sealed PDF.
   has to. A reader for just the trailer, catalog and DSS would save the parse
   and its CPU. That is a bigger change to code that has to be right.
 - **Email:** each message still holds the base64 and JSON encoding of its
-  attachments (about 2.7 S). On Workers, consider making
-  `MAX_ATTACHMENT_BYTES` (25 MB) configurable and lower, so large documents
-  go out as links.
+  attachments (about 2.7 S, and about five times S in all once the bytes
+  and the encoded request body are counted). This ran a Worker out of
+  memory on Cloudflare with a 19 MB PDF. **Done:** the cap is now
+  configurable (`EMAIL_ATTACHMENT_MAX_MB`, 0 to 25) and 10 MB by default on
+  Workers, so large documents go out as links.
 - `@signpdf/signpdf` is no longer imported (`@signpdf/placeholder-pdf-lib`
   and `@signpdf/utils` still are). It can be dropped from `package.json`.
 
@@ -449,11 +535,25 @@ Cloudflare.
 
 ## What is not done
 
-- **No deploy to Cloudflare yet.** Still to check on the real platform:
-  memory (above), **startup time** (1 s limit; the bundle is 47 MiB, and
-  `wrangler versions upload` reports it), real Hyperdrive against Neon
-  (latency with and without `placement`), remote R2, and Cron Triggers on
-  schedule.
+- **The first deployment covered signing and sealing only** (see
+  [On Cloudflare's network](#on-cloudflares-network)). Still to check on the
+  real platform: **startup time** (1 s limit; the bundle is 47 MiB, and
+  `wrangler versions upload` reports it), Hyperdrive latency with and
+  without `placement`, Cron Triggers on schedule, a CA seal or B-LTA, and
+  the 10 MB attachment cap with a document of about 10 MB (redeploy, then
+  send one and watch `wrangler tail`).
+- **A request killed after an envelope is completed loses the rest of its
+  work, on any platform.** `submitSigningOnce` in `signing.ts` commits the
+  completed envelope before it calls `sendCompletionEmails`, so the signed
+  document is safe. But nothing retries a
+  completion email that was not sent, and the signer's browser gets an
+  error although the signing succeeded. On Workers this happened through
+  `exceededMemory`; on Vercel a function timeout would do the same. Two
+  fixes, either of which helps: send completion emails after the response
+  (`runAfterResponse`), so the signer reaches the done page whatever
+  happens to them; and record each completion email as pending before it
+  is sent, so a scheduled job (the existing webhooks or retention cron) can
+  send the ones that never went out. The second is the real fix.
 - **`SEAL_P12_BASE64` may not fit in a Workers secret.** Secrets are limited
   to 5 KB each, and a certificate authority's PKCS#12 with its chain is often
   larger once base64-encoded. The self-signed default is not affected. Reading

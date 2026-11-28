@@ -1,7 +1,8 @@
-import { BlobNotFoundError, del, get, head, put } from "@vercel/blob";
+import type { del, get, head, put } from "@vercel/blob";
 
 import { type EnvSource } from "../../utils/env.ts";
 import { ServiceConfigurationError } from "../service-config.ts";
+import { loadVercelBlob } from "../vercel-blob-sdk.ts";
 import { hasBlobCredentials } from "./driver.ts";
 import {
   normalizeStorageKey,
@@ -34,17 +35,23 @@ type CreateBlobStorageServiceOptions = {
 };
 
 export function createBlobStorageService({
-  client = { del, get, head, put },
+  client: givenClient,
   env = process.env,
 }: CreateBlobStorageServiceOptions = {}): StorageService {
   if (!hasBlobCredentials(env)) {
     throw new ServiceConfigurationError("storage", ["BLOB_READ_WRITE_TOKEN"]);
   }
 
+  // The SDK is loaded on first use (see vercel-blob-sdk.ts).
+  async function getClient(): Promise<BlobClient> {
+    return givenClient ?? (await loadVercelBlob());
+  }
+
   // Reads skip the CDN cache. A signed PDF or certificate can be written
   // again under the same key, and a cached copy may lag behind by a minute.
   async function fetchObject(key: string) {
     const normalizedKey = normalizeStorageKey(key);
+    const client = await getClient();
     const result = await client.get(normalizedKey, {
       access: BLOB_ACCESS,
       useCache: false,
@@ -60,6 +67,8 @@ export function createBlobStorageService({
   async function headObject(key: string): Promise<StorageObjectHead> {
     const normalizedKey = normalizeStorageKey(key);
 
+    const client = await getClient();
+
     try {
       const metadata = await client.head(normalizedKey);
 
@@ -72,6 +81,8 @@ export function createBlobStorageService({
         key: normalizedKey,
       };
     } catch (error) {
+      const { BlobNotFoundError } = await loadVercelBlob();
+
       if (error instanceof BlobNotFoundError) {
         return {
           bucketName: BLOB_BUCKET_NAME,
@@ -86,6 +97,8 @@ export function createBlobStorageService({
 
   return {
     async deleteObject(key) {
+      const client = await getClient();
+
       await client.del(normalizeStorageKey(key));
     },
     async getObject(key) {
@@ -117,6 +130,7 @@ export function createBlobStorageService({
     headObject,
     async putObject(input) {
       const normalizedKey = normalizeStorageKey(input.key);
+      const client = await getClient();
 
       try {
         await client.put(

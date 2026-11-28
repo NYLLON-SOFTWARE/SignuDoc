@@ -11,7 +11,11 @@ import {
   canSendEmail,
   createEmailService,
   createLazyEmailService,
+  fitsAsAttachments,
   isCaptureEmailDriverAllowed,
+  MAX_ATTACHMENT_BYTES,
+  resolveMaxAttachmentBytes,
+  WORKERS_MAX_ATTACHMENT_BYTES,
   type EmailService,
 } from "./email.ts";
 
@@ -334,4 +338,66 @@ test("the capture driver is allowed in development and local production builds, 
   } finally {
     await rm(outboxDir, { force: true, recursive: true });
   }
+});
+
+test("attachments are capped at 25 MB, and at 10 MB on Cloudflare Workers, where a 19 MB copy ran the isolate out of memory", () => {
+  assert.equal(resolveMaxAttachmentBytes({}, "node"), MAX_ATTACHMENT_BYTES);
+  assert.equal(resolveMaxAttachmentBytes({}, "vercel"), MAX_ATTACHMENT_BYTES);
+  assert.equal(
+    resolveMaxAttachmentBytes({}, "cloudflare"),
+    WORKERS_MAX_ATTACHMENT_BYTES,
+  );
+  assert.equal(WORKERS_MAX_ATTACHMENT_BYTES, 10 * 1024 * 1024);
+});
+
+test("EMAIL_ATTACHMENT_MAX_MB sets the cap from 0 (links only) to 25, on any platform", () => {
+  const megabyte = 1024 * 1024;
+
+  assert.equal(
+    resolveMaxAttachmentBytes({ EMAIL_ATTACHMENT_MAX_MB: "5" }, "node"),
+    5 * megabyte,
+  );
+  assert.equal(
+    resolveMaxAttachmentBytes({ EMAIL_ATTACHMENT_MAX_MB: "20" }, "cloudflare"),
+    20 * megabyte,
+  );
+  assert.equal(
+    resolveMaxAttachmentBytes({ EMAIL_ATTACHMENT_MAX_MB: " 0 " }, "vercel"),
+    0,
+  );
+  assert.equal(
+    resolveMaxAttachmentBytes({ EMAIL_ATTACHMENT_MAX_MB: "25" }, "node"),
+    MAX_ATTACHMENT_BYTES,
+  );
+});
+
+test("an EMAIL_ATTACHMENT_MAX_MB out of range or not a whole number counts as unset", () => {
+  for (const value of ["26", "-1", "2.5", "ten", ""]) {
+    assert.equal(
+      resolveMaxAttachmentBytes({ EMAIL_ATTACHMENT_MAX_MB: value }, "node"),
+      MAX_ATTACHMENT_BYTES,
+      value,
+    );
+    assert.equal(
+      resolveMaxAttachmentBytes(
+        { EMAIL_ATTACHMENT_MAX_MB: value },
+        "cloudflare",
+      ),
+      WORKERS_MAX_ATTACHMENT_BYTES,
+      value,
+    );
+  }
+});
+
+test("attachments fit when their total size is at most the cap", () => {
+  const attachment = (bytes: number) => ({
+    content: new Uint8Array(bytes),
+    contentType: "application/pdf",
+    filename: "a.pdf",
+  });
+
+  assert.equal(fitsAsAttachments([attachment(6), attachment(4)], 10), true);
+  assert.equal(fitsAsAttachments([attachment(6), attachment(5)], 10), false);
+  assert.equal(fitsAsAttachments([attachment(1)], 0), false);
+  assert.equal(fitsAsAttachments([], 0), true);
 });

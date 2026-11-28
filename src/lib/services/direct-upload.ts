@@ -1,8 +1,8 @@
-import { issueSignedToken, type IssuedSignedToken } from "@vercel/blob";
-import { handleUploadPresigned } from "@vercel/blob/client";
+import type { IssuedSignedToken } from "@vercel/blob";
 
 import { MAX_UPLOAD_SIZE_BYTES } from "../types/domain.ts";
 import { isPendingUploadKey } from "./storage-keys.ts";
+import { loadVercelBlob, loadVercelBlobClient } from "./vercel-blob-sdk.ts";
 
 // Direct uploads: the browser sends a PDF straight to Vercel Blob instead of
 // through the app, because a request to a Vercel Function is capped at
@@ -89,11 +89,14 @@ function parseGenerateUrlEvent(body: unknown): GenerateUrlEvent {
  */
 export async function authorizeDirectUpload({
   body,
-  issueToken = issueSignedToken,
+  issueToken,
   request,
   userId,
 }: AuthorizeDirectUploadInput) {
   const event = parseGenerateUrlEvent(body);
+  // The SDK is loaded on first use (see vercel-blob-sdk.ts).
+  const { handleUploadPresigned } = await loadVercelBlobClient();
+  const issue = issueToken ?? (await loadVercelBlob()).issueSignedToken;
 
   return handleUploadPresigned({
     body: event,
@@ -108,7 +111,7 @@ export async function authorizeDirectUpload({
         throw new DirectUploadRequestError("Invalid upload destination.");
       }
 
-      const token = await issueToken({
+      const token = await issue({
         allowedContentTypes: PDF_CONTENT_TYPES,
         maximumSizeInBytes: MAX_UPLOAD_SIZE_BYTES,
         operations: ["put"],

@@ -2,9 +2,8 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGunzip, createGzip } from "node:zlib";
 
-import { del, get, list, put } from "@vercel/blob";
-
 import { type DbPool, getDb } from "./db/connection.ts";
+import { loadVercelBlob } from "./services/vercel-blob-sdk.ts";
 import { readEnv, type EnvSource } from "./utils/env.ts";
 
 // A daily copy of the install to a second Vercel Blob store, kept by the
@@ -62,17 +61,23 @@ export type BackupStore = {
   ): Promise<void>;
 };
 
-/** A private Vercel Blob store: the app's own (no token) or the backup's. */
+/**
+ * A private Vercel Blob store: the app's own (no token) or the backup's.
+ * The SDK is loaded on first use (see services/vercel-blob-sdk.ts).
+ */
 export function createVercelBlobStore(token?: string): BackupStore {
   const auth = token ? { token } : {};
 
   return {
     async delete(pathnames) {
       if (pathnames.length > 0) {
+        const { del } = await loadVercelBlob();
+
         await del(pathnames, auth);
       }
     },
     async get(pathname) {
+      const { get } = await loadVercelBlob();
       const result = await get(pathname, {
         ...auth,
         access: "private",
@@ -86,6 +91,7 @@ export function createVercelBlobStore(token?: string): BackupStore {
       return { contentType: result.blob.contentType, stream: result.stream };
     },
     async list({ cursor, prefix }) {
+      const { list } = await loadVercelBlob();
       const result = await list({ ...auth, cursor, limit: 1000, prefix });
 
       return {
@@ -99,6 +105,8 @@ export function createVercelBlobStore(token?: string): BackupStore {
       };
     },
     async put(pathname, body, { contentType }) {
+      const { put } = await loadVercelBlob();
+
       await put(pathname, body, {
         ...auth,
         access: "private",

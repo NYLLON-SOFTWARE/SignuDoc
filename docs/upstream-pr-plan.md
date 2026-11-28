@@ -40,8 +40,12 @@ work goes up as the pull requests below, in order.
 
 ## The pull requests
 
-Dependencies: 1 and 2 stand alone. 3 comes before 4 to 9. 10 comes last.
-4 to 9 do not depend on each other, apart from 5 needing 4.
+Dependencies: 1, 2 and 11 stand alone. 3 comes before 4 to 9. 10 comes
+last. 4 to 9 do not depend on each other, apart from 5 needing 4. 12's
+setting stands alone, and its Workers default needs 3. 11 and 12 came out of
+the first real deployment (see "On Cloudflare's network" in
+cloudflare-workers.md) and must be in before 10, or 10 ships the memory
+failure and the log noise they fix.
 
 ### 1. Seal PDFs without copying them
 
@@ -189,9 +193,68 @@ Source: commits `bfa5be3` and `fbd5c1d` (the Turnstile parts).
   - `docs/cloudflare-workers.md`, trimmed (see [What stays out](#what-stays-out)).
 - **Checks:** everything on Node, then `npm run build:cloudflare` and
   `E2E_TARGET=cloudflare npm run test:e2e`. Include the results from the
-  real Cloudflare deployment in the description (memory, startup time,
-  Hyperdrive). That is the evidence upstream will want before taking a
-  second deployment target.
+  real Cloudflare deployment in the description (the table in "On
+  Cloudflare's network" in cloudflare-workers.md, plus startup time and
+  Hyperdrive once measured). That is the evidence upstream will want before
+  taking a second deployment target.
+
+### 11. Load the Vercel Blob SDK on first use
+
+Source: the commit "Cap email attachments on Workers and load the Blob SDK
+on first use", which adds `src/lib/services/vercel-blob-sdk.ts`.
+
+- **Why upstream wants it:** the Blob SDK (and the undici it imports) is
+  loaded only when a Blob store is actually used, not by every route whose
+  chunk includes storage, backup or upload code. Installs on local disk
+  never load it. No behaviour change on Vercel.
+- **Why the Workers target needs it:** undici compiles WebAssembly from
+  bytes as soon as it loads. Workers refuse that, and undici leaves the
+  rejection unhandled, so every Worker isolate logged an
+  `unhandledRejection` ("Wasm code generation disallowed by embedder") on
+  the real deployment. Reproduced in local workerd before the change, and
+  gone after it.
+- **Files:**
+  - whole: `src/lib/services/vercel-blob-sdk.ts` (new);
+  - hunks: the `@vercel/blob` imports and their uses in
+    `src/lib/services/storage/blob.ts`, `src/lib/backup.ts` (only
+    `createVercelBlobStore`), `src/lib/api/uploads.ts` and
+    `src/lib/services/direct-upload.ts`. Value imports become
+    `loadVercelBlob()` / `loadVercelBlobClient()`; types stay as
+    `import type`.
+- **Checks:** unit tests (the Blob, backup, upload and direct-upload tests
+  still inject fakes), `npm run test:db`, and `npm run build` followed by
+  `node scripts/check-function-traces.ts`.
+
+### 12. A configurable attachment cap, lower on Workers
+
+Source: the same commit as 11.
+
+- **Why upstream wants it:** `EMAIL_ATTACHMENT_MAX_MB` (0 to 25, 25 by
+  default as today) lets an install send links instead of attachments
+  above a size of its choosing, or always (0): for mail systems that refuse
+  large messages, for records policies that prefer links, or for smaller
+  function memory on Vercel. A value out of range counts as unset, like
+  `BACKUP_KEEP_DAYS`.
+- **Why the Workers target needs it:** sending a message holds its
+  attachments about five times over. On the real deployment an 18 MB PDF
+  was sealed and stored, and then the isolate was killed for memory while
+  the signer's copy (with the 19.4 MB signed PDF attached) was being sent.
+  The default on Workers is 10 MB (`WORKERS_MAX_ATTACHMENT_BYTES`), through
+  `getPlatform()` from pull request 3. If this goes up before 3, leave the
+  Workers default out and add it with 3 or 10.
+- **Files:** hunks of `src/lib/services/email.ts` (`resolveMaxAttachmentBytes`,
+  `WORKERS_MAX_ATTACHMENT_BYTES`, the `maxBytes` parameter of
+  `fitsAsAttachments`, and the `platform/runtime.ts` import), the new tests
+  at the end of `src/lib/services/email.test.ts`, the
+  `EMAIL_ATTACHMENT_MAX_MB` row in `docs/self-hosting.md`, and its block in
+  `.env.example`.
+- **Checks:** unit tests, and the e2e suite on Node (completion emails with
+  attachments are unchanged at the default).
+- **Mention as a follow-up, not in this pull request:** a request that dies
+  after the envelope is committed (memory on Workers, a timeout on Vercel)
+  loses the completion emails for good, and shows the signer an error
+  although they signed. See "What is not done" in cloudflare-workers.md.
+  That is worth its own issue upstream.
 
 ## Mixed files
 
@@ -201,12 +264,15 @@ Files whose changes belong to more than one pull request:
 | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | `next.config.ts`                   | 2: `botIdOn` and `NEXT_PUBLIC_TURNSTILE_*`. 7: `turbopack.resolveAlias` and `buildingForCloudflare`               |
 | `playwright.config.ts`             | 2: `appEnv` refactor and `E2E_TURNSTILE`. 10: `E2E_TARGET=cloudflare`, the outbox receiver and `appServerCommand` |
-| `src/lib/services/email.ts`        | 1: no copy of attachments. 10: `EMAIL_CAPTURE_URL`                                                                |
+| `src/lib/services/email.ts`        | 1: no copy of attachments. 10: `EMAIL_CAPTURE_URL`. 12: `EMAIL_ATTACHMENT_MAX_MB` and the Workers default         |
+| `src/lib/services/email.test.ts`   | 12: the attachment cap tests at the end                                                                           |
+| `src/lib/backup.ts`                | 5: `readBackupKeepDays`. 11: `createVercelBlobStore` loads the SDK on first use                                   |
+| `.env.example`                     | 12: `EMAIL_ATTACHMENT_MAX_MB`                                                                                     |
 | `package.json`, lockfile           | 1: drop `@signpdf/signpdf`. 5: `aws4fetch`. 10: Cloudflare scripts and dev dependencies                           |
 | `e2e/platform.spec.ts`             | 2: `botCheckHeaders()`. 9: `clientAddressHeaders()`                                                               |
 | `e2e/signing-flow.spec.ts`         | 2: `botCheckHeaders()` (6 calls). 9: `clientAddressHeaders()` (2 calls)                                           |
 | `src/lib/services/pdf-finalize.ts` | 1: `loadSourcePdf`                                                                                                |
-| `docs/self-hosting.md`             | 2: Bot protection section and env table. 10: the pointer to cloudflare-workers.md                                 |
+| `docs/self-hosting.md`             | 2: Bot protection section and env table. 10: the pointer to cloudflare-workers.md. 12: `EMAIL_ATTACHMENT_MAX_MB`  |
 
 ## What stays out
 
@@ -230,6 +296,18 @@ Everything below passed on the branch at `440fffc`:
 - the e2e suite on Node and on the Worker (workerd, locally), with and
   without the Turnstile stand-in.
 
-It has **not yet been deployed to Cloudflare.** Do the real deployment test
-before opening pull request 10, and record what it finds in
-cloudflare-workers.md.
+**A first deployment to Cloudflare was tested on 2026-11-28** (see "On
+Cloudflare's network" in cloudflare-workers.md). It found the two problems
+that pull requests 11 and 12 fix. With those fixes:
+
+- unit tests, 615 of 615 (four new, for the attachment cap);
+- the DB tests, 428 of 428;
+- the e2e suite on Node and on the Worker (workerd, locally), 24 passed and
+  the 2 Turnstile tests skipped on each, with no "Wasm code generation"
+  rejection in the Worker's log;
+- `npm run typecheck`, ESLint and Prettier.
+
+The fixes have not been redeployed to Cloudflare yet. Before pull request
+10, redeploy, send a document of about 10 MB to check the Workers
+attachment cap, and measure the rest of "What is not done" in
+cloudflare-workers.md (startup time first).

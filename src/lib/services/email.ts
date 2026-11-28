@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { Resend } from "resend";
 
+import { getPlatform, type PlatformName } from "../platform/runtime.ts";
 import { getSettings } from "../settings.ts";
 import { type EmailTemplateKind } from "../types/domain.ts";
 import {
@@ -35,19 +36,58 @@ export type EmailAttachment = {
   filename: string;
 };
 
+const MEGABYTE = 1024 * 1024;
+
 /**
  * Resend accepts up to 40 MB per message once attachments are base64
  * encoded, which makes them a third larger. Above this the message goes out
  * with links only.
  */
-export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
+export const MAX_ATTACHMENT_BYTES = 25 * MEGABYTE;
+
+/**
+ * The default on Cloudflare Workers. An isolate has 128 MB in all, and while
+ * a message is sent its attachments are held several times over: the bytes,
+ * Resend's base64 copy, the JSON request body and its encoded form, about
+ * five times their size. On a real deployment a 19 MB signed PDF was sealed
+ * without trouble, and the isolate was then killed for memory while the
+ * signer's copy was being sent. Larger documents go out as links instead,
+ * which every completion email carries anyway.
+ */
+export const WORKERS_MAX_ATTACHMENT_BYTES = 10 * MEGABYTE;
+
+/**
+ * The most attachment bytes one message may carry before it goes out with
+ * links only: EMAIL_ATTACHMENT_MAX_MB (0 to 25; 0 always sends links), or
+ * else the platform's default. A value out of range counts as unset.
+ */
+export function resolveMaxAttachmentBytes(
+  env: EnvSource = process.env,
+  platform: PlatformName = getPlatform(),
+): number {
+  const configured = readEnv(env, "EMAIL_ATTACHMENT_MAX_MB");
+  const megabytes = configured === undefined ? Number.NaN : Number(configured);
+
+  if (
+    Number.isInteger(megabytes) &&
+    megabytes >= 0 &&
+    megabytes * MEGABYTE <= MAX_ATTACHMENT_BYTES
+  ) {
+    return megabytes * MEGABYTE;
+  }
+
+  return platform === "cloudflare"
+    ? WORKERS_MAX_ATTACHMENT_BYTES
+    : MAX_ATTACHMENT_BYTES;
+}
 
 export function fitsAsAttachments(
   attachments: readonly EmailAttachment[],
+  maxBytes: number = resolveMaxAttachmentBytes(),
 ): boolean {
   return (
     attachments.reduce((total, item) => total + item.content.byteLength, 0) <=
-    MAX_ATTACHMENT_BYTES
+    maxBytes
   );
 }
 

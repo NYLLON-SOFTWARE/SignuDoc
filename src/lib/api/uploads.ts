@@ -1,15 +1,12 @@
 import { randomUUID } from "node:crypto";
 
-import {
-  issueSignedToken,
-  presignUrl,
-  type IssuedSignedToken,
-} from "@vercel/blob";
+import type { IssuedSignedToken, presignUrl } from "@vercel/blob";
 
 import {
   buildPendingUploadPrefix,
   isPendingUploadKey,
 } from "../services/storage-keys.ts";
+import { loadVercelBlob } from "../services/vercel-blob-sdk.ts";
 import { MAX_UPLOAD_SIZE_BYTES } from "../types/domain.ts";
 
 // Large PDFs for the API. A request to a Vercel Function is capped at
@@ -54,11 +51,14 @@ export function pendingUploadKeyFor(
 export async function issueApiUpload(
   userId: string,
   {
-    issueToken = issueSignedToken,
+    issueToken,
     now = Date.now(),
-    presign = presignUrl,
+    presign,
   }: { issueToken?: IssueToken; now?: number; presign?: Presign } = {},
 ): Promise<ApiUpload> {
+  // The SDK is loaded on first use (see services/vercel-blob-sdk.ts).
+  const issue = issueToken ?? (await loadVercelBlob()).issueSignedToken;
+  const presignWith = presign ?? (await loadVercelBlob()).presignUrl;
   const uploadId = randomUUID();
   const pathname = pendingUploadKeyFor(userId, uploadId);
 
@@ -67,14 +67,14 @@ export async function issueApiUpload(
   }
 
   const validUntil = now + UPLOAD_URL_LIFETIME_MS;
-  const token = await issueToken({
+  const token = await issue({
     allowedContentTypes: ["application/pdf"],
     maximumSizeInBytes: MAX_UPLOAD_SIZE_BYTES,
     operations: ["put"],
     pathname,
     validUntil,
   });
-  const { presignedUrl } = await presign(token, {
+  const { presignedUrl } = await presignWith(token, {
     access: "private",
     addRandomSuffix: false,
     allowedContentTypes: ["application/pdf"],
