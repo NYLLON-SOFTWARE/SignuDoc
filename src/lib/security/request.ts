@@ -1,6 +1,19 @@
 import { isIP } from "node:net";
 
+import { isCloudflareWorkers } from "../platform/runtime.ts";
+
 type IpEnv = Record<string, string | undefined>;
+
+/** Where the request came in, which decides which headers can be trusted. */
+export type IpPlatform = "cloudflare" | "other" | "vercel";
+
+export function resolveIpPlatform(env: IpEnv = process.env): IpPlatform {
+  if (isCloudflareWorkers()) {
+    return "cloudflare";
+  }
+
+  return env.VERCEL === "1" ? "vercel" : "other";
+}
 
 function firstAddress(value: string | null): string | null {
   return value?.split(",")[0]?.trim() || null;
@@ -71,25 +84,41 @@ function forwardedForAddress(value: string | null): string | null {
  * itself and cannot be set by the visitor, so they come first.
  * https://vercel.com/docs/headers/request-headers
  *
- * Anywhere else those two names mean nothing special and anyone could send
- * them, so the usual proxy headers are used instead. There the app has to
- * sit behind a reverse proxy that sets them: X-Forwarded-For is read from
- * its end (see forwardedForAddress), so what a visitor puts at its start
- * does not count.
+ * On Cloudflare Workers, CF-Connecting-IP is written by Cloudflare's edge,
+ * which overwrites any the visitor sent, and a Worker can only be reached
+ * through that edge. So it comes first there.
+ * https://developers.cloudflare.com/fundamentals/reference/http-headers/
+ *
+ * Anywhere else those names mean nothing special and anyone could send
+ * them (a server behind Cloudflare can still be reached directly), so the
+ * usual proxy headers are used instead. There the app has to sit behind a
+ * reverse proxy that sets them: X-Forwarded-For is read from its end (see
+ * forwardedForAddress), so what a visitor puts at its start does not count.
+ *
+ * Better Auth reads the same list for its rate limits and sessions.
  */
-export function getClientIpHeaderNames(env: IpEnv = process.env): string[] {
-  return env.VERCEL === "1"
-    ? ["x-vercel-forwarded-for", "x-real-ip", "x-forwarded-for"]
-    : ["x-forwarded-for", "cf-connecting-ip", "x-real-ip"];
+export function getClientIpHeaderNames(
+  env: IpEnv = process.env,
+  platform: IpPlatform = resolveIpPlatform(env),
+): string[] {
+  switch (platform) {
+    case "vercel":
+      return ["x-vercel-forwarded-for", "x-real-ip", "x-forwarded-for"];
+    case "cloudflare":
+      return ["cf-connecting-ip", "x-forwarded-for", "x-real-ip"];
+    case "other":
+      return ["x-forwarded-for", "cf-connecting-ip", "x-real-ip"];
+  }
 }
 
 export function getClientIpAddress(
   headers: Headers,
   env: IpEnv = process.env,
+  platform: IpPlatform = resolveIpPlatform(env),
 ): string | null {
-  const offVercel = env.VERCEL !== "1";
+  const offVercel = platform !== "vercel";
 
-  for (const name of getClientIpHeaderNames(env)) {
+  for (const name of getClientIpHeaderNames(env, platform)) {
     const address =
       offVercel && name === "x-forwarded-for"
         ? forwardedForAddress(headers.get(name))

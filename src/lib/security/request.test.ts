@@ -52,6 +52,52 @@ test("off Vercel, Vercel's header means nothing and the proxy headers are used",
   );
 });
 
+test("on Cloudflare Workers, the address Cloudflare's edge wrote wins", () => {
+  // CF-Connecting-IP is set by the edge, which overwrites any the visitor
+  // sent; X-Forwarded-For can carry whatever the visitor put in it.
+  const headers = new Headers({
+    "cf-connecting-ip": "203.0.113.5",
+    "x-forwarded-for": "198.51.100.66",
+    "x-real-ip": "198.51.100.67",
+  });
+
+  assert.equal(
+    getClientIpAddress(headers, elsewhere, "cloudflare"),
+    "203.0.113.5",
+  );
+  assert.deepEqual(getClientIpHeaderNames(elsewhere, "cloudflare"), [
+    "cf-connecting-ip",
+    "x-forwarded-for",
+    "x-real-ip",
+  ]);
+  // Without it (a request from inside the Worker, or local development),
+  // X-Forwarded-For is still read from its end.
+  assert.equal(
+    getClientIpAddress(
+      new Headers({ "x-forwarded-for": "1.2.3.4, 198.51.100.7" }),
+      elsewhere,
+      "cloudflare",
+    ),
+    "198.51.100.7",
+  );
+});
+
+test("on a server of its own, a CF-Connecting-IP the visitor sent does not beat the proxy's headers", () => {
+  // The server may be reachable without going through Cloudflare, so the
+  // header proves nothing there.
+  assert.equal(
+    getClientIpAddress(
+      new Headers({
+        "cf-connecting-ip": "198.51.100.66",
+        "x-forwarded-for": "203.0.113.5",
+      }),
+      elsewhere,
+      "other",
+    ),
+    "203.0.113.5",
+  );
+});
+
 test("off Vercel, addresses a visitor puts at the start of X-Forwarded-For do not count", () => {
   const read = (value: string) =>
     getClientIpAddress(new Headers({ "x-forwarded-for": value }), elsewhere);

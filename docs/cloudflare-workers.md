@@ -108,6 +108,14 @@ Notes on each:
   a `scheduled` handler. The handler calls `/api/internal/{backup,retention,webhooks}`
   in-process with `CRON_SECRET` as the bearer token, as Vercel does. A schedule
   added to `wrangler.jsonc` must also be added to `JOBS` there.
+- **Client IP.** On Workers the visitor's address is read from
+  `CF-Connecting-IP` first (`src/lib/security/request.ts`), for the audit
+  trail, the rate limits and Better Auth alike. Cloudflare's edge writes
+  that header and overwrites any the visitor sent. `X-Forwarded-For` is not
+  safe there: Cloudflare only adds the visitor's address to it on the way to
+  an origin server, after Workers have run, so in a Worker it holds whatever
+  the visitor sent. Off Workers the order is unchanged, because a server
+  behind Cloudflare can still be reached without it.
 - **The request proxy** (`src/proxy.ts`) runs unchanged. OpenNext supports
   Next 16's Node-runtime proxy on Workers, but flags it as **experimental and
   not maintained by the OpenNext maintainers**. If it breaks in a later
@@ -455,9 +463,7 @@ Cloudflare.
   same JSON lines go to Workers Logs (`observability` is on in
   `wrangler.jsonc`). Ship them on with Workers Logpush, a Tail Worker, or
   OpenTelemetry export.
-- **Client IP.** Off Vercel the app reads `x-forwarded-for` from its end,
-  which is correct behind Cloudflare. Preferring `cf-connecting-ip` on
-  Workers would be simpler and harder to get wrong.
+
 - **Files in `public/`** are served as static assets without going through
   the proxy, so they miss its security headers (CSP and the rest). That is
   low risk for static files; an assets `_headers` file could add them.
