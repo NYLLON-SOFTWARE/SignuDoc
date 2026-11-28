@@ -322,7 +322,7 @@ export function buildOpenApiDocument(
           properties: {
             language: {
               type: ["string", "null"],
-              enum: ["en", "es", null],
+              enum: ["en", "es", "uk", null],
               description:
                 "Fixed language after sending; null in a draft inherits the install default.",
             },

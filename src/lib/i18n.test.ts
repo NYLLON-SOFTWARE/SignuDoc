@@ -104,4 +104,26 @@ test("Ukrainian plural forms cover one, few and many", () => {
   ] as const) {
     assert.equal(t("uk", "live.remaining", { count }), expected);
   }
+
+  assert.equal(
+    t("uk", "live.toolbar.manyRemaining", { count: 1 }),
+    "Залишилося 1 обов’язкове",
+  );
+  assert.equal(
+    t("uk", "live.toolbar.manyRemaining", { count: 2 }),
+    "Залишилося 2 обов’язкові",
+  );
+  assert.match(
+    t("uk", "error.credentials.wrongMany", { count: 2 }),
+    /2 спроби/,
+  );
+  assert.match(t("uk", "error.credentials.wrongMany", { count: 5 }), /5 спроб/);
+  assert.equal(
+    t("uk", "live.canvasClearedMany", { count: 2 }),
+    "Полотно очищено 2 рази",
+  );
+  assert.equal(
+    t("uk", "live.canvasClearedMany", { count: 5 }),
+    "Полотно очищено 5 разів",
+  );
 });

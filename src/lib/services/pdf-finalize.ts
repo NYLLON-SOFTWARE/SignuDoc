@@ -1,4 +1,4 @@
-import { t, dateLocale, type SignerLocale } from "../i18n.ts";
+import { t, dateLocale, dictionaries, type SignerLocale } from "../i18n.ts";
 import { randomUUID } from "node:crypto";
 
 import { PDFDocument, type PDFImage, type PDFPage, rgb } from "pdf-lib";
@@ -2391,6 +2391,43 @@ function formatSignerTimestamp(
   );
 }
 
+/**
+ * The certificate's own wording and the long dates it prints are not part of
+ * the envelope records, so the font subsetter would not collect their glyphs.
+ * Add the catalogue for every language used by the certificate, plus a long
+ * date in every month so localized month names are covered too. Without this
+ * a Ukrainian certificate can print replacement characters.
+ */
+function certificateTextSamples(
+  envelope: EnvelopeRecord,
+  signers: readonly SignerRecord[],
+): unknown[] {
+  const locales = new Set<SignerLocale>();
+  locales.add((envelope.language ?? "en") as SignerLocale);
+
+  for (const signer of signers) {
+    locales.add((signer.language ?? "en") as SignerLocale);
+  }
+
+  const samples: unknown[] = [];
+
+  for (const locale of locales) {
+    samples.push(dictionaries[locale] ?? dictionaries.en);
+
+    for (let month = 0; month < 12; month += 1) {
+      samples.push(
+        new Intl.DateTimeFormat(dateLocale(locale), {
+          dateStyle: "long",
+          timeStyle: "medium",
+          timeZone: "UTC",
+        }).format(new Date(Date.UTC(2026, month, 15, 12, 34, 56))),
+      );
+    }
+  }
+
+  return samples;
+}
+
 function getSignerCertificateActionLabel(
   envelope: EnvelopeRecord,
   signer: SignerRecord,
@@ -2598,6 +2635,7 @@ export async function renderEnvelopeCertificatePdf(
       input.signers,
       input.auditEvents,
       input.copyRecipients ?? [],
+      certificateTextSamples(input.envelope, input.signers),
     ],
     { bold: true, certificate: true },
   );
@@ -2696,6 +2734,7 @@ export async function renderFinalizedEnvelopePdf(
             input.signers,
             input.auditEvents,
             input.copyRecipients ?? [],
+            certificateTextSamples(input.envelope, input.signers),
           ]
         : [],
     ],
