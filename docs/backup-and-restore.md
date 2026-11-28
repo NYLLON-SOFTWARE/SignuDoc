@@ -25,6 +25,8 @@ From then on Vercel calls `/api/internal/backup` every day at 08:00 UTC (see `ve
 - copies every file that is new or changed since the last run to `files/<same path>`. A run copies for up to four minutes; a first backup of a large install may take a few days to catch up, and each later run only copies what changed;
 - keeps the copy of a file that was deleted from the install (by the retention rules, for example) for `BACKUP_KEEP_DAYS` more days, then removes it, so the backup does not hold a document much longer than your retention rules allow.
 
+On Cloudflare Workers the same backup runs from a Cron Trigger and goes to a second R2 bucket, bound to the Worker as `SIGNUDOC_BACKUPS`, instead of a Blob store. See [Running SignuDoc on Cloudflare Workers](cloudflare-workers.md).
+
 To run one by hand (while cron jobs are paused, for example), call the same address with the secret: `curl -H "Authorization: Bearer $CRON_SECRET" https://<your install>/api/internal/backup`.
 
 Each run writes a `backup_finished` line to the function logs (with the counts), or `backup_failure` if it failed. With a log drain, alert on those. The app refuses a token for its own store, because that backup would not survive what it is for.
@@ -52,9 +54,22 @@ You need a computer with Node.js 24 and a copy of this repository at the same ve
    npm run restore-backup                            # restore the newest one
    ```
 
+   **With Cloudflare R2** on either side, name the bucket instead of the Blob token. Each side is chosen on its own, so a Vercel backup can also be restored into a new install on Cloudflare, or the other way round:
+
+   ```sh
+   export BACKUP_R2_BUCKET='signudoc-backups'        # the backup, instead of BACKUP_BLOB_READ_WRITE_TOKEN
+   export R2_BUCKET='signudoc-files-restored'        # the new install's files, instead of BLOB_READ_WRITE_TOKEN
+   export R2_ACCOUNT_ID='…'                          # your Cloudflare account ID
+   export R2_ACCESS_KEY_ID='…'                       # from an R2 API token that can read the
+   export R2_SECRET_ACCESS_KEY='…'                   # backup bucket and write the new one
+   # export R2_JURISDICTION='eu'                     # for buckets in the EU jurisdiction
+   ```
+
+   Make the R2 API token under R2, Manage API tokens, with Object Read & Write on just those buckets. The script reaches R2 through its S3-compatible API, so it runs on any computer, not only on Cloudflare.
+
    `--backup database/<name>` restores an older one instead. The script applies the migrations, loads the database in one transaction (so a failed restore leaves nothing half done), then copies the files back to their own paths. It refuses a database that already has accounts in it, and a backup made by a newer SignuDoc than the copy you are running. If copying the files stops part way (a network error, or you stopped it), run `npm run restore-backup -- --files-only` to finish: it skips the database and every file that is already there.
 
-4. Connect the new database and Blob store to the install's Vercel project (or a new one) in place of the old ones, keep `BETTER_AUTH_SECRET` the same as before, and deploy. Two-step sign-in keys are encrypted with that secret, and session cookies are signed with it; if it changes, everyone is signed out, and nobody who used two-step sign-in can finish signing in until their setup is cleared (see the note on two-step sign-in in [self-hosting](self-hosting.md#sign-in-security)).
+4. Connect the new database and Blob store (or R2 bucket) to the install's Vercel project or Worker (or a new one) in place of the old ones, keep `BETTER_AUTH_SECRET` the same as before, and deploy. Two-step sign-in keys are encrypted with that secret, and session cookies are signed with it; if it changes, everyone is signed out, and nobody who used two-step sign-in can finish signing in until their setup is cleared (see the note on two-step sign-in in [self-hosting](self-hosting.md#sign-in-security)).
 5. Sign in, open a finished document, and check its audit trail and download.
 
 What a restore brings back: everything in the database at the time of the backup, and every file as of the last run. A document sent after the last backup is not in it. The hash chains in both audit trails come back exactly as they were, so they still verify.
@@ -71,6 +86,6 @@ Passwords and API keys come back as they were at the time of the backup. If some
 
 - **Backup frequency:** daily, at 08:00 UTC.
 - **Retention:** `BACKUP_KEEP_DAYS` (30 by default) for database copies and deleted files.
-- **Location and access:** a private Vercel Blob store chosen by the deployer, ideally in another Vercel team. Only its read-write token can read it.
+- **Location and access:** a private Vercel Blob store chosen by the deployer, ideally in another Vercel team. Only its read-write token can read it. On Cloudflare, a second private R2 bucket: only the Worker's binding, and R2 API tokens given access to it, can read it.
 - **Encryption:** Vercel Blob encrypts stored data at rest (see Vercel's security documentation). The database copy holds the same data as the database, including password hashes and the encrypted two-step sign-in keys, so treat the backup store's token like the database password.
 - **Restore testing:** the procedure above, run by the deployer on a schedule they choose.

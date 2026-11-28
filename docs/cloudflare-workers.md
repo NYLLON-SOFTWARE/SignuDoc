@@ -45,15 +45,15 @@ through Hyperdrive) before each deploy, as on any other host.
 
 ## How it fits together
 
-| Concern                             | Vercel                                      | Node server                  | Cloudflare Workers                                                          | Where                                            |
-| ----------------------------------- | ------------------------------------------- | ---------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------ |
-| Platform detection, background work | `@vercel/functions` `waitUntil`             | runs in the background       | `ctx.waitUntil`                                                             | `src/lib/platform/`                              |
-| Database                            | one pool per instance, `attachDatabasePool` | one pool per process         | **one pool per request**, from the `HYPERDRIVE` binding (or `DATABASE_URL`) | `src/lib/db/connection.ts`                       |
-| File storage                        | Vercel Blob                                 | local disk                   | **R2** (`SIGNUDOC_FILES` binding)                                           | `src/lib/services/storage/r2.ts`                 |
-| Backups                             | second Blob store                           | not covered                  | **second R2 bucket** (`SIGNUDOC_BACKUPS`)                                   | `src/lib/backup-r2.ts`, `src/lib/backup-plan.ts` |
-| PDF fonts and HarfBuzz WASM         | read from disk                              | read from disk               | fonts from **static assets**, WASM **imported as a module**                 | `src/lib/services/pdf-font-assets/`              |
-| Outbound HTTP (webhooks, OCSP/CRL)  | `node:http` with DNS pinning                | `node:http` with DNS pinning | `fetch`, one hop, capped body                                               | `src/lib/platform/single-hop-fetch.ts`           |
-| Scheduled jobs                      | `vercel.json` crons                         | your scheduler               | **Cron Triggers**                                                           | `cloudflare/worker.mjs`, `wrangler.jsonc`        |
+| Concern                             | Vercel                                      | Node server                  | Cloudflare Workers                                                          | Where                                                                    |
+| ----------------------------------- | ------------------------------------------- | ---------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Platform detection, background work | `@vercel/functions` `waitUntil`             | runs in the background       | `ctx.waitUntil`                                                             | `src/lib/platform/`                                                      |
+| Database                            | one pool per instance, `attachDatabasePool` | one pool per process         | **one pool per request**, from the `HYPERDRIVE` binding (or `DATABASE_URL`) | `src/lib/db/connection.ts`                                               |
+| File storage                        | Vercel Blob                                 | local disk                   | **R2** (`SIGNUDOC_FILES` binding)                                           | `src/lib/services/storage/r2.ts`                                         |
+| Backups                             | second Blob store                           | not covered                  | **second R2 bucket** (`SIGNUDOC_BACKUPS`); restored through R2's S3 API     | `src/lib/backup-r2.ts`, `src/lib/backup-plan.ts`, `src/lib/backup-s3.ts` |
+| PDF fonts and HarfBuzz WASM         | read from disk                              | read from disk               | fonts from **static assets**, WASM **imported as a module**                 | `src/lib/services/pdf-font-assets/`                                      |
+| Outbound HTTP (webhooks, OCSP/CRL)  | `node:http` with DNS pinning                | `node:http` with DNS pinning | `fetch`, one hop, capped body                                               | `src/lib/platform/single-hop-fetch.ts`                                   |
+| Scheduled jobs                      | `vercel.json` crons                         | your scheduler               | **Cron Triggers**                                                           | `cloudflare/worker.mjs`, `wrangler.jsonc`                                |
 
 Notes on each:
 
@@ -427,9 +427,6 @@ Cloudflare.
   memory (above), **startup time** (1 s limit; the bundle is 47 MiB, and
   `wrangler versions upload` reports it), real Hyperdrive against Neon, remote
   R2, and Cron Triggers on schedule.
-- **`scripts/restore-backup.ts`** reads backups only from Vercel Blob. An R2
-  path (through R2's S3-compatible API, since the script runs under Node) is
-  still to write. See docs/backup-and-restore.md.
 - **Bundle trimming.** The upload includes WASM the server never uses
   (`playwright-core`'s webp codec, pdfjs's jbig2, a second HarfBuzz build).
   There is headroom, but trimming it would help startup time.

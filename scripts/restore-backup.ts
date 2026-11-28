@@ -1,9 +1,18 @@
 // Restores a SignuDoc install from the daily backup (src/lib/backup.ts) into
-// a new, empty database and Blob store. See docs/backup-and-restore.md.
+// a new, empty database and file store. See docs/backup-and-restore.md.
 //
 //   DATABASE_URL=postgres://...            the new, empty database
-//   BLOB_READ_WRITE_TOKEN=vercel_blob_rw_  the new install's Blob store
-//   BACKUP_BLOB_READ_WRITE_TOKEN=...       the backup store
+//
+//   The backup, one of:
+//   BACKUP_BLOB_READ_WRITE_TOKEN=...       a Vercel Blob backup store
+//   BACKUP_R2_BUCKET=signudoc-backups      a Cloudflare R2 backup bucket
+//
+//   The new install's files, one of:
+//   BLOB_READ_WRITE_TOKEN=vercel_blob_rw_  its Vercel Blob store
+//   R2_BUCKET=signudoc-files               its Cloudflare R2 bucket
+//
+//   With R2 on either side: R2_ACCOUNT_ID, R2_ACCESS_KEY_ID,
+//   R2_SECRET_ACCESS_KEY, and R2_JURISDICTION=eu for an EU bucket.
 //
 //   npm run restore-backup -- --list            list the database backups
 //   npm run restore-backup                      restore the newest one, and the files
@@ -18,12 +27,15 @@
 import pg from "pg";
 
 import {
-  createVercelBlobStore,
   DATABASE_PREFIX,
   findLatestDatabaseBackup,
   restoreDatabase,
   restoreFiles,
 } from "../src/lib/backup.ts";
+import {
+  appStoreFromEnv,
+  backupStoreFromEnv,
+} from "../src/lib/backup-stores.ts";
 import { runMigrations } from "../db/migrate.mjs";
 
 function readArgument(name: string): string | null {
@@ -44,9 +56,10 @@ function requireVariable(name: string): string {
 }
 
 async function main() {
-  const backupStore = createVercelBlobStore(
-    requireVariable("BACKUP_BLOB_READ_WRITE_TOKEN"),
-  );
+  const backup = backupStoreFromEnv();
+  const backupStore = backup.store;
+
+  console.log(`Backup: ${backup.description}`);
 
   if (process.argv.includes("--list")) {
     let cursor: string | undefined;
@@ -74,9 +87,12 @@ async function main() {
     process.exit(1);
   }
 
-  const appStore = skipFiles
-    ? null
-    : createVercelBlobStore(requireVariable("BLOB_READ_WRITE_TOKEN"));
+  const app = skipFiles ? null : appStoreFromEnv();
+  const appStore = app?.store ?? null;
+
+  if (app) {
+    console.log(`Files go to: ${app.description}`);
+  }
 
   if (!filesOnly) {
     const connectionString = requireVariable("DATABASE_URL");
