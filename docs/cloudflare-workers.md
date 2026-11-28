@@ -175,15 +175,181 @@ Before production, measure on a real deployment (`wrangler tail`, watching for
 
 1. Lower the upload limit on Workers (`MAX_UPLOAD_SIZE_BYTES`, currently 20 MB)
    to what the measurements allow, perhaps 5–8 MB. This is the simplest option.
-2. Cut copies in the seal path (for example, avoid `Buffer.from(unsigned)`
-   and `new Uint8Array(signed)` copies, and release the parsed document before
-   signing). This helps every platform, but has limits: pdf-lib and
-   `@signpdf` need the whole file in memory.
+2. Cut the copies of the PDF made while sealing. See
+   [PDF copies in the seal path](#pdf-copies-in-the-seal-path): the default
+   seal holds about six copies at its peak, and about four of them can go.
+   This helps every platform.
 3. Move finalisation of large envelopes to a Container (or a Queue consumer
    that hands off to one), keeping the rest on Workers.
 
 CPU looked fine: the 19 MB CJK seal took about 1.1 s of CPU under Node, well
 inside the configured 300 s.
+
+## PDF copies in the seal path
+
+Below, S is the size of the PDF. A copy counts towards the 128 MB while
+something still references it, so what matters is how many are alive at
+once (the peak), not how many are made in total. The counts come from
+reading the code (as of v0.9.2), and they agree with the measurements above.
+A 19 MB seal used about 165 MB more, which is six copies plus GC slack.
+
+### The default seal (self-signed seal, no `SEAL_TIMESTAMP_URL`)
+
+| #   | Step                                              | Where                  | New copy | Freed before the peak?                                                                                  |
+| --- | ------------------------------------------------- | ---------------------- | -------- | ------------------------------------------------------------------------------------------------------- |
+| 1   | Read the source                                   | `pdf-finalize.ts:2509` | S        | No: `sourcePdfObject` stays in scope until the seal returns                                             |
+| 2   | Parse                                             | `pdf-finalize.ts:2517` | ~S       | No. pdf-lib's `ByteStream.slice` is `Uint8Array.slice`, so **every stream is copied** out of the source |
+| 3   | Save with placeholder                             | `pdf-seal.ts:409`      | S        | No                                                                                                      |
+| 4   | `Buffer.from(unsigned)`                           | `pdf-seal.ts:411`      | S        | No (an argument to `sign`)                                                                              |
+| 5   | `@signpdf` `convertBuffer` (`Buffer.from` again)  | `@signpdf/utils`       | S        | Yes, after 6                                                                                            |
+| 6   | Write `/ByteRange` (`Buffer.concat`)              | `@signpdf/signpdf`     | S        | Yes, after 7                                                                                            |
+| 7   | Cut out the placeholder to hash (`Buffer.concat`) | `@signpdf/signpdf`     | S        | Yes, after 8                                                                                            |
+| 8   | Put the signature in (`Buffer.concat`)            | `@signpdf/signpdf`     | S        | No: the result                                                                                          |
+| 9   | `new Uint8Array(signed)`                          | `pdf-seal.ts:416`      | S        | No: the result                                                                                          |
+
+That is **9 S allocated and about 6 S alive at the peak**. The audit
+certificates are separate small documents, but they are rendered while the
+signed PDF (S) is still held for the return value.
+
+### With a certificate-authority seal or a timestamp server (LTV)
+
+Each incremental update (`pdf-incremental.ts`) copies the whole file several
+times:
+
+- `findSignatures` (`:353`) and `readTrailer` (`:99`) each make a full
+  `Buffer.from` copy, then a full `latin1` string (another S).
+- `loadLatest` (`:395`) parses the whole document with pdf-lib again (~S, and
+  the CPU) just to read the catalog, the DSS and the highest object number.
+- `appendIncrementalUpdate` (`:150`, `:214`) copies the input into `parts`,
+  concatenates, then copies that into a new `Uint8Array` (3 S).
+- `prepareSignedUpdate` (`:239`–`:265`) and `fillSignature` (`:277`–`:311`)
+  add a `Buffer.from` copy, a full `latin1` string, a `new Uint8Array` copy,
+  and a `Buffer.concat` of the signed ranges (about 7 S between them).
+- With `SEAL_TIMESTAMP_URL`, `clonePdf` (`seal-identity.ts:406`) saves and
+  re-parses the document (2 S) while the original is still alive, so the
+  seal can be retried without a timestamp.
+
+Most of this is short-lived between steps, but the caller still holds the
+source and the parsed document (2 S) the whole time. So the peak for each
+step is about 2 S plus 4–6 S, and B-LTA allocates 30–40 S in total.
+
+### The completion email (same request)
+
+Messages go one at a time (Resend's batch endpoint takes no attachments).
+For each one, `buildResendPayload` copies every attachment
+(`email.ts:162`, S), Resend base64-encodes it (1.33 S), and the JSON body and
+its encoding add about 2.7 S. With the signed PDF still held, **each send
+peaks at about 5–6 S**, once per recipient.
+
+### What can go
+
+In order of value for effort. All of these help every platform, not only
+Workers.
+
+1. **Sign in place instead of with `@signpdf`.** Write `/ByteRange` and then
+   the signature hex directly into the saved bytes (same length, padded),
+   and hash the two ranges with `createHash().update(a).update(b)` instead
+   of concatenating them. `buildCadesSignature` would take its content as
+   chunks. The repo already has most of this logic in
+   `prepareSignedUpdate` / `fillSignature`. This removes steps 4–9 except
+   the saved bytes themselves: **about 5 S fewer allocations, peak about
+   6 S → 3 S**.
+2. **Release the source bytes after parsing** (pdf-lib has copied what it
+   needs): **−1 S at the peak**, so about 2 S with item 1.
+3. **Make the incremental helpers zero-copy where they can.**
+   - Use `Buffer` views (`Buffer.from(b.buffer, b.byteOffset, b.byteLength)`)
+     instead of copies, and return `Buffer`s as they are (they already are
+     `Uint8Array`s).
+   - Look for the placeholder only in the appended update.
+   - Have `readTrailer` decode from `startxref` on, and have `findSignatures`
+     find `/ByteRange` with `Buffer.indexOf` rather than a full string.
+   - Fill the signature in place.
+
+   That is **about 8–10 S fewer allocations** per LTV run.
+
+4. **Drop `clonePdf`.** Save the document with its placeholder once, sign
+   those bytes with the timestamp, and if the timestamp server fails, sign
+   the same bytes without one. **−2 S held** during a timestamped seal.
+5. **Drop `Buffer.from(attachment.content)` in `buildResendPayload`.**
+   Resend already reads a `Uint8Array` through a view. **−1 S per message.**
+   The base64 and JSON encoding come with Resend's API. On Workers, consider
+   making `MAX_ATTACHMENT_BYTES` (25 MB) configurable and lower, so large
+   documents go out as links.
+6. Later: replace `loadLatest`'s full pdf-lib parse with a reader for just
+   the trailer, catalog and DSS. This saves ~S and real CPU, but it is a
+   bigger change to code that has to be right.
+
+With 1–5 the default seal should peak at about 2 S (the parsed document and
+the output) instead of about 6 S: about 40 MB instead of about 115 MB for a
+19 MB PDF, before the app's baseline. These are estimates; measure again
+after the change. Items 1–5 are small, local and covered by the existing
+seal and LTV tests, so they would make a good upstream PR on their own.
+
+## D1 instead of Postgres
+
+**Not feasible as a second database backend without rewriting the data
+layer.** Postgres through Hyperdrive is the right choice. Hyperdrive can sit
+in front of any Postgres (Neon, Supabase, RDS, or a self-hosted one through
+a Tunnel), so the outside dependency is just "a Postgres". D1 is the wrong
+shape for this app's data layer in two ways: its transactions, and its
+dialect.
+
+### Blockers
+
+- **No interactive transactions.** D1's Worker API has no
+  `BEGIN`/`COMMIT`, only `batch()`, which runs statements built up front
+  atomically. SignuDoc has **61 `withTransaction` call sites**, and they work
+  as read, decide in JS, then write. For example, signing takes a lock, reads
+  the signer's state, returns early or records the audit event and moves the
+  envelope on (`signing.ts:872`). That cannot be expressed as a batch.
+- **Locks that the correctness of signing depends on.** There are **40
+  `FOR UPDATE` / `SKIP LOCKED` sites** and **9 advisory-lock sites**: the
+  audit hash chain, envelope signing, the seal key, role changes, first-run
+  setup and the retention job. They guard against concurrent signers and
+  keep the audit chain ordered. The e2e suite has a test of two signers at
+  once. D1 runs statements one at a time, but without a transaction around
+  the read and the write that does not help.
+- **Consistent snapshots.** The backup and the API's envelope view read in
+  `REPEATABLE READ READ ONLY` transactions (`backup.ts:265`,
+  `api/envelope-view.ts:276`).
+
+### Dialect and schema work (large, but mechanical)
+
+- **378 query call sites**, many Postgres-specific:
+  - **128 uses of `now()`/`extract(epoch …)`** in 49 files;
+  - **about 135 casts** (`::int`, `::text[]`, `::bigint`, `::jsonb`);
+  - **38 array parameters** (`= ANY($1::text[])`), which SQLite does not
+    have (`json_each` would stand in);
+  - `jsonb` operators;
+  - `GREATEST`/`LEAST` (SQLite's scalar `max`/`min`);
+  - `pg_catalog`/`information_schema` lookups for schema checks.
+- **1,508 lines of migrations** with PL/pgSQL functions (4), triggers (2),
+  `DO $$` blocks (3), `jsonb` (14), `timestamptz` (13) and `bytea`. A second
+  SQLite set would need maintaining in step for every release.
+- **D1 limits** that matter here:
+  - 10 GB per database, a hard limit;
+  - a single thread per database;
+  - 100 bound parameters per query (bulk send and backfills would need
+    splitting);
+  - 2 MB per value or row (the brand logo is stored in the database);
+  - 1,000 queries per Worker invocation.
+- better-auth is not the problem: it works on D1 through its Kysely dialect.
+
+### What it would take
+
+To support both, every query would have to move behind a dialect-neutral
+query layer (Kysely, say, which better-auth already uses). Every transaction
+would need redesigning as either a single atomic batch or a compensating
+sequence, without the locks. And the unit and e2e suites would run against
+both databases. That is weeks of work across about 90 files, and a lasting
+maintenance cost for upstream, so it is not suited to a dual-target PR.
+
+SQLite in a Durable Object does support real transactions
+(`ctx.storage.transactionSync`), but the API is synchronous and runs inside
+the object. So every transaction would have to become a method on one
+single-writer object. The dialect work above still applies. It is only worth
+considering if there is a hard requirement to keep the data inside
+Cloudflare.
 
 ## What is not done
 
