@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { PDFDocument } from "pdf-lib";
 
+import { t } from "../i18n.ts";
 import type { AuditEventRecord, EnvelopeRecord } from "../schemas/envelope.ts";
 import type { FieldRecord } from "../schemas/field.ts";
 import type { SignerRecord } from "../schemas/signer.ts";
@@ -227,6 +228,44 @@ test("the certificate prints names, titles and browser strings as they are", asy
   const reloaded = await PDFDocument.load(pdfBytes);
 
   assert.ok(reloaded.getTitle()?.includes("業務委託契約書"));
+});
+
+test("a Ukrainian certificate keeps Cyrillic wording and month names", async () => {
+  const fixture = await makeFixture();
+  const language = "uk" as const;
+  const pdfBytes = await renderEnvelopeCertificatePdf(
+    {
+      auditEvents: fixture.auditEvents,
+      envelope: { ...fixture.envelope, language },
+      signers: fixture.signers.map((signer) => ({ ...signer, language })),
+    },
+    { seal: saveUnsealed },
+  );
+  const text = (await extractText(pdfBytes)).replace(/\s+/g, " ");
+  const signedAt = fixture.signers[0]?.signedAt;
+
+  assert.ok(text.includes(t(language, "certificate.title")));
+  assert.ok(text.includes(t(language, "certificate.signers")));
+  assert.ok(
+    !text.includes("\uFFFD"),
+    "the Ukrainian certificate contains replacement characters",
+  );
+
+  if (typeof signedAt === "number") {
+    const month = new Intl.DateTimeFormat("uk-UA", {
+      dateStyle: "long",
+      timeZone: "UTC",
+    })
+      .formatToParts(new Date(signedAt * 1000))
+      .find((part) => part.type === "month")?.value;
+
+    if (month) {
+      assert.ok(
+        text.includes(month),
+        `the Ukrainian certificate is missing the month ${month}`,
+      );
+    }
+  }
 });
 
 test("the certificate names the people who were sent a copy", async () => {
