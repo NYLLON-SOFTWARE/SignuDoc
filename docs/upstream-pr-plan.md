@@ -22,7 +22,7 @@ second deployment target this early would add to the maintainer's load.
 
 This fork stays active as the way to run SignuDoc natively on Workers. The
 daily check (`.github/workflows/workers-upstream-check.yml`) keeps it current
-with upstream. Review the fork's future once pull request 1 is answered.
+with upstream. Review the fork's future once pull request 1 (#285) is answered.
 The rest of this file is kept for if and when that changes.
 
 ## Before starting
@@ -57,7 +57,8 @@ The rest of this file is kept for if and when that changes.
   commits past v0.9.2, and none touch a file this branch changes.
 - **Changelog: leave it.** The maintainer (kropdx) writes `CHANGELOG.md` in
   the release pull requests; outside pull requests don't touch it.
-- **Pull request 1 is ready** on the local branch `seal-without-copying`
+- **Pull request 1 is open upstream as [#285](https://github.com/NYLLON-SOFTWARE/SignuDoc/pull/285)**
+  (opened 2026-11-30), from the branch `seal-without-copying`
   (`bfcd075`, from upstream `main` at `6226d3c`), with its description in
   [upstream-drafts/pr-1-seal-without-copying.md](upstream-drafts/pr-1-seal-without-copying.md).
   Every upstream check passes; the "[seal] Long-term validation is
