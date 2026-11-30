@@ -80,9 +80,12 @@ and goes up for this fork's own changes in between, such as
 
 ```bash
 git switch cloudflare && git pull
-git tag v0.9.3-workers.1
+git tag -m "SignuDoc v0.9.3 for Cloudflare Workers" v0.9.3-workers.1
 git push origin v0.9.3-workers.1
 ```
+
+The tag is annotated, with a message (and signed, if git is set to sign
+tags).
 
 Pushing the tag starts Deploy to Cloudflare. It runs the unit tests, adds
 this deployment's settings to `wrangler.jsonc`
@@ -111,7 +114,98 @@ failed build leaves the database alone.
   ```
 
   Without the Worker and bucket names, this deploys over the test
-  deployment. It replaces the local `deploy-test` branch.
+  deployment. For an instance deployed by hand again and again, use
+  `deploy-from-env.sh` (see [Your own instance](#your-own-instance)).
+
+## Your own instance
+
+Anyone can run their own SignuDoc from this fork's releases without keeping
+commits of their own. The code is a release tag on `cloudflare`, and the
+instance's settings are a file outside the repository. If you also deploy
+the tags from GitHub (see [Deploying](#deploying)), that deployment can be
+the instance's staging: take each release to your own instance once it has
+run there.
+
+Keep a local branch for the instance, here `production`, that only ever
+moves forward to release tags. It is never ahead of the tag it points at,
+only behind `cloudflare` until it takes the next one.
+`git log production..cloudflare` shows what it does not have yet.
+
+### The settings file
+
+One file per instance, outside the repository and readable only by you
+(`chmod 600`, since it holds the database password), such as
+`~/.config/signudoc/production.env`:
+
+```bash
+CLOUDFLARE_HYPERDRIVE_ID=<its Hyperdrive config ID>
+APP_URL=https://<its Worker>.<your subdomain>.workers.dev
+CLOUDFLARE_WORKER_NAME=<its Worker>
+CLOUDFLARE_R2_FILES_BUCKET=<its files bucket>
+CLOUDFLARE_R2_BACKUPS_BUCKET=<its backups bucket>
+DATABASE_URL=<its direct Postgres URL>
+# Optional
+CLOUDFLARE_PLACEMENT_REGION=aws:ap-southeast-2
+TURNSTILE_SITE_KEY=
+CLOUDFLARE_ACCOUNT_ID=
+CLOUDFLARE_API_TOKEN=
+```
+
+Every setting comes from this file. Any of them exported in your shell is
+ignored, so a `DATABASE_URL` set for local work is never the one migrated.
+Without `CLOUDFLARE_API_TOKEN`, wrangler uses the account of
+`wrangler login`.
+
+### Deploying a release to it
+
+```bash
+git switch production
+git merge --ff-only v0.9.3-workers.1
+scripts/cloudflare/deploy-from-env.sh ~/.config/signudoc/production.env
+git switch cloudflare && npm ci
+```
+
+`deploy-from-env.sh` refuses to run unless the working copy is clean and
+exactly on a `v*-workers.*` tag, and asks before deploying. It then installs
+the tag's dependencies, adds the settings to `wrangler.jsonc`, builds the
+Worker, applies the migrations and deploys, naming the Worker version after
+the tag (`npx wrangler versions list --name <its Worker>`). It puts
+`wrangler.jsonc` back whatever happens. It skips the tests, which the tag
+passed before it was released.
+
+### Starting it
+
+1. Create the instance's Cloudflare resources (its R2 buckets, database,
+   Hyperdrive config and the Worker's secrets) as in step 4 of
+   [One-time setup](#one-time-setup), and write its settings file.
+2. Start its branch from the latest release tag:
+
+   ```bash
+   git fetch origin --tags
+   git tag --list 'v*-workers.*' --sort=-v:refname | head -1
+   git switch -c production <that tag>
+   ```
+
+3. Deploy it as above, then finish setup at its `APP_URL`.
+
+### Changes only your instance has
+
+Avoid them: put the change on `cloudflare` and tag the next
+`-workers.<n>`, so it is tested and released like any other. If one cannot
+wait, commit it on `production` and tag that commit
+`v0.9.3-workers.1-production.1`, since the script only deploys tags.
+`production` is then ahead of the releases, so merge each new one into it
+(`git merge v0.9.4-workers.1`, without `--ff-only`), and never rebase it
+once it is pushed anywhere.
+
+### Later: a repository of its own
+
+GitHub cannot make a private fork of a public repository, so this would be a
+plain private repository with `production` pushed to it, and the release
+tags. Its copy of `deploy-cloudflare.yml` deploys each tag pushed to it, from
+a `cloudflare` environment holding the settings file's values, so pushing a
+tag there becomes the promotion. Disable its Workers upstream check and
+Update SignuDoc workflows: this fork already does that work.
 
 ## One-time setup
 

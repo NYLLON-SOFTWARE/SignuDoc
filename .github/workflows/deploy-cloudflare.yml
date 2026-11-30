@@ -142,7 +142,9 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          npx opennextjs-cloudflare deploy 2>&1 | tee deploy.log
+          # The tag names the Worker version in Cloudflare. One argument:
+          # OpenNext passes it on to wrangler.
+          npx opennextjs-cloudflare deploy "--tag=${GITHUB_REF_NAME}" 2>&1 | tee deploy.log
           {
             echo "### Deployed \`${GITHUB_REF_NAME}\` (${GITHUB_SHA:0:7})"
             grep -E 'Total Upload|Current Version ID' deploy.log || true
