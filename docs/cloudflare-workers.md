@@ -299,6 +299,41 @@ logged `[db] Postgres pool error TypeError: This socket has been closed.`
 That error is not fatal: the job finished and returned 200. It is probably
 the pool noticing an idle connection that Hyperdrive or workerd closed.
 
+### Measuring placement
+
+Without `placement`, the Worker runs in the data centre nearest the
+visitor, and each of a request's database queries crosses to the
+database's region and back. With it, the Worker runs next to the database
+and only the request makes that trip. `scripts/cloudflare/time-requests.mjs`
+times the same requests against two deployments so the two can be
+compared: the sign-in page, and three API calls that read the database
+(`/api/v1/me`, the envelope list and the template list).
+
+1. In the deployment to measure, create a **read** API key (Settings, API
+   keys), and send at least one envelope, so the lists have something in
+   them.
+2. Deploy it without `placement` (`CLOUDFLARE_PLACEMENT_REGION` unset, then
+   Actions, Deploy to Cloudflare, Run workflow on `cloudflare`), and time it:
+
+   ```bash
+   SIGNUDOC_API_KEY=sdk_… node scripts/cloudflare/time-requests.mjs \
+     https://<worker>.<subdomain>.workers.dev --save no-placement.json
+   ```
+
+3. Set `CLOUDFLARE_PLACEMENT_REGION` to the database's region (for Neon in
+   Sydney, `aws:ap-southeast-2`), deploy again, and time it with
+   `--save placement.json`.
+4. Compare them:
+   `node scripts/cloudflare/time-requests.mjs --compare no-placement.json placement.json`.
+
+Run both from the same place and network, close together in time, and run
+each twice if the figures disagree. The script reports where Cloudflare
+answered (from the Ray ID) and its `cf-placement` header, if it sends one,
+which shows whether the placement took effect. It leaves out warm-up
+requests, which would otherwise include a new isolate and Neon waking
+from sleep. An API key may make 600 calls in 10 minutes; the default 20
+rounds use 66.
+
 ## Memory
 
 A Worker isolate has **128 MB**, shared by every request it is handling,
@@ -581,7 +616,8 @@ Cloudflare.
 
 - **The first deployment covered signing and sealing only** (see
   [On Cloudflare's network](#on-cloudflares-network)). Still to check on the
-  real platform: Hyperdrive latency with and without `placement`, the
+  real platform: Hyperdrive latency with and without `placement` (see
+  [Measuring placement](#measuring-placement)), the
   retention and webhooks Cron Triggers (the backup one ran), and a CA seal
   or B-LTA. **Startup time** is fine: 42 ms and 20 ms on two deploys on
   2026-11-30, against a 1 s limit. Every deploy now reports it.
