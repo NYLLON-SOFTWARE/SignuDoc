@@ -159,7 +159,8 @@ const CLAIMED_COLUMNS = `
 /**
  * Marks failed a delivery whose last try was claimed but never finished
  * (its function stopped mid-send), instead of sending it a ninth time.
- * A test event has only one try, so an unfinished one fails the same way.
+ * A test event has only one try, so an unfinished one fails the same way;
+ * one put back in line by Resend (attempts 0) has not been tried yet.
  */
 async function failAbandonedLastTries(database: DbExecutor, now: number) {
   await database.query(
@@ -168,7 +169,7 @@ async function failAbandonedLastTries(database: DbExecutor, now: number) {
       SET status = 'failed', next_attempt_at = NULL, locked_until = NULL,
           last_error = 'The last try did not finish.', updated_at = $1
       WHERE status = 'pending'
-        AND (attempts >= $2 OR event_type = $3)
+        AND (attempts >= $2 OR (event_type = $3 AND attempts > 0))
         AND (locked_until IS NULL OR locked_until <= $1)
     `,
     [now, MAX_ATTEMPTS, WEBHOOK_TEST_EVENT],
