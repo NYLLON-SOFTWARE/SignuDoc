@@ -16,6 +16,13 @@
 # keeps failing, and closed when it passes again. Its history is the measure
 # of how much upkeep the Workers target needs.
 #
+# It also notices an upstream release this branch has not merged yet, and
+# keeps one issue labelled upstream-release open until it is merged (see
+# docs/fork-maintenance.md, "Taking an upstream release").
+#
+# On a push to the cloudflare branch it runs the same stages on the branch as
+# pushed, without merging upstream, as the fork's own CI.
+#
 # Scheduled workflows only run on the repository's default branch, so this
 # file must be on the fork's default branch. Run it by hand from the Actions
 # tab ("Run workflow") to test it, optionally against another upstream ref.
@@ -26,6 +33,8 @@ on:
   schedule:
     # 19:00 UTC is 03:00 in Perth.
     - cron: "0 19 * * *"
+  push:
+    branches: [cloudflare]
   workflow_dispatch:
     inputs:
       upstream_ref:
@@ -50,7 +59,7 @@ env:
 
 jobs:
   check:
-    name: Worker build against upstream main
+    name: ${{ github.event_name == 'push' && 'Worker build of this branch' || 'Worker build against upstream main' }}
     # Never upstream's own copy, should this file ever get there.
     if: github.repository != 'NYLLON-SOFTWARE/SignuDoc'
     runs-on: ubuntu-latest
@@ -84,8 +93,29 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
 
+      # Before the merge below, so it asks about this branch as it is.
+      - name: Latest upstream release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! tag="$(gh release view --repo "${UPSTREAM_REPO}" --json tagName --jq .tagName)"; then
+            echo "The latest upstream release could not be read, so it was not checked."
+            exit 0
+          fi
+          git fetch --no-tags "https://github.com/${UPSTREAM_REPO}.git" "+refs/tags/${tag}:refs/upstream-tags/${tag}"
+          if git merge-base --is-ancestor "refs/upstream-tags/${tag}^{commit}" HEAD; then
+            merged=true
+          else
+            merged=false
+            echo "Upstream release ${tag} is not merged into this branch yet." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          echo "merged=${merged}" >> "$GITHUB_OUTPUT"
+
       - name: Merge upstream
         id: merge
+        if: github.event_name != 'push'
         run: |
           git config user.name "workers-upstream-check"
           git config user.email "workers-upstream-check@users.noreply.github.com"
@@ -207,8 +237,9 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # A push is tested as it is, so it says nothing about upstream main.
       - name: Report in the tracking issue
-        if: always()
+        if: ${{ always() && github.event_name != 'push' }}
         env:
           GH_TOKEN: ${{ github.token }}
           UPSTREAM_SHA: ${{ steps.merge.outputs.upstream_sha }}
@@ -256,3 +287,53 @@ jobs:
             gh issue create --label "${ISSUE_LABEL}" \
               --title "Workers build fails against upstream main" --body "${body}"
           fi
+
+      - name: Remind about an unmerged upstream release
+        if: ${{ always() && steps.release.outputs.tag != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+          MERGED: ${{ steps.release.outputs.merged }}
+          LABEL: upstream-release
+        run: |
+          # The tracking issue's step already says when Issues are off.
+          if [ "$(gh api "repos/${GITHUB_REPOSITORY}" --jq .has_issues)" != "true" ]; then
+            exit 0
+          fi
+
+          gh label create "${LABEL}" --color 0E8A16 \
+            --description "An upstream release to merge into the cloudflare branch" 2>/dev/null || true
+          title="Merge upstream ${TAG}"
+
+          # Close the reminders this release settles: all of them once it is
+          # merged, and those for older releases while it is not.
+          gh issue list --label "${LABEL}" --state open --json number,title \
+            --jq '.[] | "\(.number)\t\(.title)"' |
+            while IFS=$'\t' read -r number issue_title; do
+              if [ "${MERGED}" = "true" ]; then
+                gh issue close "${number}" --comment "${TAG} is merged."
+              elif [ "${issue_title}" != "${title}" ]; then
+                gh issue close "${number}" --comment "Superseded by ${TAG}."
+              fi
+            done
+
+          if [ "${MERGED}" = "true" ]; then
+            exit 0
+          fi
+          # Any reminder still open is this release's.
+          if [ "$(gh issue list --label "${LABEL}" --state open --json number --jq length)" != "0" ]; then
+            exit 0
+          fi
+
+          release_url="${GITHUB_SERVER_URL}/${UPSTREAM_REPO}/releases/tag/${TAG}"
+          gh issue create --label "${LABEL}" --title "${title}" --body-file - <<BODY
+          Upstream released [${TAG}](${release_url}), and the \`cloudflare\` branch has not merged it yet. To take it in (docs/fork-maintenance.md, "Taking an upstream release"):
+
+          \`\`\`bash
+          git switch cloudflare && git pull
+          git fetch upstream --tags
+          git merge ${TAG}
+          \`\`\`
+
+          Fix any conflicts, run the checks, and push. Once this workflow passes on the push, tag and push \`${TAG}-workers.1\` to deploy it. This issue closes itself after the merge.
+          BODY

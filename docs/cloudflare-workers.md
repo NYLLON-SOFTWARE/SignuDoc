@@ -387,7 +387,8 @@ written into a sealed PDF.
   is now configurable (`EMAIL_ATTACHMENT_MAX_MB`, 0 to 25) and 2 MB by
   default on Workers, so larger documents go out as links.
 - `@signpdf/signpdf` is no longer imported (`@signpdf/placeholder-pdf-lib`
-  and `@signpdf/utils` still are). It can be dropped from `package.json`.
+  and `@signpdf/utils` still are). **Done:** dropped from `package.json`, as
+  in upstream #285.
 
 ## Email: Resend and Cloudflare Email Sending
 
@@ -579,14 +580,17 @@ Cloudflare.
 - **The request proxy runs on OpenNext's experimental Node middleware
   support.** Watch it on upgrades. The fallback is an Edge `middleware.ts`.
 - **Deploy pipeline.** Vercel runs the migrations in its build command
-  (`vercel.json`). On Cloudflare, the pipeline (Workers Builds or a GitHub
-  Action) must run `node db/migrate.mjs` against the direct database URL
-  before `npm run deploy:cloudflare`. `update-signudoc.yml` assumes Vercel
-  deploys every push. Preview deployments need their own database and
-  buckets, or they work on production's.
-- **CI.** Nothing builds the Worker in `ci.yml` yet. A job running
+  (`vercel.json`). On Cloudflare, the pipeline must run `node db/migrate.mjs`
+  against the direct database URL before deploying. This fork does that in
+  `.github/workflows/deploy-cloudflare.yml`, on each release tag, with the
+  deployment's own settings kept out of `wrangler.jsonc` (see
+  [fork-maintenance.md](fork-maintenance.md)). `update-signudoc.yml` assumes
+  Vercel deploys every push, and is turned off here. Preview deployments
+  would need their own database and buckets, or they work on production's.
+- **CI.** Nothing builds the Worker in upstream's `ci.yml`. In this fork,
+  `.github/workflows/workers-upstream-check.yml` runs
   `npm run build:cloudflare` and `E2E_TARGET=cloudflare npm run test:e2e`
-  would catch upstream changes that break it.
+  daily against upstream's `main`, and on each push to `cloudflare`.
 - **Logs to a SIEM.** The docs describe Vercel log drains. On Cloudflare the
   same JSON lines go to Workers Logs (`observability` is on in
   `wrangler.jsonc`). Ship them on with Workers Logpush, a Tail Worker, or

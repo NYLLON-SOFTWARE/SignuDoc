@@ -20,7 +20,7 @@ email still through Resend. The same code still builds and runs on Vercel and
 as a plain Node server, with no change in behaviour there.
 
 The design, test results and known limits are in
-[docs/cloudflare-workers.md](https://github.com/andrewheberle/SignuDoc/blob/claude/epic-newton-f92u9d/docs/cloudflare-workers.md#how-it-fits-together)
+[docs/cloudflare-workers.md](https://github.com/andrewheberle/SignuDoc/blob/cloudflare/docs/cloudflare-workers.md#how-it-fits-together)
 on my fork.
 
 ## How far it has been tested

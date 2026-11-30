@@ -1,0 +1,134 @@
+# Fork-only. Do not include it in any upstream pull request.
+#
+# Deploys this fork to Cloudflare Workers when a release tag is pushed:
+#
+#   git tag v0.9.3-workers.1 && git push origin v0.9.3-workers.1
+#
+#   install -> typecheck -> unit tests -> this deployment's settings
+#   -> Worker build -> database migrations -> deploy
+#
+# The migrations run after the build, so a build that fails leaves the
+# database alone, and before the deploy, as Vercel's build command runs them,
+# so the new code never meets the old schema. A migration stays applied if
+# the Worker is rolled back.
+#
+# Its settings live in the "cloudflare" environment (Settings, Environments),
+# not in wrangler.jsonc. See docs/fork-maintenance.md, "One-time setup".
+#   Secrets:   CLOUDFLARE_API_TOKEN, DATABASE_URL (the direct Postgres URL,
+#              not Hyperdrive's)
+#   Variables: CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_HYPERDRIVE_ID, APP_URL, and
+#              optionally TURNSTILE_SITE_KEY
+# The Worker's own secrets (BETTER_AUTH_SECRET, RESEND_API_KEY and the rest)
+# stay in Cloudflare, set with `wrangler secret put`. A deploy keeps them.
+#
+# "Run workflow" on the Actions tab redeploys a tag picked under "Use
+# workflow from", or the tip of the cloudflare branch.
+
+name: Deploy to Cloudflare
+
+on:
+  push:
+    tags: ["v*-workers.*"]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-cloudflare
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  deploy:
+    name: Deploy ${{ github.ref_name }}
+    # Never upstream's own copy, should this file ever get there.
+    if: github.repository != 'NYLLON-SOFTWARE/SignuDoc'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: cloudflare
+      url: ${{ vars.APP_URL }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Before anything slow, so a missing setting fails in seconds.
+      - name: Check what is being deployed, and the settings
+        env:
+          HAS_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+          HAS_DATABASE_URL: ${{ secrets.DATABASE_URL != '' }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_HYPERDRIVE_ID: ${{ vars.CLOUDFLARE_HYPERDRIVE_ID }}
+          APP_URL: ${{ vars.APP_URL }}
+        run: |
+          # The fork's main is a copy of upstream's, which does not build
+          # for Workers.
+          case "${GITHUB_REF}" in
+            refs/tags/v*-workers.* | refs/heads/cloudflare) ;;
+            *)
+              echo "::error::Deploy a v*-workers.* tag or the cloudflare branch, not ${GITHUB_REF}."
+              exit 1
+              ;;
+          esac
+
+          missing=""
+          [ "${HAS_API_TOKEN}" = "true" ] || missing="${missing} CLOUDFLARE_API_TOKEN(secret)"
+          [ "${HAS_DATABASE_URL}" = "true" ] || missing="${missing} DATABASE_URL(secret)"
+          [ -n "${CLOUDFLARE_ACCOUNT_ID}" ] || missing="${missing} CLOUDFLARE_ACCOUNT_ID"
+          [ -n "${CLOUDFLARE_HYPERDRIVE_ID}" ] || missing="${missing} CLOUDFLARE_HYPERDRIVE_ID"
+          [ -n "${APP_URL}" ] || missing="${missing} APP_URL"
+          if [ -n "${missing}" ]; then
+            echo "::error::Not set in the cloudflare environment:${missing}"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install
+        run: npm ci --no-audit --no-fund
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      # Poppler's pdfsig, so the seal tests check signatures as upstream's
+      # CI does.
+      - name: Unit tests
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils
+          npm test
+
+      - name: This deployment's settings
+        env:
+          CLOUDFLARE_HYPERDRIVE_ID: ${{ vars.CLOUDFLARE_HYPERDRIVE_ID }}
+          APP_URL: ${{ vars.APP_URL }}
+        run: node scripts/cloudflare/deploy-settings.mjs
+
+      # The browser's copy of the Turnstile site key is fixed at build time.
+      - name: Worker build
+        env:
+          TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
+        run: npm run build:cloudflare
+
+      - name: Database migrations
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: npm run db:migrate
+
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          npx opennextjs-cloudflare deploy 2>&1 | tee deploy.log
+          {
+            echo "### Deployed \`${GITHUB_REF_NAME}\` (${GITHUB_SHA:0:7})"
+            grep -E 'Total Upload|Current Version ID' deploy.log || true
+          } >> "$GITHUB_STEP_SUMMARY"

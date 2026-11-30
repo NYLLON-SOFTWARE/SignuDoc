@@ -1,8 +1,9 @@
 # Splitting this branch into upstream pull requests
 
 > **Fork-only file. Do not include it in any upstream pull request.**
-> It is the brief for proposing the work on `claude/epic-newton-f92u9d`
-> to `NYLLON-SOFTWARE/SignuDoc` as small, separate pull requests.
+> It is the brief for proposing the work on `cloudflare` (formerly
+> `claude/epic-newton-f92u9d`) to `NYLLON-SOFTWARE/SignuDoc` as small,
+> separate pull requests.
 
 The branch is one monolith: about 73 files, built to prove that SignuDoc runs
 on Cloudflare Workers (see [cloudflare-workers.md](cloudflare-workers.md) for
@@ -20,10 +21,11 @@ issue are shelved: upstream has many unmerged driver pull requests and a
 Cloudflare fork already (on Containers, see upstream #51), and taking a
 second deployment target this early would add to the maintainer's load.
 
-This fork stays active as the way to run SignuDoc natively on Workers. The
-daily check (`.github/workflows/workers-upstream-check.yml`) keeps it current
-with upstream. Review the fork's future once pull request 1 (#285) is answered.
-The rest of this file is kept for if and when that changes.
+This fork stays active as the way to run SignuDoc natively on Workers: the
+`cloudflare` branch takes in each upstream release, and deploys go out from
+its tags. [fork-maintenance.md](fork-maintenance.md) has the routine. Review
+the fork's future once pull request 1 (#285) is answered. The rest of this
+file is kept for if and when that changes.
 
 ## Before starting
 
@@ -38,7 +40,7 @@ The rest of this file is kept for if and when that changes.
 - **Split by file and hunk, not by commit.** The commits do not line up with
   the pull requests. The first commit (`7fb76dd`) holds most of the platform
   work at once. For each pull request, start a branch from upstream `main`.
-  Take whole files with `git checkout claude/epic-newton-f92u9d -- <paths>`,
+  Take whole files with `git checkout cloudflare -- <paths>`,
   and copy the listed hunks of mixed files by hand (see
   [Mixed files](#mixed-files)).
 - **Regenerate `package-lock.json` with Node 24 / npm 11** in each pull
@@ -127,7 +129,7 @@ copies in the seal path").
     `src/lib/services/email.ts` (only the change to `content: attachment.content`
     in `buildResendPayload`, not `EMAIL_CAPTURE_URL`).
 - **Also:** drop `@signpdf/signpdf` from `package.json`. It is no longer
-  imported (this branch left it in).
+  imported (this branch has now dropped it too).
 - **Checks:** unit tests, `npm run test:db` (provider signing uses
   `fillSignature` and `appendRevision`), and the e2e suite on Node. Put the
   benchmark table from cloudflare-workers.md ("Memory") in the description.
@@ -341,8 +343,11 @@ Files whose changes belong to more than one pull request:
 
 ## What stays out
 
-- This file, `docs/upstream-drafts/`, and
-  `.github/workflows/workers-upstream-check.yml`.
+- This file, `docs/upstream-drafts/`, `docs/fork-maintenance.md`,
+  `.github/workflows/workers-upstream-check.yml` and
+  `.github/workflows/deploy-cloudflare.yml`.
+  `scripts/cloudflare/deploy-settings.mjs` could go with pull request 10, as
+  a way to deploy without writing your own IDs into `wrangler.jsonc`.
 - From `docs/cloudflare-workers.md`, before it goes up in pull request 10:
   - the "Email: Resend and Cloudflare Email Sending" and "D1 instead of
     Postgres" reviews. They are decisions for this fork. Raise them in the

@@ -20,7 +20,7 @@ email still through Resend. The same code still builds and runs on Vercel and
 as a plain Node server, with no change in behaviour there.
 
 The design, test results and known limits are in
-[docs/cloudflare-workers.md](https://github.com/andrewheberle/SignuDoc/blob/claude/epic-newton-f92u9d/docs/cloudflare-workers.md#how-it-fits-together)
+[docs/cloudflare-workers.md](https://github.com/andrewheberle/SignuDoc/blob/cloudflare/docs/cloudflare-workers.md#how-it-fits-together)
 on my fork.
 
 ## How far it has been tested
@@ -65,7 +65,7 @@ broken Workers build never holds up a release.
 What I'd do to keep it working:
 
 - **A daily check in my fork.** A scheduled job
-  ([workflow](https://github.com/andrewheberle/SignuDoc/blob/claude/epic-newton-f92u9d/.github/workflows/workers-upstream-check.yml))
+  ([workflow](https://github.com/andrewheberle/SignuDoc/blob/cloudflare/.github/workflows/workers-upstream-check.yml))
   merges your `main` into the Workers build and runs it: typecheck, unit
   tests, the Worker build, the Playwright suite against the Worker in
   workerd, and a scan of the Worker's log for errors no test fails on. When
