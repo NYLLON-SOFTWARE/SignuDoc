@@ -23,10 +23,12 @@ export function hasBlobCredentials(env: EnvSource = process.env): boolean {
  *   Cloudflare Workers, which have no disk to keep files on.
  * - "local": files on this machine's disk. The default everywhere else.
  *
- * STORAGE_DRIVER overrides the choice.
+ * STORAGE_DRIVER overrides the choice. `onWorkers` is detected from the
+ * runtime unless given, so a caller can ask about another deployment.
  */
 export function resolveStorageDriver(
   env: EnvSource = process.env,
+  onWorkers: boolean = isCloudflareWorkers(),
 ): StorageDriver {
   const configuredDriver = env.STORAGE_DRIVER?.trim().toLowerCase();
 
@@ -44,7 +46,7 @@ export function resolveStorageDriver(
     return "blob";
   }
 
-  return isCloudflareWorkers() ? "r2" : "local";
+  return onWorkers ? "r2" : "local";
 }
 
 /**

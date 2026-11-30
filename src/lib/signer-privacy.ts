@@ -1,4 +1,5 @@
 import { buildPublicSupportLink, type PublicSupportLink } from "./legal.ts";
+import { getPlatform, type PlatformName } from "./platform/runtime.ts";
 import {
   hasBlobCredentials,
   resolveStorageDriver,
@@ -18,7 +19,7 @@ const DEFAULT_ORGANIZATION_OBJECT = "the organization that runs this site";
 const EEA_TRANSFER_CLAUSE =
   "where information leaves the European Economic Area, it is protected by the EU-US Data Privacy Framework or by standard contractual clauses.";
 
-export type SignerPrivacyHosting = "self-hosted" | "vercel";
+export type SignerPrivacyHosting = "cloudflare" | "self-hosted" | "vercel";
 
 export type SignerPrivacyDeployment = {
   hosting: SignerPrivacyHosting;
@@ -51,32 +52,55 @@ export type SignerPrivacyPageResolution =
 
 function resolveStorageForNotice(
   env: EnvSource,
-  onVercel: boolean,
+  hosting: SignerPrivacyHosting,
 ): StorageDriver {
   try {
-    return resolveStorageDriver(env);
+    return resolveStorageDriver(env, hosting === "cloudflare");
   } catch {
     // An unrecognized STORAGE_DRIVER should not stop the privacy notice from
     // rendering; fall back to the same detection rule as driver.ts.
-    return hasBlobCredentials(env) || onVercel ? "blob" : "local";
+    if (hasBlobCredentials(env) || hosting === "vercel") {
+      return "blob";
+    }
+
+    return hosting === "cloudflare" ? "r2" : "local";
   }
 }
 
 /** How this deployment hosts the app and stores uploaded documents. */
 export function resolveSignerPrivacyDeployment(
   env: EnvSource = process.env,
+  platform: PlatformName = getPlatform(),
 ): SignerPrivacyDeployment {
-  const onVercel = readEnv(env, "VERCEL") === "1";
+  const hosting: SignerPrivacyHosting =
+    readEnv(env, "VERCEL") === "1"
+      ? "vercel"
+      : platform === "cloudflare"
+        ? "cloudflare"
+        : "self-hosted";
 
   return {
-    hosting: onVercel ? "vercel" : "self-hosted",
-    storage: resolveStorageForNotice(env, onVercel),
+    hosting,
+    storage: resolveStorageForNotice(env, hosting),
   };
+}
+
+/** The file storage to name as a processor, or null for the install's own. */
+function namedStorage(storage: StorageDriver): string | null {
+  switch (storage) {
+    case "blob":
+      return "file storage (Vercel Blob)";
+    case "r2":
+      return "file storage (Cloudflare R2)";
+    case "local":
+      return null;
+  }
 }
 
 /**
  * The "Who else handles it" paragraph for the built-in signer privacy notice,
- * naming Vercel and Vercel Blob only when this deployment actually uses them.
+ * naming Vercel, Cloudflare, Vercel Blob and Cloudflare R2 only when this
+ * deployment actually uses them.
  */
 export function buildSignerPrivacyProcessorsText(
   organizationName: string | null | undefined,
@@ -86,14 +110,14 @@ export function buildSignerPrivacyProcessorsText(
   const organizationObject = namedOrganization ?? DEFAULT_ORGANIZATION_OBJECT;
   const intro =
     "The other parties to the document see your name, email and signature.";
+  const storage = namedStorage(deployment.storage);
 
-  if (deployment.hosting === "vercel") {
-    const storagePhrase =
-      deployment.storage === "blob"
-        ? "file storage (Vercel Blob)"
-        : "the site's configured file storage";
+  if (deployment.hosting !== "self-hosted") {
+    const hostingProvider =
+      deployment.hosting === "vercel" ? "Vercel" : "Cloudflare";
+    const storagePhrase = storage ?? "the site's configured file storage";
 
-    return `${intro} The services that run this site process it for ${organizationObject}: the hosting provider (Vercel), the database provider (such as Neon), ${storagePhrase} and the email provider (Resend). Some are based in the United States; ${EEA_TRANSFER_CLAUSE}`;
+    return `${intro} The services that run this site process it for ${organizationObject}: the hosting provider (${hostingProvider}), the database provider (such as Neon), ${storagePhrase} and the email provider (Resend). Some are based in the United States; ${EEA_TRANSFER_CLAUSE}`;
   }
 
   const hostClause = namedOrganization
@@ -101,8 +125,8 @@ export function buildSignerPrivacyProcessorsText(
     : `${DEFAULT_ORGANIZATION_SUBJECT} hosts it`;
   const processorTarget = namedOrganization ?? "it";
 
-  if (deployment.storage === "blob") {
-    return `${intro} ${hostClause} alongside its database. Any hosting or database provider it uses, file storage (Vercel Blob) and the email provider (Resend) process your information for ${processorTarget}. Some are based in the United States; ${EEA_TRANSFER_CLAUSE}`;
+  if (storage) {
+    return `${intro} ${hostClause} alongside its database. Any hosting or database provider it uses, ${storage} and the email provider (Resend) process your information for ${processorTarget}. Some are based in the United States; ${EEA_TRANSFER_CLAUSE}`;
   }
 
   return `${intro} ${hostClause} and stores documents on its own storage alongside its database. Any hosting or database provider it uses, and the email provider (Resend) when emails are sent, process your information for ${processorTarget}. Where any of those services are based in the United States and ${EEA_TRANSFER_CLAUSE.slice("where ".length)}`;
@@ -115,11 +139,12 @@ export function buildSignerPrivacyNotice(
     "organizationName" | "retentionDays" | "supportAddress"
   >,
   env: EnvSource = process.env,
+  platform: PlatformName = getPlatform(),
 ): SignerPrivacyNotice {
   const namedOrganization = settings.organizationName?.trim() || null;
   const organizationSubject = namedOrganization ?? DEFAULT_ORGANIZATION_SUBJECT;
   const organizationObject = namedOrganization ?? DEFAULT_ORGANIZATION_OBJECT;
-  const deployment = resolveSignerPrivacyDeployment(env);
+  const deployment = resolveSignerPrivacyDeployment(env, platform);
   const retention = settings.retentionDays
     ? `Finished documents and their audit trails are deleted ${String(settings.retentionDays)} days after they are finished.`
     : "Finished documents and their audit trails are kept until the organization deletes them, because they are evidence of an agreement and many must be kept for years by law.";
@@ -144,6 +169,7 @@ export function buildSignerPrivacyNotice(
 export function resolveSignerPrivacyPage(
   settings: SignerPrivacySettings,
   env: EnvSource = process.env,
+  platform: PlatformName = getPlatform(),
 ): SignerPrivacyPageResolution {
   if (isHostedMode(env) || settings.hosted) {
     return { destination: "/privacy", kind: "redirect" };
@@ -157,6 +183,6 @@ export function resolveSignerPrivacyPage(
 
   return {
     kind: "notice",
-    notice: buildSignerPrivacyNotice(settings, env),
+    notice: buildSignerPrivacyNotice(settings, env, platform),
   };
 }

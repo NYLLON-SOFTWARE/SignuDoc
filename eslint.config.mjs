@@ -22,6 +22,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "public/pdfjs/**",
+    // The Cloudflare build's output and wrangler's local state.
+    ".open-next/**",
+    ".wrangler/**",
   ]),
 ]);
 

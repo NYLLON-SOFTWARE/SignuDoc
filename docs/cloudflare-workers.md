@@ -596,8 +596,9 @@ Cloudflare.
   the proxy, so they miss its security headers (CSP and the rest). That is
   low risk for static files; an assets `_headers` file could add them.
 - **Setup and Settings copy** have Vercel-specific guidance (`onVercel`), and
-  on Workers fall back to the generic self-hosting text. The signer privacy
-  page names Vercel Blob and Resend as processors.
+  on Workers fall back to the generic self-hosting text. The built-in signer
+  privacy notice (`src/lib/signer-privacy.ts`) does name Cloudflare as the
+  host and R2 as the file storage on Workers.
 - **Bundle trimming.** The upload includes WASM the server never uses
   (`playwright-core`'s webp codec, pdfjs's jbig2, a second HarfBuzz build).
   There is headroom, but trimming it would help startup time.

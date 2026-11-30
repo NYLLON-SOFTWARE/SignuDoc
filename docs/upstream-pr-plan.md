@@ -83,12 +83,18 @@ The rest of this file is kept for if and when that changes.
   `no-restricted-imports` rule (no value imports of `@vercel/blob`;
   `@vercel/functions` only in `src/lib/platform/`), and a unit test that
   `vercel.json` crons match `wrangler.jsonc` and `JOBS`.
-- **Already broken by upstream:** #227 added `src/lib/signer-privacy.ts`.
-  Its test uses `STORAGE_DRIVER=r2` as an unknown driver (pull request 4
-  must change it to `s3`, as in `blob.test.ts`), and on Workers the notice
-  says documents stay "on its own storage" and names no Cloudflare
-  processor. Pull request 4 should give R2 its own wording, and 10 a
-  Cloudflare hosting case.
+- **Upstream #227 broke this branch, now fixed here.** It added
+  `src/lib/signer-privacy.ts`, whose test used `STORAGE_DRIVER=r2` as an
+  unknown driver, and whose notice on Workers said documents stay "on its
+  own storage" and named no Cloudflare processor. After merging upstream
+  `main`, the notice has a `cloudflare` hosting case and names Cloudflare R2
+  as storage, the test uses `s3`, and `resolveStorageDriver` takes an
+  `onWorkers` flag (defaulting to the runtime check) so the notice can be
+  built for any platform. These go with pull request 4 (R2 wording, `s3`,
+  `onWorkers`) and 10 (the Cloudflare hosting case).
+- **ESLint must ignore `.open-next/` and `.wrangler/`** (`eslint.config.mjs`,
+  with pull request 10). The flat config does not read `.gitignore`, so
+  after a Workers build `npm run lint` ran out of memory on the bundle.
 - **Watch #266** (upstream, open). It adds `CLIENT_IP_HEADER` and edits
   `src/lib/security/request.ts` and `src/proxy.ts`. If it merges, pull
   request 9 may become `CLIENT_IP_HEADER=cf-connecting-ip` in

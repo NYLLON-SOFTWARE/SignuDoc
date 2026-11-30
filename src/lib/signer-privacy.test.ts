@@ -86,14 +86,14 @@ test("resolveSignerPrivacyDeployment detects hosting and storage combinations", 
 });
 
 test("resolveSignerPrivacyDeployment falls back cleanly when STORAGE_DRIVER is unrecognized", () => {
-  assert.deepEqual(resolveSignerPrivacyDeployment({ STORAGE_DRIVER: "r2" }), {
+  assert.deepEqual(resolveSignerPrivacyDeployment({ STORAGE_DRIVER: "s3" }), {
     hosting: "self-hosted",
     storage: "local",
   });
   assert.deepEqual(
     resolveSignerPrivacyDeployment({
       BLOB_READ_WRITE_TOKEN: "vercel_blob_rw_secret",
-      STORAGE_DRIVER: "r2",
+      STORAGE_DRIVER: "s3",
     }),
     {
       hosting: "self-hosted",
@@ -101,10 +101,18 @@ test("resolveSignerPrivacyDeployment falls back cleanly when STORAGE_DRIVER is u
     },
   );
   assert.deepEqual(
-    resolveSignerPrivacyDeployment({ STORAGE_DRIVER: "r2", VERCEL: "1" }),
+    resolveSignerPrivacyDeployment({ STORAGE_DRIVER: "s3", VERCEL: "1" }),
     {
       hosting: "vercel",
       storage: "blob",
+    },
+  );
+  // On Workers, as in driver.ts, the fallback is the R2 bucket.
+  assert.deepEqual(
+    resolveSignerPrivacyDeployment({ STORAGE_DRIVER: "s3" }, "cloudflare"),
+    {
+      hosting: "cloudflare",
+      storage: "r2",
     },
   );
 });
@@ -187,6 +195,58 @@ test("Vercel deployment with explicit STORAGE_DRIVER=local does not attribute st
   assert.match(text, /hosting provider \(Vercel\)/);
   assert.doesNotMatch(text, /Vercel Blob/);
   assert.match(text, /configured file storage/);
+});
+
+test("resolveSignerPrivacyDeployment detects Cloudflare Workers and R2", () => {
+  assert.deepEqual(resolveSignerPrivacyDeployment({}, "cloudflare"), {
+    hosting: "cloudflare",
+    storage: "r2",
+  });
+  assert.deepEqual(
+    resolveSignerPrivacyDeployment({ STORAGE_DRIVER: "blob" }, "cloudflare"),
+    {
+      hosting: "cloudflare",
+      storage: "blob",
+    },
+  );
+  assert.deepEqual(resolveSignerPrivacyDeployment({}, "node"), {
+    hosting: "self-hosted",
+    storage: "local",
+  });
+});
+
+test("Cloudflare + R2 notice names Cloudflare, Cloudflare R2 and Resend, not Vercel", () => {
+  const notice = buildSignerPrivacyNotice(baseSettings, {}, "cloudflare");
+
+  assert.deepEqual(notice.deployment, {
+    hosting: "cloudflare",
+    storage: "r2",
+  });
+  assert.match(notice.processors, /process it for Acme Documents:/);
+  assert.match(notice.processors, /hosting provider \(Cloudflare\)/);
+  assert.match(notice.processors, /database provider \(such as Neon\)/);
+  assert.match(notice.processors, /file storage \(Cloudflare R2\)/);
+  assert.match(notice.processors, /email provider \(Resend\)/);
+  assert.doesNotMatch(notice.processors, /Vercel|its own storage/);
+});
+
+test("self-hosted notice with STORAGE_DRIVER=r2 names Cloudflare R2 for storage but not Cloudflare as host", () => {
+  const notice = buildSignerPrivacyNotice(
+    baseSettings,
+    { STORAGE_DRIVER: "r2" },
+    "node",
+  );
+
+  assert.deepEqual(notice.deployment, {
+    hosting: "self-hosted",
+    storage: "r2",
+  });
+  assert.doesNotMatch(notice.processors, /hosting provider \(Cloudflare\)/);
+  assert.match(
+    notice.processors,
+    /Acme Documents hosts this site alongside its database/,
+  );
+  assert.match(notice.processors, /file storage \(Cloudflare R2\)/);
 });
 
 test("blank or unset organization name reads grammatically across all deployment combinations", () => {

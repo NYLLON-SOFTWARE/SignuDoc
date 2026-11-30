@@ -153,4 +153,7 @@ test("STORAGE_DRIVER=r2 selects R2, which uploads through the app", () => {
   assert.equal(supportsDirectUploads({ STORAGE_DRIVER: "r2" }), false);
   // Off Workers, with nothing configured, local disk is still the default.
   assert.equal(resolveStorageDriver({}), "local");
+  // On Workers, which have no disk, R2 is.
+  assert.equal(resolveStorageDriver({}, true), "r2");
+  assert.equal(resolveStorageDriver({ STORAGE_DRIVER: "blob" }, true), "blob");
 });
