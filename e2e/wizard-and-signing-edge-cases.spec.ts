@@ -332,19 +332,22 @@ test("a name or address the server would refuse is marked beside its field (issu
   const email = page.getByLabel("Signer 1 email");
   const next = page.getByRole("button", { name: "Next →" });
 
-  await next.click();
-  await expect(page).toHaveURL(/\/signers$/);
+  // The same rules as the server: Next stays off and the field says why,
+  // instead of a page alert after the server refuses it.
+  await name.blur();
   await expect(name).toHaveAttribute("aria-invalid", "true");
   await expect(page.getByText("Use 120 characters or fewer")).toBeVisible();
+  await expect(next).toBeDisabled();
 
   await name.fill("Avery Sender");
   await email.fill("a@b.c");
-  await next.click();
-  await expect(page).toHaveURL(/\/signers$/);
+  await email.blur();
   await expect(email).toHaveAttribute("aria-invalid", "true");
   await expect(name).not.toHaveAttribute("aria-invalid", "true");
+  await expect(next).toBeDisabled();
 
   await email.fill("avery@example.com");
+  await expect(next).toBeEnabled();
   await next.click();
   await expect(page).toHaveURL(/\/prepare$/);
 });
