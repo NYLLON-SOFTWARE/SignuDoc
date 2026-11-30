@@ -317,3 +317,34 @@ test("a number too long for its box is flagged while typing, and a decline reaso
     await context.close();
   });
 });
+
+test("a name or address the server would refuse is marked beside its field (issue #211)", async ({
+  page,
+}, testInfo) => {
+  await startEnvelope(
+    page,
+    "Marked beside the field",
+    await writeSamplePdf(testInfo.outputPath("marked.pdf")),
+    [{ email: "avery@example.com", name: "a".repeat(121) }],
+  );
+
+  const name = page.getByLabel("Signer 1 name");
+  const email = page.getByLabel("Signer 1 email");
+  const next = page.getByRole("button", { name: "Next →" });
+
+  await next.click();
+  await expect(page).toHaveURL(/\/signers$/);
+  await expect(name).toHaveAttribute("aria-invalid", "true");
+  await expect(page.getByText("Use 120 characters or fewer")).toBeVisible();
+
+  await name.fill("Avery Sender");
+  await email.fill("a@b.c");
+  await next.click();
+  await expect(page).toHaveURL(/\/signers$/);
+  await expect(email).toHaveAttribute("aria-invalid", "true");
+  await expect(name).not.toHaveAttribute("aria-invalid", "true");
+
+  await email.fill("avery@example.com");
+  await next.click();
+  await expect(page).toHaveURL(/\/prepare$/);
+});

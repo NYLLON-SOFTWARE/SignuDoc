@@ -811,6 +811,17 @@ test("a test event is sent at once, tried once, and left out of the API list", a
   assert.equal(result.lastStatusCode, 500);
   assert.equal(JSON.parse(received[0]!.body).type, "webhook.test");
 
+  // One POST is one try in the delivery log, with nothing left to retry
+  // (issue #215).
+  const stored = await database.query<{
+    attempts: number;
+    next: string | null;
+  }>(
+    `SELECT attempts, next_attempt_at AS next FROM webhook_deliveries WHERE id = $1`,
+    [result.id],
+  );
+  assert.deepEqual(stored.rows, [{ attempts: 1, next: null }]);
+
   answer = () => 200;
   await createEnvelope(admin);
   await drainWebhookDeliveries({ database, env });
