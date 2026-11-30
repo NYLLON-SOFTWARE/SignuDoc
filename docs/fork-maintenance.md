@@ -139,7 +139,7 @@ One file per instance, outside the repository and readable only by you
 
 ```bash
 CLOUDFLARE_HYPERDRIVE_ID=<its Hyperdrive config ID>
-APP_URL=https://<its Worker>.<your subdomain>.workers.dev
+APP_URL=https://sign.example.com   # or https://<its Worker>.<your subdomain>.workers.dev
 CLOUDFLARE_WORKER_NAME=<its Worker>
 CLOUDFLARE_R2_FILES_BUCKET=<its files bucket>
 CLOUDFLARE_R2_BACKUPS_BUCKET=<its backups bucket>
@@ -150,6 +150,14 @@ TURNSTILE_SITE_KEY=
 CLOUDFLARE_ACCOUNT_ID=
 CLOUDFLARE_API_TOKEN=
 ```
+
+An `APP_URL` that is not a `workers.dev` address becomes the Worker's
+custom domain: `deploy-settings.mjs` adds the route, and Cloudflare creates
+the DNS record and certificate when it deploys. The domain's zone must be on
+the same Cloudflare account, and `APP_URL` must be the domain alone, with no
+path. The Worker's `workers.dev` address is turned off, because signing in
+only works at `APP_URL`. If the host already has a DNS record, remove it
+before the first deploy.
 
 Every setting comes from this file. Any of them exported in your shell is
 ignored, so a `DATABASE_URL` set for local work is never the one migrated.
@@ -252,7 +260,8 @@ Update SignuDoc workflows: this fork already does that work.
      - `CLOUDFLARE_WORKER_NAME`, such as `signudoc-ci`;
      - `CLOUDFLARE_R2_FILES_BUCKET` and `CLOUDFLARE_R2_BACKUPS_BUCKET`;
      - `CLOUDFLARE_HYPERDRIVE_ID` (`npx wrangler hyperdrive list`);
-     - `APP_URL`, such as `https://signudoc-ci.<your subdomain>.workers.dev`;
+     - `APP_URL`, such as `https://signudoc-ci.<your subdomain>.workers.dev`,
+       or a custom domain (see [The settings file](#the-settings-file));
      - `CLOUDFLARE_PLACEMENT_REGION`, optional: `aws:ap-southeast-2` runs
        the Worker next to the database rather than near each visitor, which
        saves a round trip on each of a page's queries;
@@ -262,8 +271,9 @@ Update SignuDoc workflows: this fork already does that work.
    deploy over the test Worker or into its buckets.
 
    For the token, start from Cloudflare's "Edit Cloudflare Workers" template,
-   limited to your account. If a deploy is refused on the Hyperdrive or R2
-   binding, give the token read access to those too.
+   limited to your account (and to the domain's zone, for a custom domain).
+   If a deploy is refused on the Hyperdrive or R2 binding, give the token
+   read access to those too.
 
 6. **Make sure only this workflow deploys:** the Worker should not also be
    connected to the repository through Workers Builds in the Cloudflare

@@ -5,6 +5,13 @@
 //                                 Postgres through (32 hexadecimal characters)
 //   APP_URL                       the address the app is served at (https)
 //
+// When APP_URL is not a workers.dev address, its host becomes the Worker's
+// custom domain (a route with custom_domain: true, which Cloudflare gives a
+// DNS record and a certificate on deploy), and the workers.dev address is
+// turned off: the app would be reachable there at an origin that is not
+// APP_URL, where signing in does not work. The domain's zone must be on the
+// same Cloudflare account.
+//
 // Optional, each replacing what wrangler.jsonc has:
 //
 //   CLOUDFLARE_WORKER_NAME        the Worker's name (and the service binding
@@ -55,10 +62,23 @@ if (!/^[0-9a-f]{32}$/.test(hyperdriveId)) {
     "CLOUDFLARE_HYPERDRIVE_ID must be a Hyperdrive config ID (32 hexadecimal characters, from `wrangler hyperdrive list`).",
   );
 }
+// The custom domain APP_URL is served at, or "" on workers.dev.
+let customDomain = "";
 if (!URL.canParse(appUrl) || new URL(appUrl).protocol !== "https:") {
   problems.push(
     "APP_URL must be an https address, such as https://sign.example.com.",
   );
+} else {
+  const url = new URL(appUrl);
+  if (!url.hostname.endsWith(".workers.dev")) {
+    customDomain = url.hostname;
+    // A custom domain is a whole host: Cloudflare gives it no port or path.
+    if (url.port || url.pathname !== "/" || url.search || url.hash) {
+      problems.push(
+        `APP_URL on a custom domain must be the domain alone, such as https://${url.hostname}.`,
+      );
+    }
+  }
 }
 if (workerName && !WORKER_NAME.test(workerName)) {
   problems.push(
@@ -136,6 +156,10 @@ if (filesBucket || backupsBucket) {
 if (placementRegion) {
   patch.placement = { region: placementRegion };
 }
+if (customDomain) {
+  patch.routes = [{ pattern: customDomain, custom_domain: true }];
+  patch.workers_dev = false;
+}
 
 // Wrangler's own editor keeps the file's comments. With isArrayInsertion
 // false, array entries are replaced in place, not added to.
@@ -180,6 +204,17 @@ if (backupsBucket) {
 }
 if (placementRegion) {
   expected.push(["Placement", after.placement?.region, placementRegion]);
+}
+if (customDomain) {
+  const route = after.routes?.[0];
+  expected.push(
+    [
+      "Custom domain",
+      route?.custom_domain === true ? route.pattern : undefined,
+      customDomain,
+    ],
+    ["workers.dev address", after.workers_dev, false],
+  );
 }
 
 const wrong = expected.filter(([, actual, wanted]) => actual !== wanted);
