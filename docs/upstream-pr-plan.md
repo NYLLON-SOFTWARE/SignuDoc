@@ -344,6 +344,7 @@ Files whose changes belong to more than one pull request:
 ## What stays out
 
 - This file, `docs/upstream-drafts/`, `docs/fork-maintenance.md`,
+  `.github/README.md` (the fork's front page),
   `.github/workflows/workers-upstream-check.yml` and
   `.github/workflows/deploy-cloudflare.yml`.
   `scripts/cloudflare/deploy-settings.mjs` could go with pull request 10, as
