@@ -57,6 +57,11 @@ The rest of this file is kept for if and when that changes.
   commits past v0.9.2, and none touch a file this branch changes.
 - **Changelog: leave it.** The maintainer (kropdx) writes `CHANGELOG.md` in
   the release pull requests; outside pull requests don't touch it.
+- **Pull request 1 is ready** on the local branch `seal-without-copying`
+  (`bfcd075`, from upstream `main` at `6226d3c`), with its description in
+  [upstream-drafts/pr-1-seal-without-copying.md](upstream-drafts/pr-1-seal-without-copying.md).
+  Every upstream check passes; the "[seal] Long-term validation is
+  incomplete" warning in the e2e log also appears on upstream `main`.
 - **First batch: pull request 1 only** (see [Current scope](#current-scope-decided-2026-11-30)).
   About 30 outside pull requests are open, and driver pull requests from 18
   to 26 November are unmerged.
