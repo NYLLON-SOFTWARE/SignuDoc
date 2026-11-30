@@ -12,6 +12,19 @@ what was built, why, and how it was tested). Upstream's
 `npm run format:check` passing, and dependencies kept to a minimum. So the
 work goes up as the pull requests below, in order.
 
+## Current scope (decided 2026-11-30)
+
+**Only pull request 1 goes upstream now, and perhaps 2 after it.** Both
+stand alone and help every install. The Workers target (3 to 10) and its
+issue are shelved: upstream has many unmerged driver pull requests and a
+Cloudflare fork already (on Containers, see upstream #51), and taking a
+second deployment target this early would add to the maintainer's load.
+
+This fork stays active as the way to run SignuDoc natively on Workers. The
+daily check (`.github/workflows/workers-upstream-check.yml`) keeps it current
+with upstream. Review the fork's future once pull request 1 is answered.
+The rest of this file is kept for if and when that changes.
+
 ## Before starting
 
 - **Open an issue first** proposing Cloudflare Workers as an optional
@@ -37,6 +50,44 @@ work goes up as the pull requests below, in order.
 - **Write each description from upstream's point of view.** Say what it does
   for a Vercel or self-hosted install, then mention that it also helps the
   Workers target.
+
+## Findings and decisions (2026-11-30)
+
+- **Upstream remote** is `upstream`. Upstream `main` (`6226d3c`) is 14 QA-fix
+  commits past v0.9.2, and none touch a file this branch changes.
+- **Changelog: leave it.** The maintainer (kropdx) writes `CHANGELOG.md` in
+  the release pull requests; outside pull requests don't touch it.
+- **First batch: pull request 1 only** (see [Current scope](#current-scope-decided-2026-11-30)).
+  About 30 outside pull requests are open, and driver pull requests from 18
+  to 26 November are unmerged.
+- **Pull request 1 is `git cherry-pick b5164cd`** with
+  `docs/cloudflare-workers.md` dropped (its only conflict), plus removing
+  `@signpdf/signpdf`. Its `email.ts` and `pdf-finalize.ts` changes are
+  exactly that pull request's hunks. `@signpdf/signer-p12` is unused
+  upstream too, but leave it: not ours.
+- **Issue: shelved.** Two versions are drafted in
+  [upstream-drafts/](upstream-drafts/); version 1 (community-maintained
+  target, daily check, guard rails, delete it if broken for a month) was
+  preferred.
+- **Daily check:** `.github/workflows/workers-upstream-check.yml` merges
+  upstream `main` into this branch and runs the Worker build and its e2e
+  suite. Scheduled runs need it on the fork's default branch, and the fork
+  needs Issues turned on.
+- **Guard rails to add** (with pull requests 3 and 11, and 10): an ESLint
+  `no-restricted-imports` rule (no value imports of `@vercel/blob`;
+  `@vercel/functions` only in `src/lib/platform/`), and a unit test that
+  `vercel.json` crons match `wrangler.jsonc` and `JOBS`.
+- **Already broken by upstream:** #227 added `src/lib/signer-privacy.ts`.
+  Its test uses `STORAGE_DRIVER=r2` as an unknown driver (pull request 4
+  must change it to `s3`, as in `blob.test.ts`), and on Workers the notice
+  says documents stay "on its own storage" and names no Cloudflare
+  processor. Pull request 4 should give R2 its own wording, and 10 a
+  Cloudflare hosting case.
+- **Watch #266** (upstream, open). It adds `CLIENT_IP_HEADER` and edits
+  `src/lib/security/request.ts` and `src/proxy.ts`. If it merges, pull
+  request 9 may become `CLIENT_IP_HEADER=cf-connecting-ip` in
+  `wrangler.jsonc`, and pull request 2's CSP hunk needs rebasing. #271 also
+  edits `request.ts`.
 
 ## The pull requests
 
@@ -278,7 +329,8 @@ Files whose changes belong to more than one pull request:
 
 ## What stays out
 
-- This file.
+- This file, `docs/upstream-drafts/`, and
+  `.github/workflows/workers-upstream-check.yml`.
 - From `docs/cloudflare-workers.md`, before it goes up in pull request 10:
   - the "Email: Resend and Cloudflare Email Sending" and "D1 instead of
     Postgres" reviews. They are decisions for this fork. Raise them in the

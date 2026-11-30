@@ -1,0 +1,258 @@
+# Fork-only. Do not include it in any upstream pull request.
+#
+# Every day, merges NYLLON-SOFTWARE/SignuDoc's main into the Workers branch and
+# runs the Cloudflare Workers build against it, so an upstream change that
+# breaks the Worker is found within a day of being merged:
+#
+#   merge -> install -> typecheck -> unit tests -> Worker build -> bundle size
+#   -> Playwright suite against the Worker in workerd -> scan of the Worker's log
+#
+# The log scan catches what no test fails on, such as the Vercel Blob SDK's
+# unhandled "Wasm code generation disallowed" rejection.
+#
+# Nothing here needs a Cloudflare account: workerd and R2 run locally, against
+# the Postgres service below. The result is kept in one issue labelled
+# workers-upstream-check: opened on the first failure, commented on while it
+# keeps failing, and closed when it passes again. Its history is the measure
+# of how much upkeep the Workers target needs.
+#
+# Scheduled workflows only run on the repository's default branch, so this
+# file must be on the fork's default branch. Run it by hand from the Actions
+# tab ("Run workflow") to test it, optionally against another upstream ref.
+
+name: Workers upstream check
+
+on:
+  schedule:
+    # 19:00 UTC is 03:00 in Perth.
+    - cron: "0 19 * * *"
+  workflow_dispatch:
+    inputs:
+      upstream_ref:
+        description: Upstream branch, tag or commit to merge
+        default: main
+        required: true
+
+concurrency:
+  group: workers-upstream-check
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+env:
+  UPSTREAM_REPO: NYLLON-SOFTWARE/SignuDoc
+  UPSTREAM_REF: ${{ inputs.upstream_ref || 'main' }}
+  ISSUE_LABEL: workers-upstream-check
+  E2E_DATABASE_URL: postgres://signudoc:signudoc@127.0.0.1:5432/signudoc_e2e
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  check:
+    name: Worker build against upstream main
+    # Never upstream's own copy, should this file ever get there.
+    if: github.repository != 'NYLLON-SOFTWARE/SignuDoc'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    # With pipefail, so `npm run test:e2e | tee e2e.log` fails when the suite
+    # does. GitHub's default shell does not set it.
+    defaults:
+      run:
+        shell: bash
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: signudoc
+          POSTGRES_PASSWORD: signudoc
+          POSTGRES_DB: signudoc_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U signudoc -d signudoc_e2e"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Merge upstream
+        id: merge
+        run: |
+          git config user.name "workers-upstream-check"
+          git config user.email "workers-upstream-check@users.noreply.github.com"
+          git fetch --no-tags "https://github.com/${UPSTREAM_REPO}.git" "${UPSTREAM_REF}"
+          upstream_sha="$(git rev-parse FETCH_HEAD)"
+          echo "upstream_sha=${upstream_sha}" >> "$GITHUB_OUTPUT"
+          echo "### Upstream \`${UPSTREAM_REPO}@${upstream_sha:0:7}\` (${UPSTREAM_REF})" >> "$GITHUB_STEP_SUMMARY"
+
+          if git merge --no-edit FETCH_HEAD; then
+            exit 0
+          fi
+
+          # A lockfile conflict is expected whenever upstream changes its
+          # dependencies: take upstream's and add this branch's on top, as
+          # one would by hand. Any other conflict needs a person.
+          conflicts="$(git diff --name-only --diff-filter=U)"
+          if [ "${conflicts}" = "package-lock.json" ]; then
+            git checkout --theirs package-lock.json
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+            git add package-lock.json
+            git commit --no-edit
+            echo "Lockfile conflict resolved by regenerating it." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          # The backticks are Markdown for the summary, not command substitution.
+          # shellcheck disable=SC2016
+          {
+            echo "Merge conflicts:"
+            echo "${conflicts}" | sed 's/^/- `/; s/$/`/'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "${conflicts}"
+          exit 1
+
+      - name: Install
+        id: install
+        run: npm ci --no-audit --no-fund
+
+      # From here on, each stage runs if the stages it needs passed, not only
+      # if everything before it did: a failing unit test should not hide
+      # whether the Worker still builds and passes the e2e suite.
+      - name: Typecheck
+        id: typecheck
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run typecheck
+
+      # Poppler's pdfsig, so the seal tests check signatures as upstream's
+      # CI does.
+      - name: Unit tests
+        id: unit
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils
+          npm test
+
+      - name: Worker build
+        id: build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run build:cloudflare
+
+      # Cloudflare refuses a Worker over its size limit, and a larger bundle
+      # starts more slowly. Recorded each day so growth shows up early.
+      - name: Bundle size
+        id: size
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          npx wrangler deploy --dry-run --outdir .wrangler/dry-run 2>&1 | tee dry-run.log
+          size="$(grep -m1 'Total Upload' dry-run.log || echo 'not reported')"
+          echo "Worker bundle: ${size}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Install Playwright's Chromium
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: npx playwright install --with-deps chromium
+
+      # The suite builds the Worker again and serves it with
+      # `opennextjs-cloudflare preview`. Wrangler's debug log is kept in the
+      # workspace for the scan below: under Playwright, wrangler does not
+      # print the Worker's errors to the console, only to that log.
+      - name: End-to-end suite on the Worker
+        id: e2e
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          E2E_TARGET: cloudflare
+          WRANGLER_LOG_PATH: ${{ github.workspace }}/wrangler-logs
+        run: npm run test:e2e 2>&1 | tee e2e.log
+
+      - name: Scan the Worker's log
+        id: log
+        if: ${{ !cancelled() && steps.e2e.outcome != 'skipped' }}
+        run: |
+          # No log means nothing was checked, which must not pass as clean.
+          if ! ls wrangler-logs/*.log > /dev/null 2>&1; then
+            echo "No wrangler log in wrangler-logs/, so the Worker's log was not checked." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+          pattern='unhandledRejection|Unhandled Promise Rejection|Uncaught \(in promise\)|Wasm code generation disallowed|exceededMemory|Worker exceeded'
+          if grep -nE "${pattern}" wrangler-logs/*.log e2e.log > log-findings.txt; then
+            {
+              echo "Errors in the Worker's log:"
+              echo '```'
+              head -20 log-findings.txt
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            cat log-findings.txt
+            exit 1
+          fi
+          echo "No errors in the Worker's log."
+
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: workers-upstream-check
+          path: |
+            test-results/
+            e2e.log
+            dry-run.log
+            wrangler-logs/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Report in the tracking issue
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPSTREAM_SHA: ${{ steps.merge.outputs.upstream_sha }}
+          OUTCOMES: >-
+            merge=${{ steps.merge.outcome }}
+            install=${{ steps.install.outcome }}
+            typecheck=${{ steps.typecheck.outcome }}
+            unit=${{ steps.unit.outcome }}
+            build=${{ steps.build.outcome }}
+            size=${{ steps.size.outcome }}
+            e2e=${{ steps.e2e.outcome }}
+            log=${{ steps.log.outcome }}
+        run: |
+          failed=""
+          for entry in ${OUTCOMES}; do
+            if [ "${entry#*=}" = "failure" ]; then
+              failed="${failed:+${failed}, }${entry%%=*}"
+            fi
+          done
+
+          run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          upstream="${UPSTREAM_REPO}@${UPSTREAM_SHA:-unknown}"
+
+          # Forks start with Issues turned off.
+          if [ "$(gh api "repos/${GITHUB_REPOSITORY}" --jq .has_issues)" != "true" ]; then
+            echo "Issues are off for ${GITHUB_REPOSITORY}, so the result was not recorded. Turn them on under Settings > General > Features." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+          gh label create "${ISSUE_LABEL}" --color D93F0B \
+            --description "The Workers build fails against upstream main" 2>/dev/null || true
+          open_issue="$(gh issue list --label "${ISSUE_LABEL}" --state open --json number --jq '.[0].number // empty')"
+
+          if [ -z "${failed}" ]; then
+            if [ -n "${open_issue}" ]; then
+              gh issue close "${open_issue}" --comment "Passing again with ${upstream}. ${run_url}"
+            fi
+            exit 0
+          fi
+
+          body="Failed at: **${failed}**, with ${upstream}. ${run_url}"
+          if [ -n "${open_issue}" ]; then
+            gh issue comment "${open_issue}" --body "${body}"
+          else
+            gh issue create --label "${ISSUE_LABEL}" \
+              --title "Workers build fails against upstream main" --body "${body}"
+          fi
