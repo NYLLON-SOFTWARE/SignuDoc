@@ -15,7 +15,7 @@ import {
 } from "./pdf-incremental.ts";
 
 // The update helpers work on views of the file instead of copies of it
-// (a PDF can be tens of megabytes, and a Worker has 128 MB in all). These
+// (a PDF can be tens of megabytes, and a function's memory is limited). These
 // check that what they hand out still means what it did.
 
 async function makePdf(): Promise<Uint8Array> {

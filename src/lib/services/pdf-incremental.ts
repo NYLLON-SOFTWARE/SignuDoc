@@ -50,10 +50,10 @@ export type Trailer = {
 const BYTE_RANGE_PLACEHOLDER =
   "/ByteRange [0 0000000000 0000000000 0000000000]";
 
-// A whole PDF can be tens of megabytes, and on some platforms (Cloudflare
-// Workers) all of a request's memory is 128 MB. So the file is never copied
-// or turned into one big string here: it is searched through a Buffer view
-// of the same memory, and only the short pieces that are parsed are decoded.
+// A whole PDF can be tens of megabytes, and a function's memory is limited
+// and billed. So the file is never copied or turned into one big string
+// here: it is searched through a Buffer view of the same memory, and only
+// the short pieces that are parsed are decoded.
 
 /** A Buffer over the same memory, for its search and string methods. */
 function bufferView(bytes: Uint8Array): Buffer {
