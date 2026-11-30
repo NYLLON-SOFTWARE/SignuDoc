@@ -334,6 +334,29 @@ requests, which would otherwise include a new isolate and Neon waking
 from sleep. An API key may make 600 calls in 10 minutes; the default 20
 rounds use 66.
 
+Measured on 2026-11-30, from Perth, against `signudoc-ci` with Neon in
+Sydney, 20 rounds each. Without placement the Worker ran in Perth (PER);
+with `aws:ap-southeast-2`, `cf-placement` reported `remote-SYD`. Median time
+to first byte, in ms (90th percentile in brackets):
+
+| Request                      | Without placement | With placement | Change |
+| ---------------------------- | ----------------- | -------------- | ------ |
+| `/login`                     | 32 (53)           | 106 (190)      | +74    |
+| `/api/v1/me`                 | 146 (181)         | 111 (143)      | -35    |
+| `/api/v1/envelopes?limit=20` | 240 (313)         | 134 (205)      | -105   |
+| `/api/v1/templates`          | 215 (269)         | 129 (211)      | -86    |
+
+Placement adds a fixed cost of about 75 ms, the request's trip from Perth
+to Sydney, which a request that hardly touches the database (the sign-in
+page) only pays. Each query then saves a Perth to Sydney round trip, so a
+request with two or more queries one after another comes out ahead: the
+API calls were 24% to 44% faster. Most of SignuDoc's pages run several
+queries (the dashboard, an envelope, the signing page), and static files
+are served at the edge either way, so **placement is worth having** when
+the database is in another region from the visitors. It matters more for
+visitors further from the database than Perth is, whose every query would
+otherwise cross an ocean.
+
 ## Memory
 
 A Worker isolate has **128 MB**, shared by every request it is handling,
@@ -616,11 +639,12 @@ Cloudflare.
 
 - **The first deployment covered signing and sealing only** (see
   [On Cloudflare's network](#on-cloudflares-network)). Still to check on the
-  real platform: Hyperdrive latency with and without `placement` (see
-  [Measuring placement](#measuring-placement)), the
-  retention and webhooks Cron Triggers (the backup one ran), and a CA seal
-  or B-LTA. **Startup time** is fine: 42 ms and 20 ms on two deploys on
-  2026-11-30, against a 1 s limit. Every deploy now reports it.
+  real platform: the retention and webhooks Cron Triggers (the backup one
+  ran), and a CA seal or B-LTA. **Startup time** is fine: 42 ms and 20 ms on
+  two deploys on 2026-11-30, against a 1 s limit, and every deploy now
+  reports it. **Placement** is measured too: next to the database, it made
+  the API calls 24% to 44% faster from Perth (see
+  [Measuring placement](#measuring-placement)).
 - **A request killed after an envelope is completed loses the rest of its
   work, on any platform.** `submitSigningOnce` in `signing.ts` commits the
   completed envelope before it calls `sendCompletionEmails`, so the signed
