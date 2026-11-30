@@ -1,9 +1,19 @@
 // Adds one deployment's own settings to wrangler.jsonc, so the copy in the
-// repository stays free of them:
+// repository stays free of them. Required:
 //
-//   CLOUDFLARE_HYPERDRIVE_ID  the Hyperdrive config the Worker reaches
-//                             Postgres through (32 hexadecimal characters)
-//   APP_URL                   the address the app is served at (https)
+//   CLOUDFLARE_HYPERDRIVE_ID      the Hyperdrive config the Worker reaches
+//                                 Postgres through (32 hexadecimal characters)
+//   APP_URL                       the address the app is served at (https)
+//
+// Optional, each replacing what wrangler.jsonc has:
+//
+//   CLOUDFLARE_WORKER_NAME        the Worker's name (and the service binding
+//                                 OpenNext uses to call the Worker itself)
+//   CLOUDFLARE_R2_FILES_BUCKET    the bucket bound as SIGNUDOC_FILES
+//   CLOUDFLARE_R2_BACKUPS_BUCKET  the bucket bound as SIGNUDOC_BACKUPS
+//   CLOUDFLARE_PLACEMENT_REGION   where the Worker runs, next to the database,
+//                                 such as aws:ap-southeast-2 (unset: near
+//                                 each visitor)
 //
 // It edits wrangler.jsonc in place, so run it in a checkout that is thrown
 // away afterwards, as .github/workflows/deploy-cloudflare.yml does. In a
@@ -12,8 +22,24 @@
 import { experimental_patchConfig, experimental_readRawConfig } from "wrangler";
 
 const configPath = "wrangler.jsonc";
-const hyperdriveId = process.env.CLOUDFLARE_HYPERDRIVE_ID?.trim() ?? "";
-const appUrl = process.env.APP_URL?.trim() ?? "";
+const SELF_REFERENCE_BINDING = "WORKER_SELF_REFERENCE";
+const FILES_BINDING = "SIGNUDOC_FILES";
+const BACKUPS_BINDING = "SIGNUDOC_BACKUPS";
+
+function setting(name) {
+  return process.env[name]?.trim() ?? "";
+}
+
+const hyperdriveId = setting("CLOUDFLARE_HYPERDRIVE_ID");
+const appUrl = setting("APP_URL");
+const workerName = setting("CLOUDFLARE_WORKER_NAME");
+const filesBucket = setting("CLOUDFLARE_R2_FILES_BUCKET");
+const backupsBucket = setting("CLOUDFLARE_R2_BACKUPS_BUCKET");
+const placementRegion = setting("CLOUDFLARE_PLACEMENT_REGION");
+
+// Cloudflare's own rules for these names.
+const WORKER_NAME = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+const BUCKET_NAME = /^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])$/;
 
 const problems = [];
 if (!/^[0-9a-f]{32}$/.test(hyperdriveId)) {
@@ -26,6 +52,34 @@ if (!URL.canParse(appUrl) || new URL(appUrl).protocol !== "https:") {
     "APP_URL must be an https address, such as https://sign.example.com.",
   );
 }
+if (workerName && !WORKER_NAME.test(workerName)) {
+  problems.push(
+    "CLOUDFLARE_WORKER_NAME must be lowercase letters, digits and dashes, up to 63 characters.",
+  );
+}
+for (const [name, value] of [
+  ["CLOUDFLARE_R2_FILES_BUCKET", filesBucket],
+  ["CLOUDFLARE_R2_BACKUPS_BUCKET", backupsBucket],
+]) {
+  if (value && !BUCKET_NAME.test(value)) {
+    problems.push(
+      `${name} must be an R2 bucket name: 3 to 63 lowercase letters, digits and dashes.`,
+    );
+  }
+}
+if (filesBucket && filesBucket === backupsBucket) {
+  problems.push(
+    "CLOUDFLARE_R2_FILES_BUCKET and CLOUDFLARE_R2_BACKUPS_BUCKET must differ: the backup is kept apart from the files it copies.",
+  );
+}
+if (
+  placementRegion &&
+  !/^(?:aws|gcp|azure):[a-z0-9-]+$/.test(placementRegion)
+) {
+  problems.push(
+    "CLOUDFLARE_PLACEMENT_REGION must be a cloud region, such as aws:ap-southeast-2.",
+  );
+}
 if (problems.length > 0) {
   for (const problem of problems) {
     console.error(problem);
@@ -33,28 +87,89 @@ if (problems.length > 0) {
   process.exit(1);
 }
 
+const { rawConfig: before } = experimental_readRawConfig({
+  config: configPath,
+});
+
+const patch = {
+  hyperdrive: [{ binding: "HYPERDRIVE", id: hyperdriveId }],
+  vars: { APP_URL: appUrl },
+};
+if (workerName) {
+  patch.name = workerName;
+  // The whole array, so each entry keeps its place.
+  patch.services = (before.services ?? []).map((service) =>
+    service.binding === SELF_REFERENCE_BINDING
+      ? { ...service, service: workerName }
+      : service,
+  );
+}
+if (filesBucket || backupsBucket) {
+  const bucketFor = {
+    [FILES_BINDING]: filesBucket,
+    [BACKUPS_BINDING]: backupsBucket,
+  };
+  patch.r2_buckets = (before.r2_buckets ?? []).map((bucket) =>
+    bucketFor[bucket.binding]
+      ? { ...bucket, bucket_name: bucketFor[bucket.binding] }
+      : bucket,
+  );
+}
+if (placementRegion) {
+  patch.placement = { region: placementRegion };
+}
+
 // Wrangler's own editor keeps the file's comments. With isArrayInsertion
-// false, an existing first Hyperdrive entry is replaced, not added to.
-experimental_patchConfig(
-  configPath,
-  {
-    hyperdrive: [{ binding: "HYPERDRIVE", id: hyperdriveId }],
-    vars: { APP_URL: appUrl },
-  },
-  false,
-);
+// false, array entries are replaced in place, not added to.
+experimental_patchConfig(configPath, patch, false);
 
 // The editor is an experimental API, so read the file back the way
 // `wrangler deploy` will before trusting it.
-const { rawConfig } = experimental_readRawConfig({ config: configPath });
-const boundId = rawConfig.hyperdrive?.find(
-  (entry) => entry.binding === "HYPERDRIVE",
-)?.id;
-if (boundId !== hyperdriveId || rawConfig.vars?.APP_URL !== appUrl) {
-  console.error(
-    `${configPath} does not read back with these settings. Check it by hand before deploying.`,
+const { rawConfig: after } = experimental_readRawConfig({ config: configPath });
+const bound = (list, binding) =>
+  (list ?? []).find((entry) => entry.binding === binding);
+
+const expected = [
+  ["Hyperdrive", bound(after.hyperdrive, "HYPERDRIVE")?.id, hyperdriveId],
+  ["APP_URL", after.vars?.APP_URL, appUrl],
+];
+if (workerName) {
+  expected.push(
+    ["Worker name", after.name, workerName],
+    [
+      SELF_REFERENCE_BINDING,
+      bound(after.services, SELF_REFERENCE_BINDING)?.service,
+      workerName,
+    ],
   );
+}
+if (filesBucket) {
+  expected.push([
+    FILES_BINDING,
+    bound(after.r2_buckets, FILES_BINDING)?.bucket_name,
+    filesBucket,
+  ]);
+}
+if (backupsBucket) {
+  expected.push([
+    BACKUPS_BINDING,
+    bound(after.r2_buckets, BACKUPS_BINDING)?.bucket_name,
+    backupsBucket,
+  ]);
+}
+if (placementRegion) {
+  expected.push(["Placement", after.placement?.region, placementRegion]);
+}
+
+const wrong = expected.filter(([, actual, wanted]) => actual !== wanted);
+if (wrong.length > 0) {
+  for (const [label, actual, wanted] of wrong) {
+    console.error(`${label}: ${configPath} has ${actual}, not ${wanted}.`);
+  }
+  console.error("Check the file by hand before deploying.");
   process.exit(1);
 }
 
-console.log(`${configPath}: Hyperdrive ${hyperdriveId}, APP_URL ${appUrl}`);
+for (const [label, actual] of expected) {
+  console.log(`${label}: ${actual}`);
+}

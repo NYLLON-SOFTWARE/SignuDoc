@@ -16,8 +16,13 @@
 # not in wrangler.jsonc. See docs/fork-maintenance.md, "One-time setup".
 #   Secrets:   CLOUDFLARE_API_TOKEN, DATABASE_URL (the direct Postgres URL,
 #              not Hyperdrive's)
-#   Variables: CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_HYPERDRIVE_ID, APP_URL, and
-#              optionally TURNSTILE_SITE_KEY
+#   Variables: CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_HYPERDRIVE_ID, APP_URL,
+#              CLOUDFLARE_WORKER_NAME, CLOUDFLARE_R2_FILES_BUCKET and
+#              CLOUDFLARE_R2_BACKUPS_BUCKET, and optionally
+#              CLOUDFLARE_PLACEMENT_REGION and TURNSTILE_SITE_KEY
+# The Worker and bucket names are required here, though wrangler.jsonc has
+# defaults, so a missing setting cannot deploy over another Worker or put
+# this database's files in another deployment's buckets.
 # The Worker's own secrets (BETTER_AUTH_SECRET, RESEND_API_KEY and the rest)
 # stay in Cloudflare, set with `wrangler secret put`. A deploy keeps them.
 #
@@ -63,6 +68,9 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_HYPERDRIVE_ID: ${{ vars.CLOUDFLARE_HYPERDRIVE_ID }}
           APP_URL: ${{ vars.APP_URL }}
+          CLOUDFLARE_WORKER_NAME: ${{ vars.CLOUDFLARE_WORKER_NAME }}
+          CLOUDFLARE_R2_FILES_BUCKET: ${{ vars.CLOUDFLARE_R2_FILES_BUCKET }}
+          CLOUDFLARE_R2_BACKUPS_BUCKET: ${{ vars.CLOUDFLARE_R2_BACKUPS_BUCKET }}
         run: |
           # The fork's main is a copy of upstream's, which does not build
           # for Workers.
@@ -80,6 +88,9 @@ jobs:
           [ -n "${CLOUDFLARE_ACCOUNT_ID}" ] || missing="${missing} CLOUDFLARE_ACCOUNT_ID"
           [ -n "${CLOUDFLARE_HYPERDRIVE_ID}" ] || missing="${missing} CLOUDFLARE_HYPERDRIVE_ID"
           [ -n "${APP_URL}" ] || missing="${missing} APP_URL"
+          [ -n "${CLOUDFLARE_WORKER_NAME}" ] || missing="${missing} CLOUDFLARE_WORKER_NAME"
+          [ -n "${CLOUDFLARE_R2_FILES_BUCKET}" ] || missing="${missing} CLOUDFLARE_R2_FILES_BUCKET"
+          [ -n "${CLOUDFLARE_R2_BACKUPS_BUCKET}" ] || missing="${missing} CLOUDFLARE_R2_BACKUPS_BUCKET"
           if [ -n "${missing}" ]; then
             echo "::error::Not set in the cloudflare environment:${missing}"
             exit 1
@@ -109,6 +120,10 @@ jobs:
         env:
           CLOUDFLARE_HYPERDRIVE_ID: ${{ vars.CLOUDFLARE_HYPERDRIVE_ID }}
           APP_URL: ${{ vars.APP_URL }}
+          CLOUDFLARE_WORKER_NAME: ${{ vars.CLOUDFLARE_WORKER_NAME }}
+          CLOUDFLARE_R2_FILES_BUCKET: ${{ vars.CLOUDFLARE_R2_FILES_BUCKET }}
+          CLOUDFLARE_R2_BACKUPS_BUCKET: ${{ vars.CLOUDFLARE_R2_BACKUPS_BUCKET }}
+          CLOUDFLARE_PLACEMENT_REGION: ${{ vars.CLOUDFLARE_PLACEMENT_REGION }}
         run: node scripts/cloudflare/deploy-settings.mjs
 
       # The browser's copy of the Turnstile site key is fixed at build time.

@@ -46,7 +46,10 @@ through Hyperdrive) before each deploy, as on any other host.
    (`wrangler hyperdrive update <id> --caching-disabled` fixes an existing
    one.) Set the Worker's `placement` to the database's region as well
    (`"placement": { "region": "aws:us-east-1" }`, say), because a page runs
-   many queries one after another.
+   many queries one after another. `scripts/cloudflare/deploy-settings.mjs`
+   sets it from `CLOUDFLARE_PLACEMENT_REGION`, with the Worker's name, its
+   buckets, the Hyperdrive ID and `APP_URL`, so they need not be written
+   into `wrangler.jsonc` (see [fork-maintenance.md](fork-maintenance.md)).
 4. **Variables and secrets.** Set `APP_URL` as a var in `wrangler.jsonc`
    (`"vars": { "APP_URL": "https://…" }`), not in the dashboard:
    `wrangler deploy` replaces dashboard vars. It must be `https` and not
