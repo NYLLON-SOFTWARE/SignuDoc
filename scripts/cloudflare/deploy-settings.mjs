@@ -22,12 +22,20 @@
 import { experimental_patchConfig, experimental_readRawConfig } from "wrangler";
 
 const configPath = "wrangler.jsonc";
+const HYPERDRIVE_BINDING = "HYPERDRIVE";
 const SELF_REFERENCE_BINDING = "WORKER_SELF_REFERENCE";
 const FILES_BINDING = "SIGNUDOC_FILES";
 const BACKUPS_BINDING = "SIGNUDOC_BACKUPS";
+// The local database of `npm run db:start`, as in wrangler.jsonc's example.
+const LOCAL_DATABASE_URL =
+  "postgres://signudoc:signudoc@127.0.0.1:5432/signudoc";
 
 function setting(name) {
   return process.env[name]?.trim() ?? "";
+}
+
+function bound(list, binding) {
+  return (list ?? []).find((entry) => entry.binding === binding);
 }
 
 const hyperdriveId = setting("CLOUDFLARE_HYPERDRIVE_ID");
@@ -91,8 +99,18 @@ const { rawConfig: before } = experimental_readRawConfig({
   config: configPath,
 });
 
+// `opennextjs-cloudflare deploy` first reads the Worker's environment through
+// wrangler's local platform proxy, which refuses a Hyperdrive binding with no
+// local database to stand in for it. Nothing connects to this address during
+// a deploy, and it is not uploaded. One already in wrangler.jsonc is kept.
+const localConnectionString =
+  bound(before.hyperdrive, HYPERDRIVE_BINDING)?.localConnectionString ??
+  LOCAL_DATABASE_URL;
+
 const patch = {
-  hyperdrive: [{ binding: "HYPERDRIVE", id: hyperdriveId }],
+  hyperdrive: [
+    { binding: HYPERDRIVE_BINDING, id: hyperdriveId, localConnectionString },
+  ],
   vars: { APP_URL: appUrl },
 };
 if (workerName) {
@@ -126,11 +144,14 @@ experimental_patchConfig(configPath, patch, false);
 // The editor is an experimental API, so read the file back the way
 // `wrangler deploy` will before trusting it.
 const { rawConfig: after } = experimental_readRawConfig({ config: configPath });
-const bound = (list, binding) =>
-  (list ?? []).find((entry) => entry.binding === binding);
 
 const expected = [
-  ["Hyperdrive", bound(after.hyperdrive, "HYPERDRIVE")?.id, hyperdriveId],
+  ["Hyperdrive", bound(after.hyperdrive, HYPERDRIVE_BINDING)?.id, hyperdriveId],
+  [
+    "Hyperdrive for the local proxy",
+    bound(after.hyperdrive, HYPERDRIVE_BINDING)?.localConnectionString,
+    localConnectionString,
+  ],
   ["APP_URL", after.vars?.APP_URL, appUrl],
 ];
 if (workerName) {
