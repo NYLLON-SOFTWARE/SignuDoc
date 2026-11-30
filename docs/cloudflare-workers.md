@@ -27,7 +27,19 @@ npm run deploy:cloudflare    # the same, then deploy
 ```
 
 Run `npm run db:migrate` from Node against the direct database URL (not
-through Hyperdrive) before each deploy, as on any other host.
+through Hyperdrive) before each deploy, as on any other host. Vercel does
+this in its build command; on Cloudflare the deploy has to. In this fork,
+`.github/workflows/deploy-cloudflare.yml` runs the migrations and deploys on
+each release tag, and `scripts/cloudflare/deploy-from-env.sh` does the same
+by hand for an instance of your own. Both keep each deployment's settings
+out of `wrangler.jsonc` and report the Worker's size and startup time (see
+[fork-maintenance.md](fork-maintenance.md)). A preview deployment would need
+its own database and buckets, or it works on production's.
+
+Upstream's `ci.yml` does not build the Worker. Here,
+`.github/workflows/workers-upstream-check.yml` runs `npm run build:cloudflare`
+and `E2E_TARGET=cloudflare npm run test:e2e` daily against upstream's `main`,
+and on each push to `cloudflare`.
 
 ### One-time Cloudflare setup
 
@@ -140,6 +152,14 @@ Notes on each:
   Next 16's Node-runtime proxy on Workers, but flags it as **experimental and
   not maintained by the OpenNext maintainers**. If it breaks in a later
   version, the fallback is an Edge `middleware.ts`: the proxy uses no Node APIs.
+- **Static assets get the proxy's headers from a `_headers` file.**
+  Cloudflare serves `.open-next/assets` (`public/`, `_next/static` and the
+  fonts) without running the Worker, so the proxy never sees those requests.
+  `scripts/cloudflare/copy-assets.mjs` writes the proxy's production security
+  headers (CSP and the rest) into `_headers`, and
+  `e2e/static-asset-headers.spec.ts` fails on the Worker if they stop
+  matching the proxy's. The one that matters is the PDF viewer's worker
+  script, which runs under its own response's CSP.
 - **The Vercel Blob SDK is loaded on first use** (`src/lib/services/vercel-blob-sdk.ts`).
   Both of its entry points import undici, which compiles its HTTP parser
   from WebAssembly bytes as soon as it loads. Workers refuse that, and
@@ -561,10 +581,10 @@ Cloudflare.
 
 - **The first deployment covered signing and sealing only** (see
   [On Cloudflare's network](#on-cloudflares-network)). Still to check on the
-  real platform: **startup time** (1 s limit; the bundle is 47 MiB, and
-  `wrangler versions upload` reports it), Hyperdrive latency with and
-  without `placement`, the retention and webhooks Cron Triggers (the
-  backup one ran), and a CA seal or B-LTA.
+  real platform: Hyperdrive latency with and without `placement`, the
+  retention and webhooks Cron Triggers (the backup one ran), and a CA seal
+  or B-LTA. **Startup time** is fine: 42 ms and 20 ms on two deploys on
+  2026-11-30, against a 1 s limit. Every deploy now reports it.
 - **A request killed after an envelope is completed loses the rest of its
   work, on any platform.** `submitSigningOnce` in `signing.ts` commits the
   completed envelope before it calls `sendCompletionEmails`, so the signed
@@ -583,33 +603,18 @@ Cloudflare.
   the file from the R2 bucket (or splitting it across secrets) would fix it.
 - **The request proxy runs on OpenNext's experimental Node middleware
   support.** Watch it on upgrades. The fallback is an Edge `middleware.ts`.
-- **Deploy pipeline.** Vercel runs the migrations in its build command
-  (`vercel.json`). On Cloudflare, the pipeline must run `node db/migrate.mjs`
-  against the direct database URL before deploying. This fork does that in
-  `.github/workflows/deploy-cloudflare.yml`, on each release tag, with the
-  deployment's own settings kept out of `wrangler.jsonc` (see
-  [fork-maintenance.md](fork-maintenance.md)). `update-signudoc.yml` assumes
-  Vercel deploys every push, and is turned off here. Preview deployments
-  would need their own database and buckets, or they work on production's.
-- **CI.** Nothing builds the Worker in upstream's `ci.yml`. In this fork,
-  `.github/workflows/workers-upstream-check.yml` runs
-  `npm run build:cloudflare` and `E2E_TARGET=cloudflare npm run test:e2e`
-  daily against upstream's `main`, and on each push to `cloudflare`.
 - **Logs to a SIEM.** The docs describe Vercel log drains. On Cloudflare the
   same JSON lines go to Workers Logs (`observability` is on in
   `wrangler.jsonc`). Ship them on with Workers Logpush, a Tail Worker, or
   OpenTelemetry export.
-
-- **Files in `public/`** are served as static assets without going through
-  the proxy, so they miss its security headers (CSP and the rest). That is
-  low risk for static files; an assets `_headers` file could add them.
 - **Setup and Settings copy** have Vercel-specific guidance (`onVercel`), and
   on Workers fall back to the generic self-hosting text. The built-in signer
   privacy notice (`src/lib/signer-privacy.ts`) does name Cloudflare as the
   host and R2 as the file storage on Workers.
 - **Bundle trimming.** The upload includes WASM the server never uses
   (`playwright-core`'s webp codec, pdfjs's jbig2, a second HarfBuzz build).
-  There is headroom, but trimming it would help startup time.
+  Startup time is well inside its limit (see above), so trimming would only
+  make the upload smaller.
 - **Without Hyperdrive** every request opens its own Postgres connections.
   That is fine locally, but in production use Hyperdrive.
 - **Compliance documents** (`docs/part11/suppliers.md`,

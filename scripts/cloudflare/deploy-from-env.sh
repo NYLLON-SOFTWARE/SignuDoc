@@ -136,7 +136,11 @@ DATABASE_URL="${DATABASE_URL}" npm run db:migrate
 # The tag names the Worker version in Cloudflare's dashboard and in
 # `wrangler versions list`. One argument: OpenNext passes it on to wrangler.
 echo "==> Deploy"
+deploy_log="$(mktemp)"
+trap 'git restore wrangler.jsonc; rm -f "${deploy_log}"' EXIT
 env -u DATABASE_URL "${cloudflare_auth[@]}" \
-  npx opennextjs-cloudflare deploy "--tag=${tag}"
+  npx opennextjs-cloudflare deploy "--tag=${tag}" 2>&1 | tee "${deploy_log}"
 
 echo "Deployed ${tag} to ${CLOUDFLARE_WORKER_NAME}."
+# The size and startup time, against Cloudflare's limits (startup: 1 s).
+grep -E 'Total Upload|Worker Startup Time' "${deploy_log}" || true

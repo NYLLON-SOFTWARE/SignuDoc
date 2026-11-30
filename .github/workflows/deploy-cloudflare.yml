@@ -147,5 +147,5 @@ jobs:
           npx opennextjs-cloudflare deploy "--tag=${GITHUB_REF_NAME}" 2>&1 | tee deploy.log
           {
             echo "### Deployed \`${GITHUB_REF_NAME}\` (${GITHUB_SHA:0:7})"
-            grep -E 'Total Upload|Current Version ID' deploy.log || true
+            grep -E 'Total Upload|Worker Startup Time|Current Version ID' deploy.log || true
           } >> "$GITHUB_STEP_SUMMARY"

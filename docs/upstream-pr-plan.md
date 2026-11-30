@@ -385,4 +385,4 @@ memory). The default on Workers is now 2 MB, tested with
 `EMAIL_ATTACHMENT_MAX_MB=2` as a Worker secret and a 2.05 MB attachment.
 Before pull request 10, redeploy with the 2 MB default (and delete that
 secret), and measure the rest of "What is not done" in cloudflare-workers.md
-(startup time first).
+(startup time is done: 20 to 42 ms).
