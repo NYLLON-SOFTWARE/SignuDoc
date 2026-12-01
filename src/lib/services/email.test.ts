@@ -12,7 +12,9 @@ import {
   createEmailService,
   createLazyEmailService,
   isCaptureEmailDriverAllowed,
+  resolveEmailDriver,
   type EmailService,
+  type SendGridMailClient,
 } from "./email.ts";
 
 // What the Resend client is asked to do when the service turns a request
@@ -168,11 +170,81 @@ test("a lazy email service with no provider fails the send, not its creation (is
   await assert.rejects(service.send(MESSAGE), /RESEND_API_KEY/);
 });
 
+test("EMAIL_DRIVER chooses resend, sendgrid, or capture", () => {
+  assert.equal(resolveEmailDriver({}), "resend");
+  assert.equal(resolveEmailDriver({ EMAIL_DRIVER: "resend" }), "resend");
+  assert.equal(resolveEmailDriver({ EMAIL_DRIVER: "sendgrid" }), "sendgrid");
+  assert.equal(resolveEmailDriver({ EMAIL_DRIVER: "capture" }), "capture");
+  assert.throws(() => resolveEmailDriver({ EMAIL_DRIVER: "smtp" }), /sendgrid/);
+});
+
+test("SendGrid sends through its client and retries rate limits", async () => {
+  const payloads: Record<string, unknown>[] = [];
+  const waits: number[] = [];
+  let calls = 0;
+  const sendgridClient: SendGridMailClient = {
+    async send(data) {
+      payloads.push(data);
+      calls += 1;
+
+      if (calls === 1) {
+        const error = Object.assign(new Error("Too Many Requests"), {
+          code: 429,
+          response: {
+            body: { errors: [{ message: "Too Many Requests" }] },
+            headers: { "retry-after": "1" },
+          },
+        });
+
+        throw error;
+      }
+
+      return [{ headers: { "x-message-id": "sg-1" }, statusCode: 202 }];
+    },
+  };
+  const service = createEmailService({
+    env: { EMAIL_DRIVER: "sendgrid", SENDGRID_API_KEY: "SG.test" },
+    resolveAddresses: async () => ({
+      senderAddress: "Example <hello@example.test>",
+      supportAddress: "help@example.test",
+    }),
+    sendgridClient,
+    wait: async (milliseconds) => {
+      waits.push(milliseconds);
+    },
+  });
+
+  const delivery = await service.send({
+    ...MESSAGE,
+    htmlBody: "<p>Attached.</p>",
+  });
+
+  assert.equal(delivery.messageId, "sg-1");
+  assert.deepEqual(waits, [1000]);
+  assert.equal(calls, 2);
+  assert.equal(payloads[0]?.from, "Example <hello@example.test>");
+  assert.equal(payloads[0]?.to, MESSAGE.to);
+  assert.deepEqual(payloads[0]?.categories, ["completion_notification"]);
+  assert.equal(payloads[0]?.replyTo, "help@example.test");
+});
+
 test("signup knows when there is no email provider to send with (issue #95)", () => {
   assert.equal(canSendEmail({ NODE_ENV: "production" }), false);
   assert.equal(
     canSendEmail({ NODE_ENV: "production", RESEND_API_KEY: "re_test" }),
     true,
+  );
+  assert.equal(
+    canSendEmail({
+      EMAIL_DRIVER: "sendgrid",
+      NODE_ENV: "production",
+      SENDGRID_API_KEY: "SG.test",
+    }),
+    true,
+  );
+  assert.equal(
+    canSendEmail({ EMAIL_DRIVER: "sendgrid", NODE_ENV: "production" }),
+    false,
   );
   assert.equal(
     canSendEmail({ EMAIL_DRIVER: "capture", NODE_ENV: "development" }),

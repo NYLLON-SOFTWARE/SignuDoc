@@ -255,11 +255,52 @@ test("the capture driver is reported as capture only where it is allowed (issue 
 test("no Resend key means email is not connected", async () => {
   assert.deepEqual(await getEmailStatus({ env: {}, settings }), {
     onVercel: false,
+    provider: "resend",
     state: "missing_key",
   });
   assert.deepEqual(await getEmailStatus({ env: { VERCEL: "1" }, settings }), {
     onVercel: true,
+    provider: "resend",
     state: "missing_key",
+  });
+});
+
+test("SendGrid reports a missing key, then setup status until a test succeeds", async () => {
+  assert.deepEqual(
+    await getEmailStatus({
+      env: { EMAIL_DRIVER: "sendgrid" },
+      settings,
+    }),
+    {
+      onVercel: false,
+      provider: "sendgrid",
+      state: "missing_key",
+    },
+  );
+
+  const pending = await getEmailStatus({
+    env: { EMAIL_DRIVER: "sendgrid", SENDGRID_API_KEY: "SG.test" },
+    settings,
+  });
+
+  assert.deepEqual(pending, {
+    domain: "acme.com",
+    senderAddress: "sign@acme.com",
+    state: "sendgrid",
+  });
+
+  const ready = await getEmailStatus({
+    env: { EMAIL_DRIVER: "sendgrid", SENDGRID_API_KEY: "SG.test" },
+    settings: resolveSettings(
+      { ...stored, emailReadyAt: 1_800_000_100 },
+      {},
+    ),
+  });
+
+  assert.deepEqual(ready, {
+    domain: "acme.com",
+    senderAddress: "sign@acme.com",
+    state: "ready",
   });
 });
 

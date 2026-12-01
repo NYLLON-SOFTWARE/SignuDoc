@@ -290,7 +290,14 @@ export function getEnv(env: EnvSource = process.env) {
     },
     email: {
       apiKey: readEnv(env, "RESEND_API_KEY"),
-      senderAddress: readEnv(env, "RESEND_FROM_EMAIL"),
+      /**
+       * From address fixed from the environment. RESEND_FROM_EMAIL is the
+       * historical name; SENDGRID_FROM_EMAIL is accepted for SendGrid installs.
+       */
+      senderAddress:
+        readEnv(env, "RESEND_FROM_EMAIL") ??
+        readEnv(env, "SENDGRID_FROM_EMAIL"),
+      sendgridApiKey: readEnv(env, "SENDGRID_API_KEY"),
       supportAddress: readEnv(env, "SUPPORT_EMAIL"),
     },
     internal: {

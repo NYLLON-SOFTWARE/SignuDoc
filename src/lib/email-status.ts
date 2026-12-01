@@ -5,10 +5,12 @@ import {
   extractEmailAddress,
   getAddressDomain,
   isResendTestSender,
+  isUnsetSendGridSender,
 } from "./services/email-addresses.ts";
 import {
   isCaptureEmailDriverAllowed,
   resolveEmailDriver,
+  SENDGRID_UNSET_SENDER_ADDRESS,
 } from "./services/email.ts";
 import {
   getSettings,
@@ -16,6 +18,8 @@ import {
   type ResolvedSettings,
 } from "./settings.ts";
 import { getEnv, readEnv, type EnvSource } from "./utils/env.ts";
+
+export type EmailProvider = "resend" | "sendgrid";
 
 // Whether this install can send email to anyone, and what is left to do if
 // it cannot. Shown to the administrator in Settings.
@@ -48,10 +52,19 @@ export type EmailStatus =
    */
   | { state: "capture_refused"; onVercel: boolean }
   /**
-   * No Resend API key, so nothing can be sent. On Vercel the steps to fix it
-   * are Vercel's, which the page spells out.
+   * No delivery API key, so nothing can be sent. On Vercel the steps to fix
+   * Resend are Vercel's, which the page spells out.
    */
-  | { state: "missing_key"; onVercel: boolean }
+  | { state: "missing_key"; onVercel: boolean; provider: EmailProvider }
+  /**
+   * SendGrid is configured. Domain authentication is done in SendGrid's
+   * dashboard; a successful test email marks the install ready.
+   */
+  | {
+      state: "sendgrid";
+      domain: string | null;
+      senderAddress: string;
+    }
   /** Sending from Resend's shared test address: only reaches the Resend account owner. */
   | { state: "test_sender"; senderAddress: string }
   /** The API key can send, but is not allowed to look at domains. */
@@ -381,6 +394,60 @@ async function findDomain(
 
 // Finds out everything short of the domain's DNS records, which cost one
 // more request and are fetched by whoever needs them.
+async function inspectSendGridEmail({
+  env,
+  recordReady,
+  settings,
+}: {
+  env: EnvSource;
+  recordReady?: (ready: boolean) => Promise<void>;
+  settings?: ResolvedSettings;
+}): Promise<Inspection> {
+  const noop = async () => undefined;
+
+  if (!getEnv(env).email.sendgridApiKey) {
+    return {
+      client: null,
+      domainId: null,
+      markReady: noop,
+      status: {
+        onVercel: readEnv(env, "VERCEL") === "1",
+        provider: "sendgrid",
+        state: "missing_key",
+      },
+    };
+  }
+
+  const resolvedSettings = settings ?? (await getSettings(env));
+  const markReady =
+    recordReady ??
+    ((ready: boolean) => defaultRecordReady(ready, resolvedSettings));
+  const senderAddress = extractEmailAddress(
+    buildEmailAddresses(resolvedSettings, SENDGRID_UNSET_SENDER_ADDRESS)
+      .senderAddress,
+  );
+  const domain =
+    !isUnsetSendGridSender(senderAddress) && getAddressDomain(senderAddress)
+      ? getAddressDomain(senderAddress)
+      : null;
+
+  if (domain && resolvedSettings.emailReadyAt !== null) {
+    return {
+      client: null,
+      domainId: null,
+      markReady,
+      status: { domain, senderAddress, state: "ready" },
+    };
+  }
+
+  return {
+    client: null,
+    domainId: null,
+    markReady,
+    status: { domain, senderAddress, state: "sendgrid" },
+  };
+}
+
 async function inspectEmail({
   domainsClient,
   env = process.env,
@@ -388,8 +455,9 @@ async function inspectEmail({
   settings,
 }: EmailStatusOptions): Promise<Inspection> {
   const noop = async () => undefined;
+  const driver = resolveEmailDriver(env);
 
-  if (!domainsClient && resolveEmailDriver(env) === "capture") {
+  if (!domainsClient && driver === "capture") {
     return {
       client: null,
       domainId: null,
@@ -403,6 +471,10 @@ async function inspectEmail({
     };
   }
 
+  if (!domainsClient && driver === "sendgrid") {
+    return inspectSendGridEmail({ env, recordReady, settings });
+  }
+
   const client = domainsClient ?? createDomainsClient(env);
 
   if (!client) {
@@ -412,6 +484,7 @@ async function inspectEmail({
       markReady: noop,
       status: {
         onVercel: readEnv(env, "VERCEL") === "1",
+        provider: "resend",
         state: "missing_key",
       },
     };
@@ -571,8 +644,14 @@ export function emailNeedsAttention(
   env: EnvSource = process.env,
 ): boolean {
   try {
-    if (resolveEmailDriver(env) === "capture") {
+    const driver = resolveEmailDriver(env);
+
+    if (driver === "capture") {
       return !isCaptureEmailDriverAllowed(env);
+    }
+
+    if (driver === "sendgrid" && !getEnv(env).email.sendgridApiKey) {
+      return true;
     }
   } catch {
     return true;
