@@ -228,6 +228,55 @@ test("SendGrid sends through its client and retries rate limits", async () => {
   assert.equal(payloads[0]?.replyTo, "help@example.test");
 });
 
+test("SendGrid reuses a prior delivery when an idempotency key repeats", async () => {
+  let calls = 0;
+  const recorded: { key: string; messageId?: string }[] = [];
+  const store = new Map<string, string>();
+  const service = createEmailService({
+    env: { EMAIL_DRIVER: "sendgrid", SENDGRID_API_KEY: "SG.test" },
+    findSendgridIdempotency: async (key) => {
+      const messageId = store.get(key);
+
+      return messageId ? { messageId } : null;
+    },
+    recordSendgridIdempotency: async (key, messageId) => {
+      recorded.push({ key, messageId });
+      if (messageId) {
+        store.set(key, messageId);
+      }
+    },
+    resolveAddresses: async () => ({
+      senderAddress: "Example <hello@example.test>",
+      supportAddress: null,
+    }),
+    sendgridClient: {
+      async send(data) {
+        calls += 1;
+        assert.equal(
+          (data.headers as { "X-Entity-Ref-ID"?: string } | undefined)?.[
+            "X-Entity-Ref-ID"
+          ],
+          "expiry-notice/1",
+        );
+
+        return [{ headers: { "x-message-id": "sg-idem" }, statusCode: 202 }];
+      },
+    },
+  });
+
+  const first = await service.send(MESSAGE, {
+    idempotencyKey: "expiry-notice/1",
+  });
+  const second = await service.send(MESSAGE, {
+    idempotencyKey: "expiry-notice/1",
+  });
+
+  assert.equal(first.messageId, "sg-idem");
+  assert.equal(second.messageId, "sg-idem");
+  assert.equal(calls, 1);
+  assert.deepEqual(recorded, [{ key: "expiry-notice/1", messageId: "sg-idem" }]);
+});
+
 test("signup knows when there is no email provider to send with (issue #95)", () => {
   assert.equal(canSendEmail({ NODE_ENV: "production" }), false);
   assert.equal(

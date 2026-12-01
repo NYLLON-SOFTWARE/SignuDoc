@@ -13,13 +13,15 @@ import {
   SENDGRID_UNSET_SENDER_ADDRESS,
 } from "./services/email.ts";
 import {
+  emailReadyForActiveProvider,
   getSettings,
   markEmailReady,
+  type EmailReadyProvider,
   type ResolvedSettings,
 } from "./settings.ts";
 import { getEnv, readEnv, type EnvSource } from "./utils/env.ts";
 
-export type EmailProvider = "resend" | "sendgrid";
+export type EmailProvider = EmailReadyProvider;
 
 // Whether this install can send email to anyone, and what is left to do if
 // it cannot. Shown to the administrator in Settings.
@@ -200,12 +202,13 @@ function createDomainsClient(env: EnvSource): ResendDomainsClient | null {
 async function defaultRecordReady(
   ready: boolean,
   settings: ResolvedSettings,
+  env: EnvSource = process.env,
 ): Promise<void> {
-  if (ready === (settings.emailReadyAt !== null)) {
+  if (ready === emailReadyForActiveProvider(settings, env)) {
     return;
   }
 
-  await markEmailReady(ready, settings);
+  await markEmailReady(ready, settings, undefined, env);
 }
 
 const RATE_LIMIT_RETRY_DELAY_MS = 1_100;
@@ -421,7 +424,7 @@ async function inspectSendGridEmail({
   const resolvedSettings = settings ?? (await getSettings(env));
   const markReady =
     recordReady ??
-    ((ready: boolean) => defaultRecordReady(ready, resolvedSettings));
+    ((ready: boolean) => defaultRecordReady(ready, resolvedSettings, env));
   const senderAddress = extractEmailAddress(
     buildEmailAddresses(resolvedSettings, SENDGRID_UNSET_SENDER_ADDRESS)
       .senderAddress,
@@ -431,7 +434,7 @@ async function inspectSendGridEmail({
       ? getAddressDomain(senderAddress)
       : null;
 
-  if (domain && resolvedSettings.emailReadyAt !== null) {
+  if (domain && emailReadyForActiveProvider(resolvedSettings, env)) {
     return {
       client: null,
       domainId: null,
@@ -493,7 +496,7 @@ async function inspectEmail({
   const resolvedSettings = settings ?? (await getSettings(env));
   const markReady =
     recordReady ??
-    ((ready: boolean) => defaultRecordReady(ready, resolvedSettings));
+    ((ready: boolean) => defaultRecordReady(ready, resolvedSettings, env));
   const senderAddress = extractEmailAddress(
     buildEmailAddresses(resolvedSettings).senderAddress,
   );
@@ -657,5 +660,5 @@ export function emailNeedsAttention(
     return true;
   }
 
-  return settings.emailReadyAt === null;
+  return !emailReadyForActiveProvider(settings, env);
 }

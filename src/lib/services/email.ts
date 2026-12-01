@@ -13,8 +13,13 @@ import {
   readEnv,
   type EnvSource,
 } from "../utils/env.ts";
+import { isMissingSchemaError } from "../settings.ts";
 import { buildEmailAddresses, type EmailAddresses } from "./email-addresses.ts";
 import { CAPTURED_MESSAGE_ID_PREFIX } from "./captured-email.ts";
+import {
+  findEmailSendIdempotency,
+  recordEmailSendIdempotency,
+} from "./email-send-idempotency.ts";
 import {
   assertServiceConfig,
   ServiceConfigurationError,
@@ -90,6 +95,13 @@ type CreateEmailServiceOptions = {
   resolveAddresses?: () => Promise<EmailAddresses>;
   resendClient?: Resend;
   sendgridClient?: SendGridMailClient;
+  /**
+   * Replaced in tests. Looks up a prior SendGrid delivery under an
+   * idempotency key; defaults to the Postgres table.
+   */
+  findSendgridIdempotency?: typeof findEmailSendIdempotency;
+  /** Replaced in tests. Records a successful SendGrid delivery. */
+  recordSendgridIdempotency?: typeof recordEmailSendIdempotency;
   /** Replaced in tests, so that they do not really wait. */
   wait?: (milliseconds: number) => Promise<void>;
 };
@@ -198,6 +210,7 @@ function buildResendPayload(
 function buildSendGridPayload(
   message: TransactionalEmailMessage,
   config: EmailAddresses,
+  idempotencyKey?: string,
 ) {
   const replyTo = message.replyTo ?? config.supportAddress ?? undefined;
 
@@ -213,8 +226,20 @@ function buildSendGridPayload(
         }
       : {}),
     ...(replyTo ? { replyTo } : {}),
+    ...(idempotencyKey
+      ? {
+          headers: {
+            // Correlation only; SendGrid does not dedupe on this. Deduping is
+            // done in email_send_idempotency before a retry is sent again.
+            "X-Entity-Ref-ID": idempotencyKey,
+          },
+        }
+      : {}),
     categories: [message.template],
-    customArgs: { template: message.template },
+    customArgs: {
+      template: message.template,
+      ...(idempotencyKey ? { idempotencyKey } : {}),
+    },
     from: config.senderAddress,
     html: message.htmlBody,
     subject: message.subject,
@@ -297,10 +322,14 @@ function sendGridRetryAfterMs(error: unknown): number {
 function createSendGridEmailService({
   resolveAddresses,
   sendgridClient,
+  findSendgridIdempotency = findEmailSendIdempotency,
+  recordSendgridIdempotency = recordEmailSendIdempotency,
   wait,
   env,
 }: {
   env: EnvSource;
+  findSendgridIdempotency?: typeof findEmailSendIdempotency;
+  recordSendgridIdempotency?: typeof recordEmailSendIdempotency;
   resolveAddresses: () => Promise<EmailAddresses>;
   sendgridClient?: SendGridMailClient;
   wait: (milliseconds: number) => Promise<void>;
@@ -319,22 +348,57 @@ function createSendGridEmailService({
 
   async function sendOne(
     message: TransactionalEmailMessage,
+    options?: EmailSendOptions,
   ): Promise<EmailDeliveryResult> {
+    const idempotencyKey = options?.idempotencyKey;
+
+    if (idempotencyKey) {
+      try {
+        const existing = await findSendgridIdempotency(idempotencyKey);
+
+        if (existing?.messageId) {
+          return {
+            accepted: [message.to],
+            messageId: existing.messageId,
+            rejected: [],
+          };
+        }
+      } catch (error) {
+        // Before the migration runs, send without dedupe rather than fail.
+        if (!isMissingSchemaError(error)) {
+          throw error;
+        }
+      }
+    }
+
     const config = await resolveAddresses();
-    const payload = buildSendGridPayload(message, config);
+    const payload = buildSendGridPayload(message, config, idempotencyKey);
 
     for (let attempt = 0; ; attempt += 1) {
       try {
         const [response] = await client.send(payload);
-        const messageId =
+        const messageIdHeader =
           response.headers?.["x-message-id"] ??
           response.headers?.["X-Message-Id"];
-
-        return {
+        const messageId =
+          typeof messageIdHeader === "string" ? messageIdHeader : undefined;
+        const delivery = {
           accepted: [message.to],
-          messageId: typeof messageId === "string" ? messageId : undefined,
-          rejected: [],
+          messageId,
+          rejected: [] as string[],
         };
+
+        if (idempotencyKey) {
+          try {
+            await recordSendgridIdempotency(idempotencyKey, messageId);
+          } catch (error) {
+            if (!isMissingSchemaError(error)) {
+              throw error;
+            }
+          }
+        }
+
+        return delivery;
       } catch (error) {
         if (!isSendGridRateLimited(error) || attempt >= RATE_LIMIT_RETRIES) {
           throw new Error(getSendGridErrorMessage(error));
@@ -346,8 +410,8 @@ function createSendGridEmailService({
   }
 
   return {
-    send: (message) => sendOne(message),
-    async sendBatch(messages) {
+    send: (message, options) => sendOne(message, options),
+    async sendBatch(messages, options) {
       if (messages.some((message) => message.attachments?.length)) {
         throw new Error("Messages with attachments must be sent one by one.");
       }
@@ -355,7 +419,7 @@ function createSendGridEmailService({
       const results: EmailDeliveryResult[] = [];
 
       for (const message of messages) {
-        results.push(await sendOne(message));
+        results.push(await sendOne(message, options));
       }
 
       return results;
@@ -579,6 +643,8 @@ export function createEmailService({
   resolveAddresses = () => resolveEmailAddresses(env),
   resendClient,
   sendgridClient,
+  findSendgridIdempotency,
+  recordSendgridIdempotency,
   wait = waitFor,
 }: CreateEmailServiceOptions = {}): EmailService {
   const driver = resolveEmailDriver(env);
@@ -590,6 +656,8 @@ export function createEmailService({
   if (!resendClient && (sendgridClient || driver === "sendgrid")) {
     return createSendGridEmailService({
       env,
+      findSendgridIdempotency,
+      recordSendgridIdempotency,
       resolveAddresses,
       sendgridClient,
       wait,
