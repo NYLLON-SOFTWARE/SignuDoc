@@ -8,6 +8,15 @@ release says when it does.
 
 ## [Unreleased]
 
+### Fixed
+
+- A filled-in PDF form keeps its values in the signed copy. Some programs
+  that fill PDF forms save each field's appearance without `/Subtype /Form`.
+  Viewers forgive that on a live form, so it looks right while it is
+  prepared and signed, but once the form is flattened PDF readers skip
+  those appearances and most values came out blank. They are now labelled
+  as Form XObjects just before flattening.
+
 ## [0.9.5] - 2026-11-30
 
 Seven fixes from a QA report by @coygeek: a declined envelope's signer
