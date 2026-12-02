@@ -22,6 +22,14 @@ const SECURITY_HEADERS = [
 // it, so the _headers file leaves it out.
 const turnstileOn = process.env.E2E_TURNSTILE === "1";
 
+// The proxy gives each response a fresh script nonce, so no two responses
+// share one, and the _headers file can have none. Compared without it.
+const NONCE = / 'nonce-[^']*'/;
+
+function withoutNonce(name: string, value: string | undefined) {
+  return name === "content-security-policy" ? value?.replace(NONCE, "") : value;
+}
+
 test("static assets carry the same security headers as pages", async ({
   request,
 }) => {
@@ -35,10 +43,15 @@ test("static assets carry the same security headers as pages", async ({
     maxRedirects: 0,
   });
 
+  // The page's policy does carry one, or there is nothing to take out.
+  expect(page.headers()["content-security-policy"]).toMatch(NONCE);
+
   for (const name of SECURITY_HEADERS) {
     if (turnstileOn && name === "content-security-policy") {
       continue;
     }
-    expect(asset.headers()[name], name).toBe(page.headers()[name]);
+    expect(withoutNonce(name, asset.headers()[name]), name).toBe(
+      withoutNonce(name, page.headers()[name]),
+    );
   }
 });

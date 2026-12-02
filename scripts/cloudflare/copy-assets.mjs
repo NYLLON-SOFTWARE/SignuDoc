@@ -33,6 +33,11 @@ for (const fileName of await readdir(sourceDirectory)) {
 // static file needs. Keep in step with applySecurityHeaders in
 // src/proxy.ts; e2e/static-asset-headers.spec.ts fails on the Worker when
 // they differ.
+//
+// The proxy also gives each response a fresh script nonce, which a file
+// served as it is cannot have. A nonce no document carries allows no inline
+// script, so 'self' alone allows a static file exactly what the proxy's
+// policy does, and the e2e test compares the policies without the nonce.
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
   "base-uri 'self'",
@@ -45,7 +50,7 @@ const CONTENT_SECURITY_POLICY = [
   "frame-src 'none'",
   "worker-src 'self' blob:",
   "style-src 'self' 'unsafe-inline'",
-  "script-src 'self' 'unsafe-inline'",
+  "script-src 'self'",
 ].join("; ");
 
 const PERMISSIONS_POLICY = [

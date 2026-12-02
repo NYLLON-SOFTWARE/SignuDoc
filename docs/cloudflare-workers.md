@@ -147,7 +147,10 @@ Notes on each:
   safe there: Cloudflare only adds the visitor's address to it on the way to
   an origin server, after Workers have run, so in a Worker it holds whatever
   the visitor sent. Off Workers the order is unchanged, because a server
-  behind Cloudflare can still be reached without it.
+  behind Cloudflare can still be reached without it. Upstream's
+  `CLIENT_IP_HEADER` (v0.9.4) is not needed on Workers, and its "not set"
+  warning is not logged there; if it is set, it names the one header read,
+  as anywhere else.
 - **The request proxy** (`src/proxy.ts`) runs unchanged. OpenNext supports
   Next 16's Node-runtime proxy on Workers, but flags it as **experimental and
   not maintained by the OpenNext maintainers**. If it breaks in a later
@@ -159,7 +162,12 @@ Notes on each:
   headers (CSP and the rest) into `_headers`, and
   `e2e/static-asset-headers.spec.ts` fails on the Worker if they stop
   matching the proxy's. The one that matters is the PDF viewer's worker
-  script, which runs under its own response's CSP.
+  script, which runs under its own response's CSP. Since upstream v0.9.4
+  the proxy's `script-src` carries a fresh nonce for each response instead
+  of `'unsafe-inline'`. A file served as it is cannot have one, so its
+  `script-src` is `'self'` alone (which allows exactly what the proxy's
+  does for a file with no inline script), and the test compares the two
+  policies without the nonce.
 - **The Vercel Blob SDK is loaded on first use** (`src/lib/services/vercel-blob-sdk.ts`).
   Both of its entry points import undici, which compiles its HTTP parser
   from WebAssembly bytes as soon as it loads. Workers refuse that, and

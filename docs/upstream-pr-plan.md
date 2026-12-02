@@ -97,11 +97,16 @@ file is kept for if and when that changes.
 - **ESLint must ignore `.open-next/` and `.wrangler/`** (`eslint.config.mjs`,
   with pull request 10). The flat config does not read `.gitignore`, so
   after a Workers build `npm run lint` ran out of memory on the bundle.
-- **Watch #266** (upstream, open). It adds `CLIENT_IP_HEADER` and edits
-  `src/lib/security/request.ts` and `src/proxy.ts`. If it merges, pull
-  request 9 may become `CLIENT_IP_HEADER=cf-connecting-ip` in
-  `wrangler.jsonc`, and pull request 2's CSP hunk needs rebasing. #271 also
-  edits `request.ts`.
+- **Upstream #266 and #271 (v0.9.4), merged here with v0.9.5.** They add
+  `CLIENT_IP_HEADER` and `TRUSTED_PROXIES` to `src/lib/security/request.ts`
+  and a per-request script nonce to `src/proxy.ts`. Both sides are kept:
+  in `request.ts` the setting wins wherever it is set, and without it a
+  Worker still reads `CF-Connecting-IP` first and logs no "not set"
+  warning (pull request 9 now goes on top of upstream's setting, with the
+  two tests for it). In `proxy.ts`, Turnstile's source sits beside the
+  nonce (pull request 2's CSP hunk). `copy-assets.mjs` gives static files
+  `script-src 'self'`, and `e2e/static-asset-headers.spec.ts` compares the
+  policies without the nonce.
 
 ## The pull requests
 
