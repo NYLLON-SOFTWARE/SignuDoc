@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { requireAdminSession } from "@/lib/auth/admin";
-import { logRouteError } from "@/lib/security/logging";
+import { requireVerifiedSenderSession } from "@/lib/auth/route-session";
+import { logRouteError, logSecurityEvent } from "@/lib/security/logging";
 import { getClientIpAddress, getRequestPathname } from "@/lib/security/request";
 import { folderIdSchema } from "@/lib/schemas/common";
 import {
@@ -14,11 +14,16 @@ import { readLimitedBody } from "@/lib/utils/limited-body";
 
 const moveSchema = z.object({ folderId: folderIdSchema });
 
+// Files an agreement in a folder, or moves it to another: { folderId }. An
+// administrator, or a folder admin moving it between folders they are an
+// admin of. Which of those the caller is, and whether this agreement and
+// folder are theirs to move, is decided by moveEnvelopeToFolder from the
+// database, inside the transaction that moves it.
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const session = await requireAdminSession(request);
+  const session = await requireVerifiedSenderSession(request);
   if (session instanceof Response) {
     return session;
   }
@@ -56,6 +61,15 @@ export async function POST(
     return NextResponse.json({ folderId: parsed.data.folderId });
   } catch (error) {
     if (error instanceof TeamError) {
+      if (error.statusCode === 403) {
+        logSecurityEvent("warn", {
+          category: "envelope_move_refused",
+          ipAddress,
+          message: "Refused a move of an agreement the account may not move.",
+          path: getRequestPathname(request),
+          userId: session.user.id,
+        });
+      }
       return NextResponse.json(
         { error: error.message },
         { status: error.statusCode },

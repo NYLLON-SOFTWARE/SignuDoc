@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 
 import { ShellButton } from "@/components/shared/form-shell";
-import type { Team } from "@/lib/teams";
+import type { Team, TeamMember } from "@/lib/teams";
 
 // Teams, in Settings. Administrators only. People on a team see the
 // envelopes their teammates send, and can download them once finished;
@@ -11,14 +11,25 @@ import type { Team } from "@/lib/teams";
 
 const GENERIC_ERROR_MESSAGE = "Something went wrong. Please try again.";
 
-type TeamsResponse = { error?: string; teams?: Team[] } | null;
+type TeamsResponse = {
+  error?: string;
+  manageAll?: boolean;
+  teams?: Team[];
+} | null;
 
-export function TeamsPanel({ kind = "team" }: { kind?: "team" | "folder" }) {
+export function TeamsPanel({
+  kind = "team",
+  initialManageAll = true,
+}: {
+  kind?: "team" | "folder";
+  initialManageAll?: boolean;
+}) {
   const isFolder = kind === "folder";
   const groupName = isFolder ? "Folder" : "Team";
   const groupPlural = isFolder ? "Folders" : "Teams";
   const query = isFolder ? "?kind=folder" : "";
   const [teams, setTeams] = useState<Team[] | null>(null);
+  const [manageAll, setManageAll] = useState(initialManageAll);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [newName, setNewName] = useState("");
@@ -42,6 +53,7 @@ export function TeamsPanel({ kind = "team" }: { kind?: "team" | "folder" }) {
         }
 
         setTeams(payload.teams);
+        setManageAll(payload.manageAll ?? true);
       })
       .catch((loadError: unknown) => {
         if (!(
@@ -87,6 +99,7 @@ export function TeamsPanel({ kind = "team" }: { kind?: "team" | "folder" }) {
       }
 
       setTeams(payload.teams);
+      setManageAll(payload.manageAll ?? true);
       return true;
     } catch {
       setError(GENERIC_ERROR_MESSAGE);
@@ -151,15 +164,27 @@ export function TeamsPanel({ kind = "team" }: { kind?: "team" | "folder" }) {
     await change(`/api/admin/teams/${encodeURIComponent(team.id)}`, "DELETE");
   }
 
+  function handleRole(team: Team, member: TeamMember) {
+    return change(
+      `/api/admin/teams/${encodeURIComponent(team.id)}/members/${encodeURIComponent(member.id)}`,
+      "PATCH",
+      { role: member.role === "admin" ? "member" : "admin" },
+    );
+  }
+
   return (
-    <div className="space-y-5 border-t border-(--border) pt-8">
+    <div
+      className={
+        manageAll ? "space-y-5 border-t border-(--border) pt-8" : "space-y-5"
+      }
+    >
       <div className="space-y-2">
         <h3 className="text-lg font-extrabold tracking-[-0.02em] text-(--fg)">
           {groupPlural}
         </h3>
         <p className="max-w-2xl text-sm leading-6 text-(--secondary)">
           {isFolder
-            ? "People with access to a folder can see its sent envelopes. Drafts stay private to their sender. Administrators can see every sent envelope."
+            ? "People with access to a folder can see its sent envelopes. Drafts stay private to their sender. Folder admins can add existing members of other folders whose email address is verified."
             : "People on a team can see the unfiled envelopes their teammates send. Only the sender can change, remind or void an envelope, and drafts stay private."}
         </p>
       </div>
@@ -170,31 +195,33 @@ export function TeamsPanel({ kind = "team" }: { kind?: "team" | "folder" }) {
         </div>
       ) : null}
 
-      <form
-        className="well grid gap-3 p-4 sm:grid-cols-[1fr_auto] sm:items-end"
-        onSubmit={handleCreate}
-      >
-        <label className="grid gap-1.5">
-          <span className="text-[0.8125rem] font-semibold text-(--secondary)">
-            {groupName} name
-          </span>
-          <input
-            className="field-input"
-            disabled={pending || loading}
-            maxLength={80}
-            onChange={(event) => setNewName(event.target.value)}
-            placeholder={isFolder ? "Vendor agreements" : "Sales"}
-            type="text"
-            value={newName}
-          />
-        </label>
-        <ShellButton
-          disabled={pending || loading || newName.trim().length === 0}
-          type="submit"
+      {manageAll ? (
+        <form
+          className="well grid gap-3 p-4 sm:grid-cols-[1fr_auto] sm:items-end"
+          onSubmit={handleCreate}
         >
-          Add {kind}
-        </ShellButton>
-      </form>
+          <label className="grid gap-1.5">
+            <span className="text-[0.8125rem] font-semibold text-(--secondary)">
+              {groupName} name
+            </span>
+            <input
+              className="field-input"
+              disabled={pending || loading}
+              maxLength={80}
+              onChange={(event) => setNewName(event.target.value)}
+              placeholder={isFolder ? "Vendor agreements" : "Sales"}
+              type="text"
+              value={newName}
+            />
+          </label>
+          <ShellButton
+            disabled={pending || loading || newName.trim().length === 0}
+            type="submit"
+          >
+            Add {kind}
+          </ShellButton>
+        </form>
+      ) : null}
 
       {teams === null && !error ? (
         <p className="text-sm text-(--secondary)">
@@ -218,24 +245,26 @@ export function TeamsPanel({ kind = "team" }: { kind?: "team" | "folder" }) {
                     {team.name}
                   </p>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    className="btn-quiet"
-                    disabled={pending}
-                    onClick={() => void handleRename(team)}
-                    type="button"
-                  >
-                    Rename
-                  </button>
-                  <button
-                    className="btn-quiet btn-quiet-danger"
-                    disabled={pending}
-                    onClick={() => void handleDelete(team)}
-                    type="button"
-                  >
-                    Delete
-                  </button>
-                </div>
+                {manageAll ? (
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      className="btn-quiet"
+                      disabled={pending}
+                      onClick={() => void handleRename(team)}
+                      type="button"
+                    >
+                      Rename
+                    </button>
+                    <button
+                      className="btn-quiet btn-quiet-danger"
+                      disabled={pending}
+                      onClick={() => void handleDelete(team)}
+                      type="button"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                ) : null}
               </div>
 
               {team.members.length > 0 ? (
@@ -245,29 +274,59 @@ export function TeamsPanel({ kind = "team" }: { kind?: "team" | "folder" }) {
                 >
                   {team.members.map((member) => (
                     <li
-                      className="flex items-center justify-between gap-3 rounded-xl bg-white px-3 py-2"
+                      className="flex flex-col gap-2 rounded-xl bg-white px-3 py-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
                       key={member.id}
                     >
-                      <span className="min-w-0 truncate text-sm text-(--fg)">
-                        {member.name}{" "}
-                        <span className="text-(--secondary)">
-                          {member.email}
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span className="min-w-0 truncate text-sm text-(--fg)">
+                          {member.name}{" "}
+                          <span className="text-(--secondary)">
+                            {member.email}
+                          </span>
                         </span>
+                        {isFolder && member.role === "admin" ? (
+                          <span className="pill pill-accent shrink-0">
+                            Folder admin
+                          </span>
+                        ) : null}
                       </span>
-                      <button
-                        aria-label={`Remove ${member.email} from ${team.name}`}
-                        className="btn-quiet btn-quiet-danger shrink-0"
-                        disabled={pending}
-                        onClick={() =>
-                          void change(
-                            `/api/admin/teams/${encodeURIComponent(team.id)}/members/${encodeURIComponent(member.id)}`,
-                            "DELETE",
-                          )
-                        }
-                        type="button"
-                      >
-                        Remove
-                      </button>
+                      <span className="flex shrink-0 flex-wrap gap-2">
+                        {isFolder && manageAll ? (
+                          <button
+                            aria-label={
+                              member.role === "admin"
+                                ? `Remove ${member.email} as folder admin of ${team.name}`
+                                : `Make ${member.email} folder admin of ${team.name}`
+                            }
+                            className="btn-quiet"
+                            disabled={pending}
+                            onClick={() => void handleRole(team, member)}
+                            type="button"
+                          >
+                            {member.role === "admin"
+                              ? "Remove folder admin"
+                              : "Make folder admin"}
+                          </button>
+                        ) : null}
+                        {/* Taking a folder admin out of the folder is an
+                            administrator's to do. */}
+                        {manageAll || member.role !== "admin" ? (
+                          <button
+                            aria-label={`Remove ${member.email} from ${team.name}`}
+                            className="btn-quiet btn-quiet-danger"
+                            disabled={pending}
+                            onClick={() =>
+                              void change(
+                                `/api/admin/teams/${encodeURIComponent(team.id)}/members/${encodeURIComponent(member.id)}`,
+                                "DELETE",
+                              )
+                            }
+                            type="button"
+                          >
+                            Remove
+                          </button>
+                        ) : null}
+                      </span>
                     </li>
                   ))}
                 </ul>

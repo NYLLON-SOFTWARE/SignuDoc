@@ -10,7 +10,7 @@ import {
 } from "@/lib/envelope-access";
 import { getScheduledEnvelopeDeletion } from "@/lib/envelope-deletion";
 import { getEnvelopeDetailDataForUser } from "@/lib/envelopes";
-import { listFoldersForUser } from "@/lib/teams";
+import { listAdministeredFolders, listFoldersForUser } from "@/lib/teams";
 
 type EnvelopeDetailPageProps = {
   params: Promise<{
@@ -47,11 +47,30 @@ export default async function EnvelopeDetailPage({
       access && !access.viewerIsOwner ? formatEnvelopeOwner(access) : undefined;
     canDeleteFinished = detailRecord !== null && access?.viewerIsAdmin === true;
 
-    if (session && access && (access.folderId || access.viewerIsAdmin)) {
-      const folders = await listFoldersForUser(session.user.id, getDb());
+    if (session && access) {
+      const folders =
+        access.folderId || access.viewerIsAdmin
+          ? await listFoldersForUser(session.user.id, getDb())
+          : [];
       folder = folders.find(({ id: folderId }) => folderId === access.folderId);
-      if (access.viewerIsAdmin) {
-        destinationFolders = folders.filter(
+
+      // An administrator files anything they can open, anywhere. A folder
+      // admin moves an agreement between the folders they are an admin of,
+      // and files their own unfiled one into those. The move is checked
+      // again when it is made; this only decides what to offer.
+      const administered = access.viewerIsAdmin
+        ? folders
+        : await listAdministeredFolders(session.user.id, getDb());
+      const canMove =
+        access.viewerIsAdmin ||
+        (access.folderId
+          ? administered.some(
+              ({ id: folderId }) => folderId === access.folderId,
+            )
+          : access.viewerIsOwner);
+
+      if (canMove) {
+        destinationFolders = administered.filter(
           ({ id: folderId }) => folderId !== access.folderId,
         );
       }

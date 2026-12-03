@@ -1,26 +1,30 @@
 import { NextResponse } from "next/server";
 
-import { requireAdminSession } from "@/lib/auth/admin";
 import { logRouteError } from "@/lib/security/logging";
 import { getClientIpAddress, getRequestPathname } from "@/lib/security/request";
 import {
   handleTeamChange,
   isFolderRequest,
+  requireTeamRouteSession,
   respondWithTeams,
 } from "@/lib/team-routes";
 import { createTeam } from "@/lib/teams";
 
-// The install's teams, for Settings. Administrators only.
+// The folders the caller may manage, for Settings: all of them for an
+// administrator, and for a folder admin only the ones they are an admin of.
 
 export async function GET(request: Request) {
-  const sessionResult = await requireAdminSession(request);
+  const sessionResult = await requireTeamRouteSession(
+    request,
+    isFolderRequest(request) ? "folder_manager" : "administrator",
+  );
 
   if (sessionResult instanceof Response) {
     return sessionResult;
   }
 
   try {
-    return await respondWithTeams(request);
+    return await respondWithTeams(request, sessionResult.user.id);
   } catch (error) {
     logRouteError(error, {
       category: "team_list_failure",
