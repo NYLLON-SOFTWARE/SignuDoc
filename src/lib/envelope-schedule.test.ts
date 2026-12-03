@@ -140,10 +140,10 @@ test("runEnvelopeSchedule selects delivery and sends delivery-accurate expiry no
       }
 
       if (
-        sql.startsWith("SELECT id FROM envelopes") &&
+        sql.includes('AS "tellSender" FROM envelopes') &&
         sql.includes("expiry_notified_at IS NULL")
       ) {
-        return queryResult([{ id: String(values[0]) }]);
+        return queryResult([{ tellSender: true }]);
       }
 
       if (sql.startsWith("UPDATE envelopes SET expiry_notified_at = $1")) {
