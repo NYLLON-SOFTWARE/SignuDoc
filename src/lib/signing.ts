@@ -54,7 +54,7 @@ import {
 } from "./settings.ts";
 import {
   checkSigningCredentials,
-  MAX_SIGNING_PASSWORD_ATTEMPTS,
+  describeSigningCredentialFailure,
   type PasswordVerifier,
   SIGNATURE_MEANING_DETAILS,
 } from "./part11.ts";
@@ -131,6 +131,7 @@ import {
   routeAfterSignatures,
   signingStepOf,
 } from "./signing-steps.ts";
+import { type DateFormat, formatSigningDate } from "./signing-date.ts";
 
 export type SigningRequestMeta = {
   ipAddress?: string | null;
@@ -199,6 +200,7 @@ type SigningSignerRow = {
 type SigningFieldRow = {
   checked: boolean | null;
   createdAt: number;
+  dateFormat: DateFormat | null;
   envelopeId: string;
   groupId: string | null;
   height: number;
@@ -550,6 +552,7 @@ function mapFieldRow(row: SigningFieldRow) {
     checked: row.checked,
     createdAt: row.createdAt,
     envelopeId: row.envelopeId,
+    dateFormat: row.dateFormat ?? undefined,
     groupId: row.groupId ?? undefined,
     height: row.height,
     id: row.id,
@@ -729,6 +732,7 @@ async function listFieldRows(
         checked,
         options,
         group_id AS "groupId",
+        date_format AS "dateFormat",
         submitted_at AS "submittedAt",
         created_at AS "createdAt",
         updated_at AS "updatedAt"
@@ -927,23 +931,7 @@ async function buildImageDataUrl(
   return `data:${imageObject.contentType ?? "image/png"};base64,${Buffer.from(imageObject.body).toString("base64")}`;
 }
 
-function formatLocalSigningDate(
-  submittedAt: number,
-  timezoneOffsetMinutes: number,
-): string {
-  const localDateTime = new Date(
-    submittedAt * 1000 - timezoneOffsetMinutes * 60 * 1000,
-  );
-
-  return new Intl.DateTimeFormat("en-US", {
-    day: "numeric",
-    month: "long",
-    timeZone: "UTC",
-    year: "numeric",
-  }).format(localDateTime);
-}
-
-function parsePngDataUrl(dataUrl: string): Uint8Array {
+export function parsePngDataUrl(dataUrl: string): Uint8Array {
   const match = dataUrl
     .trim()
     .match(/^data:image\/png;base64,([a-z0-9+/=\s]+)$/i);
@@ -984,7 +972,46 @@ function parsePngDataUrl(dataUrl: string): Uint8Array {
     );
   }
 
+  assertSafePngHeader(imageBody);
+
   return new Uint8Array(imageBody);
+}
+
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const MAX_DRAWN_SIGNATURE_SIDE = 4096;
+const MAX_DRAWN_SIGNATURE_PIXELS = 4_000_000;
+
+// A small PNG can declare an enormous canvas and exhaust memory when it is
+// drawn into the finished PDF, which would stop the envelope from ever
+// completing. The size is read from the header, before anything decodes it.
+function assertSafePngHeader(bytes: Buffer): void {
+  const isPng =
+    bytes.byteLength >= 24 &&
+    PNG_SIGNATURE.every((value, index) => bytes[index] === value) &&
+    bytes.toString("ascii", 12, 16) === "IHDR";
+
+  if (!isPng) {
+    throw new SigningMutationError(
+      "Drawn signatures must be submitted as PNG images.",
+      400,
+    );
+  }
+
+  const width = bytes.readUInt32BE(16);
+  const height = bytes.readUInt32BE(20);
+
+  if (
+    width === 0 ||
+    height === 0 ||
+    width > MAX_DRAWN_SIGNATURE_SIDE ||
+    height > MAX_DRAWN_SIGNATURE_SIDE ||
+    width * height > MAX_DRAWN_SIGNATURE_PIXELS
+  ) {
+    throw new SigningMutationError(
+      "Drawn signature image dimensions are too large.",
+      400,
+    );
+  }
 }
 
 function isFieldSubmissionComplete(
@@ -1609,22 +1636,6 @@ export async function sendSignerEmailCode(
  * Checks an access code or emailed code. Returns every check this browser
  * has now passed, for the caller to store in the link's cookie.
  */
-function describeCredentialFailure(result: {
-  attemptsLeft: number;
-  identityNotConfirmed?: true;
-  locked: boolean;
-}): string {
-  if (result.identityNotConfirmed) {
-    return "Your account cannot sign this document right now: an administrator has to confirm your identity, and your email address must be confirmed. Ask the sender or an administrator.";
-  }
-
-  if (result.locked) {
-    return `This account is locked for signing after ${MAX_SIGNING_PASSWORD_ATTEMPTS} wrong passwords. Ask an administrator to unlock it.`;
-  }
-
-  return `That email address or password is not right. ${result.attemptsLeft} ${result.attemptsLeft === 1 ? "try is" : "tries are"} left before the account is locked for signing.`;
-}
-
 export async function verifySignerCheck(
   token: string,
   input: unknown,
@@ -1679,7 +1690,10 @@ export async function verifySignerCheck(
         database,
       );
 
-      throw new SigningMutationError(describeCredentialFailure(result), 400);
+      throw new SigningMutationError(
+        describeSigningCredentialFailure(result),
+        400,
+      );
     }
   } else if (parsed.method === "access_code") {
     // An access code can be short, so wrong ones are counted per signer and
@@ -2125,6 +2139,7 @@ export async function getSigningPayloadForToken(
   const currentSignerFields = context.fields
     .filter((field) => field.signerId === context.signer.id)
     .map((field) => ({
+      dateFormat: field.dateFormat,
       groupId: field.groupId,
       height: field.height,
       id: field.id,
@@ -2299,7 +2314,10 @@ async function reauthenticatePart11Signer(
       database,
     );
 
-    throw new SigningMutationError(describeCredentialFailure(result), 400);
+    throw new SigningMutationError(
+      describeSigningCredentialFailure(result),
+      400,
+    );
   }
 
   return {
@@ -2520,10 +2538,6 @@ function buildSignerSubmission(
 
   // Names this submission's drawn signatures apart from any other's.
   const submissionId = randomUUID();
-  const localDateValue = formatLocalSigningDate(
-    submittedAt,
-    parsedInput.clientTimezoneOffsetMinutes,
-  );
   const drawnSignatureUploads: Array<{
     body: Uint8Array;
     imageKey: string;
@@ -2591,7 +2605,11 @@ function buildSignerSubmission(
         imageKey: null,
         inputMethod: "auto",
         submittedAt,
-        value: localDateValue,
+        value: formatSigningDate(
+          submittedAt * 1000,
+          parsedInput.clientTimezoneOffsetMinutes,
+          field.dateFormat,
+        ),
       });
       continue;
     }
@@ -3128,6 +3146,7 @@ async function submitSigningOnce(
               envelopeTitle: context.envelope.title,
               expiresAt: nextSignerDeadline,
               role: nextSignerDelivery.role,
+              part11: Boolean(context.envelope.part11),
               senderName: normalizeSenderName(context.sender),
               signerEmail: nextSignerDelivery.email,
               signerName: nextSignerDelivery.name,

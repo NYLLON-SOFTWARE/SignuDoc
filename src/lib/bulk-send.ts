@@ -26,7 +26,11 @@ import {
   replaceDraftEnvelopeSigners,
   sendDraftEnvelope,
 } from "./envelopes.ts";
-import { describePart11SignerProblem, findSignerAccounts } from "./part11.ts";
+import {
+  describePart11SignerProblem,
+  describePart11TemplateProblem,
+  findSignerAccounts,
+} from "./part11.ts";
 import {
   bulkSendRequestSchema,
   type BulkSendRequest,
@@ -40,6 +44,7 @@ import {
 import { readStoredSettings } from "./settings.ts";
 import {
   createDraftFromTemplate,
+  describeTemplateDropdownProblem,
   describeUnsendableTemplate,
   getTemplateForBulkSend,
   TemplateError,
@@ -754,16 +759,27 @@ export async function bulkSendFromTemplate(
   }: BulkSendOptions = {},
 ): Promise<BulkSendResult> {
   const parsedInput = bulkSendRequestSchema.parse(input);
-  const template = await getTemplateForBulkSend(userId, templateId, database);
+  const template = await getTemplateForBulkSend(userId, templateId, database, {
+    checkDropdownReadability: false,
+  });
 
   if (!template) {
     throw new TemplateError("Template not found.", 404);
   }
 
-  const unsendable = describeUnsendableTemplate(
-    template.roles,
-    template.fields,
-  );
+  const part11 = (await readStoredSettings(database))?.part11Mode ?? false;
+  const unsendable =
+    describeUnsendableTemplate(template.roles, template.fields) ??
+    (part11 ? describePart11TemplateProblem(template.roles) : null) ??
+    (await describeTemplateDropdownProblem(
+      template.roles,
+      template.fields,
+      {
+        filename: template.sourcePdfFilename,
+        key: template.sourcePdfKey,
+      },
+      storageService,
+    ));
 
   if (unsendable) {
     throw new BulkSendError(unsendable, 400);
@@ -801,7 +817,6 @@ export async function bulkSendFromTemplate(
     parsedCsv.rows,
     copyRecipientEmails,
   );
-  const part11 = (await readStoredSettings(database))?.part11Mode ?? false;
   const rows = part11
     ? await applyPart11Problems(
         validatedRows,

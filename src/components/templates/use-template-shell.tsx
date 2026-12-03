@@ -10,6 +10,10 @@ import { getSignerPalette } from "@/components/envelopes/signer-palette";
 import { ShellButton } from "@/components/shared/form-shell";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatusPanel } from "@/components/shared/status-panel";
+import {
+  describeEmailProblem,
+  describeNameProblem,
+} from "@/lib/recipient-validation";
 import { duplicateSignerEmailMessage } from "@/lib/schemas/signer";
 import type { UseTemplateData } from "@/lib/templates";
 
@@ -31,7 +35,6 @@ type PersonErrors = {
   name?: string;
 };
 
-const validEmailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const genericError = "Something went wrong. Please try again.";
 
 function findErrors(people: readonly Person[]): PersonErrors[] {
@@ -49,12 +52,15 @@ function findErrors(people: readonly Person[]): PersonErrors[] {
     const errors: PersonErrors = {};
     const email = person.email.trim().toLowerCase();
 
-    if (person.name.trim().length === 0) {
-      errors.name = "Name is required";
+    const nameProblem = describeNameProblem(person.name);
+    const emailProblem = describeEmailProblem(person.email);
+
+    if (nameProblem) {
+      errors.name = nameProblem;
     }
 
-    if (!validEmailPattern.test(email)) {
-      errors.email = "Enter a valid email address";
+    if (emailProblem) {
+      errors.email = emailProblem;
     } else if ((emailCounts.get(email) ?? 0) > 1) {
       errors.email = duplicateSignerEmailMessage;
     }
