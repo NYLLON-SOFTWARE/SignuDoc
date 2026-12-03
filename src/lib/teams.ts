@@ -42,7 +42,14 @@ export type TeamMember = {
   role: TeamMemberRole;
 };
 
+export type FolderInvitation = {
+  email: string;
+  expired: boolean;
+  id: string;
+};
+
 export type Team = {
+  invitations?: FolderInvitation[];
   id: string;
   members: TeamMember[];
   name: string;
@@ -84,7 +91,8 @@ export type TeamActor = {
 };
 
 /** Why a change was refused, where the route treats the refusal specially. */
-export type TeamErrorCode = "member_not_eligible";
+export type TeamErrorCode =
+  "folder_invitation_delivery_failed" | "member_not_eligible";
 
 export class TeamError extends Error {
   readonly code: TeamErrorCode | null;
@@ -106,7 +114,7 @@ export class TeamError extends Error {
  * addresses have an account here.
  */
 export const MEMBER_NOT_ELIGIBLE_MESSAGE =
-  "That person cannot be added from here. A folder admin can add someone with a verified email address who is already in a folder. Ask an administrator to add anyone else.";
+  "That person cannot be added from here. A folder admin can add someone with a verified email address who is already in a folder. Send an invitation for anyone else.";
 
 const teamNameSchema = z
   .string()
@@ -130,7 +138,7 @@ export const setTeamMemberRoleSchema = z.object({
   role: z.enum(teamMemberRoles, "Choose folder admin or member."),
 });
 
-function parseInput<T>(schema: z.ZodType<T>, input: unknown): T {
+export function parseInput<T>(schema: z.ZodType<T>, input: unknown): T {
   const parsed = schema.safeParse(input);
 
   if (!parsed.success) {
@@ -206,16 +214,20 @@ const NOT_A_FOLDER_MANAGER =
  * been taken away is never acted on. Anyone else is refused the same way
  * whether or not the folder exists.
  */
-async function lockTeamForMembershipChange(
+export async function lockTeamForMembershipChange(
   actor: TeamActor,
   teamId: string,
   tx: DbExecutor,
+  folderOnly = false,
 ): Promise<{
   authority: MembershipAuthority;
   team: { id: string; name: string };
 }> {
   if (await isAdministrator(actor, tx)) {
-    return { authority: "administrator", team: await lockTeam(teamId, tx) };
+    return {
+      authority: "administrator",
+      team: await lockTeam(teamId, tx, folderOnly),
+    };
   }
 
   const team = await queryOne<{ id: string; name: string }>(
@@ -269,7 +281,7 @@ async function lockFolderAsItsAdmin(
   return membership ? folder : null;
 }
 
-function auditContext(actor: TeamActor) {
+export function auditContext(actor: TeamActor) {
   return {
     actorEmail: actor.email,
     actorUserId: actor.userId,
@@ -342,7 +354,7 @@ export async function listManagedTeams(
   userId: string,
   database: DbExecutor = getDb(),
 ): Promise<ManagedTeams> {
-  const [manageAll, teams, members] = await Promise.all([
+  const [manageAll, teams, members, invitations] = await Promise.all([
     queryOne(
       database,
       `SELECT 1 FROM public."user" WHERE id = $1 AND role = 'admin'`,
@@ -371,9 +383,29 @@ export async function listManagedTeams(
       `,
       [userId],
     ),
+    queryMany<FolderInvitation & { folderId: string }>(
+      database,
+      `
+        SELECT i.id, i.email, i.expires_at <= extract(epoch from now()) AS expired,
+          i.folder_id AS "folderId"
+        FROM folder_invitations i
+        JOIN teams folder ON folder.id = i.folder_id AND folder.is_folder
+        WHERE ${managesFolderCondition("$1", "folder.id")}
+        ORDER BY i.email
+      `,
+      [userId],
+    ),
   ]);
 
-  return { manageAll, teams: groupMembers(teams, members) };
+  return {
+    manageAll,
+    teams: groupMembers(teams, members).map((team) => {
+      const pending = invitations
+        .filter((invite) => invite.folderId === team.id)
+        .map(({ email, expired, id }) => ({ email, expired, id }));
+      return pending.length > 0 ? { ...team, invitations: pending } : team;
+    }),
+  };
 }
 
 /** The folders this person is a folder admin of, by name. */
@@ -793,33 +825,7 @@ export async function addTeamMember(
       }
     }
 
-    const added = await tx.query(
-      `
-        INSERT INTO team_members (team_id, user_id, added_at, role)
-        VALUES ($1, $2, $3, 'member')
-        ON CONFLICT (team_id, user_id) DO NOTHING
-      `,
-      [teamId, member.id, now],
-    );
-
-    if (added.rowCount === 1) {
-      await recordSystemAuditEvent(
-        {
-          ...auditContext(actor),
-          createdAt: now,
-          event: "team_member_added",
-          metadata: {
-            targetEmail: member.email,
-            targetName: member.name,
-            teamId,
-            teamName: team.name,
-            ...folderAdminMark(authority),
-          },
-          targetUserId: member.id,
-        },
-        tx,
-      );
-
+    if (await grantTeamMembership(tx, actor, team, member, now, authority)) {
       return { ...member, role: "member" };
     }
 
@@ -834,8 +840,55 @@ export async function addTeamMember(
   }, database);
 }
 
+/** Grants the plain member role and clears any pending invite for the address. */
+export async function grantTeamMembership(
+  tx: DbExecutor,
+  actor: TeamActor,
+  team: { id: string; name: string },
+  member: Omit<TeamMember, "role">,
+  now: number,
+  authority?: MembershipAuthority,
+): Promise<boolean> {
+  const added = await tx.query(
+    `
+      INSERT INTO team_members (team_id, user_id, added_at, role)
+      VALUES ($1, $2, $3, 'member')
+      ON CONFLICT (team_id, user_id) DO NOTHING
+    `,
+    [team.id, member.id, now],
+  );
+
+  await tx.query(
+    "DELETE FROM folder_invitations WHERE folder_id = $1 AND email = lower($2)",
+    [team.id, member.email],
+  );
+
+  if (added.rowCount === 1) {
+    await recordSystemAuditEvent(
+      {
+        ...auditContext(actor),
+        createdAt: now,
+        event: "team_member_added",
+        metadata: {
+          targetEmail: member.email,
+          targetName: member.name,
+          teamId: team.id,
+          teamName: team.name,
+          ...(authority
+            ? folderAdminMark(authority)
+            : { acceptedInvitation: true }),
+        },
+        targetUserId: member.id,
+      },
+      tx,
+    );
+  }
+
+  return added.rowCount === 1;
+}
+
 /** Marks an audit event as a folder admin's doing, not an administrator's. */
-function folderAdminMark(authority: MembershipAuthority) {
+export function folderAdminMark(authority: MembershipAuthority) {
   return authority === "folder_admin" ? { byFolderAdmin: true } : {};
 }
 
@@ -966,6 +1019,12 @@ export async function setTeamMemberRole(
       `UPDATE team_members SET role = $3 WHERE team_id = $1 AND user_id = $2`,
       [teamId, userId, role],
     );
+    if (role === "member") {
+      await tx.query(
+        "DELETE FROM folder_invitations WHERE folder_id = $1 AND invited_by_folder_admin = $2",
+        [teamId, userId],
+      );
+    }
     await recordSystemAuditEvent(
       {
         ...auditContext(actor),

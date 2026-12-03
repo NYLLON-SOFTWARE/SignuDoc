@@ -30,6 +30,7 @@ export function TeamsPanel({
   const query = isFolder ? "?kind=folder" : "";
   const [teams, setTeams] = useState<Team[] | null>(null);
   const [manageAll, setManageAll] = useState(initialManageAll);
+  const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [newName, setNewName] = useState("");
@@ -78,6 +79,7 @@ export function TeamsPanel({
 
     setPending(true);
     setError(null);
+    setNotice(null);
 
     try {
       const response = await fetch(`${path}${query}`, {
@@ -93,13 +95,14 @@ export function TeamsPanel({
         .json()
         .catch(() => null)) as TeamsResponse;
 
+      if (payload?.teams) {
+        setTeams(payload.teams);
+        setManageAll(payload.manageAll ?? true);
+      }
       if (!response.ok || !payload?.teams) {
         setError(payload?.error ?? GENERIC_ERROR_MESSAGE);
         return false;
       }
-
-      setTeams(payload.teams);
-      setManageAll(payload.manageAll ?? true);
       return true;
     } catch {
       setError(GENERIC_ERROR_MESSAGE);
@@ -127,13 +130,21 @@ export function TeamsPanel({
   ) {
     event.preventDefault();
 
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    const invite = isFolder && submitter?.getAttribute("value") === "invite";
+    const action = invite ? "invitations" : "members";
+    const email = memberEmails[team.id] ?? "";
+
     if (
       await change(
-        `/api/admin/teams/${encodeURIComponent(team.id)}/members`,
+        `/api/admin/teams/${encodeURIComponent(team.id)}/${action}`,
         "POST",
-        { email: memberEmails[team.id] ?? "" },
+        { email },
       )
     ) {
+      if (invite) {
+        setNotice("Folder invitation sent.");
+      }
       setMemberEmails((current) => ({ ...current, [team.id]: "" }));
     }
   }
@@ -184,7 +195,7 @@ export function TeamsPanel({
         </h3>
         <p className="max-w-2xl text-sm leading-6 text-(--secondary)">
           {isFolder
-            ? "People with access to a folder can see its sent envelopes. Drafts stay private to their sender. Folder admins can add existing members of other folders whose email address is verified."
+            ? "People with access to a folder can see its sent envelopes. Drafts stay private to their sender. Folder admins can add verified members of other folders or send an invitation by email."
             : "People on a team can see the unfiled envelopes their teammates send. Only the sender can change, remind or void an envelope, and drafts stay private."}
         </p>
       </div>
@@ -193,6 +204,12 @@ export function TeamsPanel({
         <div className="notice notice-danger" role="alert">
           {error}
         </div>
+      ) : null}
+
+      {notice ? (
+        <p className="text-sm text-(--secondary)" role="status">
+          {notice}
+        </p>
       ) : null}
 
       {manageAll ? (
@@ -334,12 +351,68 @@ export function TeamsPanel({
                 <p className="text-sm text-(--secondary)">No members yet.</p>
               )}
 
+              {team.invitations?.length ? (
+                <ul
+                  aria-label={`Invitations to ${team.name}`}
+                  className="space-y-2"
+                >
+                  {team.invitations.map((invite) => (
+                    <li
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white px-3 py-2"
+                      key={invite.id}
+                    >
+                      <span className="min-w-0 break-all text-sm">
+                        {invite.email}{" "}
+                        <span className="text-(--secondary)">
+                          {invite.expired ? "(expired)" : "(invited)"}
+                        </span>
+                      </span>
+                      <div className="flex gap-2">
+                        <button
+                          aria-label={`Resend invitation to ${invite.email}`}
+                          className="btn-quiet"
+                          disabled={pending}
+                          onClick={async () => {
+                            if (
+                              await change(
+                                `/api/admin/teams/${encodeURIComponent(team.id)}/invitations`,
+                                "POST",
+                                { email: invite.email },
+                              )
+                            ) {
+                              setNotice("Folder invitation sent.");
+                            }
+                          }}
+                          type="button"
+                        >
+                          Resend
+                        </button>
+                        <button
+                          aria-label={`Revoke invitation to ${invite.email}`}
+                          className="btn-quiet btn-quiet-danger"
+                          disabled={pending}
+                          onClick={() =>
+                            void change(
+                              `/api/admin/teams/${encodeURIComponent(team.id)}/invitations/${encodeURIComponent(invite.id)}`,
+                              "DELETE",
+                            )
+                          }
+                          type="button"
+                        >
+                          Revoke
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+
               <form
                 className="flex flex-col gap-2 sm:flex-row"
                 onSubmit={(event) => void handleAddMember(event, team)}
               >
                 <input
-                  aria-label={`Email of someone to add to ${team.name}`}
+                  aria-label={`Email of someone to ${isFolder ? "add or invite to" : "add to"} ${team.name}`}
                   className="field-input sm:max-w-xs"
                   disabled={pending}
                   onChange={(event) =>
@@ -361,6 +434,18 @@ export function TeamsPanel({
                 >
                   Add member
                 </button>
+                {isFolder ? (
+                  <button
+                    className="btn-quiet"
+                    disabled={
+                      pending || (memberEmails[team.id] ?? "").trim() === ""
+                    }
+                    type="submit"
+                    value="invite"
+                  >
+                    Send invitation
+                  </button>
+                ) : null}
               </form>
             </li>
           ))}

@@ -6,6 +6,11 @@ import type pg from "pg";
 
 import { openTestDatabase } from "./db/test-database.ts";
 import {
+  acceptFolderInvitation,
+  findFolderInvitation,
+  inviteFolderMember,
+} from "./folder-invitations.ts";
+import {
   addTeamMemberChange,
   FOLDER_ADMIN_ADD_LIMIT,
   removeTeamMemberChange,
@@ -19,6 +24,7 @@ import {
   deleteTeam,
   MEMBER_NOT_ELIGIBLE_MESSAGE,
   setTeamMemberRole,
+  TeamError,
   updateTeam,
 } from "./teams.ts";
 
@@ -497,4 +503,89 @@ test("a folder admin's adds have a limit of their own, far below an administrato
 
   await removeTeamMemberChange(caller(admin), folder, colleague.id);
   await removeTeamMemberChange(caller(admin), folder, limited.id);
+});
+
+test("an email delivery failure returns the saved invitation for the current manager", async () => {
+  const email = `invited-${marker}@example.test`;
+  const result = await runTeamChange(
+    caller(admin),
+    {
+      access: "folder_manager",
+      category: "folder_invitation_send_failure",
+      isFolder: true,
+    },
+    async (actor) => {
+      await inviteFolderMember(actor, folder, { email }, database);
+      throw new TeamError(
+        "Email delivery failed.",
+        502,
+        "folder_invitation_delivery_failed",
+      );
+    },
+  );
+
+  assert.equal(result.status, 502);
+  const payload = result.body as {
+    error: string;
+    teams: {
+      id: string;
+      invitations?: { email: string; expired: boolean }[];
+    }[];
+  };
+  assert.equal(payload.error, "Email delivery failed.");
+  const managedFolder = payload.teams.find((team) => team.id === folder);
+  assert.equal(managedFolder?.invitations?.[0]?.email, email);
+  assert.equal(managedFolder?.invitations?.[0]?.expired, false);
+});
+
+test("invitations require a current verified address and can only be claimed once", async () => {
+  const account = await createAccount("user");
+  const actor = caller(account);
+  const invite = await inviteFolderMember(
+    caller(admin),
+    folder,
+    { email: account.email.toUpperCase() },
+    database,
+  );
+  assert.equal(invite.email, account.email);
+
+  await database.query(
+    'UPDATE public."user" SET "emailVerified" = false WHERE id = $1',
+    [account.id],
+  );
+  assert.equal(await acceptFolderInvitation(invite.id, actor, database), null);
+
+  await database.query(
+    'UPDATE public."user" SET "emailVerified" = true WHERE id = $1',
+    [account.id],
+  );
+  assert.equal(
+    await acceptFolderInvitation(
+      invite.id,
+      { ...actor, email: "old@example.test" },
+      database,
+    ),
+    null,
+  );
+
+  await database.query(
+    "UPDATE folder_invitations SET expires_at = 0 WHERE id = $1",
+    [invite.id],
+  );
+  assert.equal(await findFolderInvitation(invite.id, actor, database), null);
+  assert.equal(await acceptFolderInvitation(invite.id, actor, database), null);
+
+  const refreshed = await inviteFolderMember(
+    caller(admin),
+    folder,
+    { email: account.email },
+    database,
+  );
+  const results = await Promise.all([
+    acceptFolderInvitation(refreshed.id, actor, database),
+    acceptFolderInvitation(refreshed.id, actor, database),
+  ]);
+  assert.equal(results.filter((result) => result === folder).length, 1);
+  assert.equal(results.filter((result) => result === null).length, 1);
+  assert.equal(await roleIn(folder, account), "member");
 });

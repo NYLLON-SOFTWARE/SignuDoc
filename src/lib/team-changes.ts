@@ -201,7 +201,14 @@ export async function runTeamChange(
         });
       }
 
-      return { body: { error: error.message }, status: error.statusCode };
+      const teams =
+        error.code === "folder_invitation_delivery_failed"
+          ? await listManagedTeams(caller.userId)
+          : {};
+      return {
+        body: { ...teams, error: error.message },
+        status: error.statusCode,
+      };
     }
 
     logRouteError(error, {

@@ -54,6 +54,8 @@ export const systemAuditEventTypes = [
   "envelope_deletion_scheduled",
   "envelope_deletion_cancelled",
   "envelope_folder_changed",
+  "folder_invitation_created",
+  "folder_invitation_revoked",
   "team_created",
   "team_updated",
   "team_deleted",

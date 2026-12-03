@@ -8,6 +8,7 @@ import {
 } from "./security/request.ts";
 import {
   addTeamMemberChange,
+  FOLDER_ADMIN_ADD_LIMIT,
   readTeamCallerRoles,
   removeTeamMemberChange,
   runTeamChange,
@@ -133,6 +134,32 @@ export async function handleTeamChange(
       () => readJsonBody(request),
     ),
   );
+}
+
+/** An install admin or a scoped folder admin may manage that folder's invitations. */
+export async function handleFolderInvitationChange(
+  request: Request,
+  category: string,
+  change: (actor: TeamActor, body: () => Promise<unknown>) => Promise<unknown>,
+  sendsEmail = false,
+) {
+  const caller = await readCaller(request);
+
+  return caller instanceof Response
+    ? caller
+    : respond(
+        await runTeamChange(
+          caller,
+          {
+            access: "folder_manager",
+            category,
+            isFolder: true,
+            ...(sendsEmail ? { folderAdminLimit: FOLDER_ADMIN_ADD_LIMIT } : {}),
+          },
+          change,
+          () => readJsonBody(request),
+        ),
+      );
 }
 
 /** POST /api/admin/teams/[id]/members. See addTeamMemberChange. */
