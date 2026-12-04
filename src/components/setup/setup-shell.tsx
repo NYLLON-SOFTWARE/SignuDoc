@@ -424,7 +424,13 @@ function SetupForm({
         </p>
       ) : null}
 
-      <form className="space-y-5" noValidate onSubmit={handleSubmit}>
+      <form
+        action="#"
+        className="space-y-5"
+        method="post"
+        noValidate
+        onSubmit={handleSubmit}
+      >
         <FieldShell
           autoComplete="organization"
           disabled={isSubmitting}

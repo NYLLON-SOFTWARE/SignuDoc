@@ -6,6 +6,7 @@ import {
   extractEmailAddress,
   getAddressDomain,
   isResendTestSender,
+  isUnsetSendGridSender,
 } from "./email-addresses.ts";
 
 const base = {
@@ -103,4 +104,13 @@ test("Resend's test address is recognized with or without a display name", () =>
   assert.equal(isResendTestSender("Acme <onboarding@resend.dev>"), true);
   assert.equal(isResendTestSender("sign@acme.com"), false);
   assert.equal(isResendTestSender("sign@notresend.dev"), false);
+});
+
+test("SendGrid's unset placeholder From is recognized", () => {
+  assert.equal(isUnsetSendGridSender("noreply@sendgrid.local"), true);
+  assert.equal(
+    isUnsetSendGridSender("Acme <noreply@sendgrid.local>"),
+    true,
+  );
+  assert.equal(isUnsetSendGridSender("sign@acme.com"), false);
 });

@@ -16,6 +16,7 @@ const stored: AppSettings = {
   brandColor: null,
   consentDisclosure: null,
   emailReadyAt: null,
+  emailReadyProvider: null,
   logoVersion: null,
   organizationName: "Acme Corp",
   part11Mode: false,
@@ -255,11 +256,76 @@ test("the capture driver is reported as capture only where it is allowed (issue 
 test("no Resend key means email is not connected", async () => {
   assert.deepEqual(await getEmailStatus({ env: {}, settings }), {
     onVercel: false,
+    provider: "resend",
     state: "missing_key",
   });
   assert.deepEqual(await getEmailStatus({ env: { VERCEL: "1" }, settings }), {
     onVercel: true,
+    provider: "resend",
     state: "missing_key",
+  });
+});
+
+test("SendGrid reports a missing key, then setup status until a test succeeds", async () => {
+  assert.deepEqual(
+    await getEmailStatus({
+      env: { EMAIL_DRIVER: "sendgrid" },
+      settings,
+    }),
+    {
+      onVercel: false,
+      provider: "sendgrid",
+      state: "missing_key",
+    },
+  );
+
+  const pending = await getEmailStatus({
+    env: { EMAIL_DRIVER: "sendgrid", SENDGRID_API_KEY: "SG.test" },
+    settings,
+  });
+
+  assert.deepEqual(pending, {
+    domain: "acme.com",
+    senderAddress: "sign@acme.com",
+    state: "sendgrid",
+  });
+
+  // A ready mark earned under Resend does not count for SendGrid.
+  assert.deepEqual(
+    await getEmailStatus({
+      env: { EMAIL_DRIVER: "sendgrid", SENDGRID_API_KEY: "SG.test" },
+      settings: resolveSettings(
+        {
+          ...stored,
+          emailReadyAt: 1_800_000_100,
+          emailReadyProvider: "resend",
+        },
+        {},
+      ),
+    }),
+    {
+      domain: "acme.com",
+      senderAddress: "sign@acme.com",
+      state: "sendgrid",
+    },
+  );
+
+  const ready = await getEmailStatus({
+    env: { EMAIL_DRIVER: "sendgrid", SENDGRID_API_KEY: "SG.test" },
+    settings: resolveSettings(
+      {
+        ...stored,
+        emailReadyAt: 1_800_000_100,
+        emailReadyProvider: "sendgrid",
+      },
+      {},
+    ),
+  });
+
+  assert.deepEqual(ready, {
+    domain: "acme.com",
+    senderAddress: "sign@acme.com",
+    state: "ready",
   });
 });
 
@@ -649,12 +715,23 @@ test("a request turned away for going too fast is tried once more", async () => 
 
 test("the administrator is told about email until it has been seen working", () => {
   const readySettings = resolveSettings(
-    { ...stored, emailReadyAt: 1_800_000_100 },
+    {
+      ...stored,
+      emailReadyAt: 1_800_000_100,
+      emailReadyProvider: "resend",
+    },
     env,
   );
 
   assert.equal(emailNeedsAttention(settings, env), true);
   assert.equal(emailNeedsAttention(readySettings, env), false);
+  assert.equal(
+    emailNeedsAttention(readySettings, {
+      EMAIL_DRIVER: "sendgrid",
+      SENDGRID_API_KEY: "SG.test",
+    }),
+    true,
+  );
 
   // Nothing to set up when messages are legitimately being captured locally.
   assert.equal(
