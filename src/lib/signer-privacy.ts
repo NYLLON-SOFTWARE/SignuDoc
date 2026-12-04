@@ -1,5 +1,6 @@
 import { buildPublicSupportLink, type PublicSupportLink } from "./legal.ts";
 import {
+  hasAzureStorageConfig,
   hasBlobCredentials,
   resolveStorageDriver,
   type StorageDriver,
@@ -58,6 +59,10 @@ function resolveStorageForNotice(
   } catch {
     // An unrecognized STORAGE_DRIVER should not stop the privacy notice from
     // rendering; fall back to the same detection rule as driver.ts.
+    if (hasAzureStorageConfig(env)) {
+      return "azure";
+    }
+
     return hasBlobCredentials(env) || onVercel ? "blob" : "local";
   }
 }
@@ -100,6 +105,10 @@ export function buildSignerPrivacyProcessorsText(
     ? `${namedOrganization} hosts this site`
     : `${DEFAULT_ORGANIZATION_SUBJECT} hosts it`;
   const processorTarget = namedOrganization ?? "it";
+
+  if (deployment.storage === "azure") {
+    return `${intro} ${hostClause} and stores documents in its Microsoft Azure storage alongside its database. Any hosting, database or storage provider it uses, and the email provider (Resend) when emails are sent, process your information for ${processorTarget}. Where any of those services are based in the United States and ${EEA_TRANSFER_CLAUSE.slice("where ".length)}`;
+  }
 
   if (deployment.storage === "blob") {
     return `${intro} ${hostClause} alongside its database. Any hosting or database provider it uses, file storage (Vercel Blob) and the email provider (Resend) process your information for ${processorTarget}. Some are based in the United States; ${EEA_TRANSFER_CLAUSE}`;

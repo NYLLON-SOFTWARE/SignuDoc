@@ -306,3 +306,17 @@ test("buildSignerPrivacyNotice formats retention and support contact from settin
   );
   assert.equal(indefinite.contact, null);
 });
+
+test("an Azure Blob Storage install names Azure storage, not Vercel Blob", () => {
+  const env = {
+    AZURE_STORAGE_ACCOUNT_URL: "https://acct.blob.core.windows.net",
+  };
+  const deployment = resolveSignerPrivacyDeployment(env);
+
+  assert.deepEqual(deployment, { hosting: "self-hosted", storage: "azure" });
+
+  const text = buildSignerPrivacyProcessorsText("Acme Documents", deployment);
+
+  assert.match(text, /Microsoft Azure storage/);
+  assert.doesNotMatch(text, /Vercel/);
+});

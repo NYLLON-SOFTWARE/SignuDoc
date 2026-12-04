@@ -1,9 +1,9 @@
-import { type EnvSource } from "../../utils/env.ts";
+import { readEnv, type EnvSource } from "../../utils/env.ts";
 
 // Which storage the app uses. Kept free of the drivers themselves so the
 // request proxy can ask without loading them.
 
-export type StorageDriver = "blob" | "local";
+export type StorageDriver = "azure" | "blob" | "local";
 
 /** True when a Vercel Blob store is connected to the project. */
 export function hasBlobCredentials(env: EnvSource = process.env): boolean {
@@ -12,7 +12,17 @@ export function hasBlobCredentials(env: EnvSource = process.env): boolean {
   );
 }
 
+/** True when an Azure Blob Storage account is configured. */
+export function hasAzureStorageConfig(env: EnvSource = process.env): boolean {
+  return Boolean(
+    readEnv(env, "AZURE_STORAGE_ACCOUNT_URL") ||
+    readEnv(env, "AZURE_STORAGE_CONNECTION_STRING"),
+  );
+}
+
 /**
+ * - "azure": Azure Blob Storage. Chosen automatically once
+ *   AZURE_STORAGE_ACCOUNT_URL (or AZURE_STORAGE_CONNECTION_STRING) is set.
  * - "blob": Vercel Blob. Chosen automatically once a Blob store is connected
  *   to the project, and always on Vercel, where there is no disk to keep
  *   files on.
@@ -25,14 +35,22 @@ export function resolveStorageDriver(
 ): StorageDriver {
   const configuredDriver = env.STORAGE_DRIVER?.trim().toLowerCase();
 
-  if (configuredDriver === "blob" || configuredDriver === "local") {
+  if (
+    configuredDriver === "azure" ||
+    configuredDriver === "blob" ||
+    configuredDriver === "local"
+  ) {
     return configuredDriver;
   }
 
   if (configuredDriver) {
     throw new Error(
-      `Unknown STORAGE_DRIVER "${configuredDriver}". Use "blob" or "local", or leave it unset.`,
+      `Unknown STORAGE_DRIVER "${configuredDriver}". Use "azure", "blob" or "local", or leave it unset.`,
     );
+  }
+
+  if (hasAzureStorageConfig(env)) {
+    return "azure";
   }
 
   return hasBlobCredentials(env) || env.VERCEL === "1" ? "blob" : "local";

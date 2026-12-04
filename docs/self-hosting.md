@@ -378,7 +378,7 @@ Away from Vercel, a few things Vercel does for you are yours to set:
 - `APP_URL`, the site's public HTTPS address.
 - `BETTER_AUTH_SECRET`, at least 32 characters (`openssl rand -hex 32`). Without it a secret is derived from the database password, which must then be at least 12 characters long.
 - `RESEND_API_KEY`, from your Resend account.
-- Files are kept on the machine's disk under `.data/storage` (`STORAGE_LOCAL_DIR` changes where), so that disk must survive restarts. To use a Vercel Blob store from elsewhere, set `BLOB_READ_WRITE_TOKEN`.
+- Files are kept on the machine's disk under `.data/storage` (`STORAGE_LOCAL_DIR` changes where), so that disk must survive restarts. To keep them in Azure Blob Storage instead, see [Azure Blob Storage](#azure-blob-storage). To use a Vercel Blob store from elsewhere, set `BLOB_READ_WRITE_TOKEN`.
 - Leave `EMAIL_DRIVER` unset. The capture driver is for development only.
 - `CLIENT_IP_HEADER`, and `TRUSTED_PROXIES` with X-Forwarded-For, to match your reverse proxy. See [The visitor's address away from Vercel](#the-visitors-address-away-from-vercel).
 
@@ -388,3 +388,15 @@ Self-hosted operators are responsible for:
 - keeping the support address pointed at a mailbox someone reads, and verifying a sending domain for email;
 - configuring retention, consent, and compliance requirements for their own deployment; and
 - scheduling the [daily cleanup](#daily-cleanup) if they are not on Vercel, where it is scheduled for them.
+
+### Azure Blob Storage
+
+On a container platform such as Azure Container Apps or Kubernetes, a container's disk does not survive a restart, and a network file share often lacks the hard links the local driver uses to keep the first of two simultaneous writes. Documents can be kept in a private Azure Blob Storage container instead:
+
+1. Create a storage account and a private container (for example `signudoc`). No public access, no CORS and no shared keys are needed: the app serves every file itself, after checking who is asking.
+2. Give the app's identity the **Storage Blob Data Contributor** role on the container. On Azure that is a managed identity; set `AZURE_CLIENT_ID` to its client ID when it is user-assigned.
+3. Set `AZURE_STORAGE_ACCOUNT_URL=https://<account>.blob.core.windows.net` and, if the container is not called `signudoc`, `AZURE_STORAGE_CONTAINER`. The app then uses Azure by itself; `STORAGE_DRIVER=azure` makes that explicit.
+
+For development against [Azurite](https://learn.microsoft.com/azure/storage/common/storage-use-azurite), set `AZURE_STORAGE_CONNECTION_STRING` to Azurite's connection string instead of the account URL.
+
+Uploads go through the app, as with local storage, so the 20 MB upload limit applies to the request itself. Writes that must not replace a stored file (a signed copy, say) are refused by Azure with `If-None-Match: *`, so of two writers that arrive together exactly one is kept. The built-in daily backup (`BACKUP_BLOB_READ_WRITE_TOKEN`) is for Vercel Blob only; on Azure use blob versioning, soft delete or object replication instead.
