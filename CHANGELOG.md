@@ -17,6 +17,317 @@ release says when it does.
   account's own confirmed address while signed in, never on an embedded
   page, and is deleted with the account. Adds the `saved_signatures` table.
 
+## [0.9.6] - 2026-12-02
+
+A date field that can stamp the time, a one-click Yes/No question, envelope
+times in the reader's own time zone, lighter PDF sealing, and centred
+one-line signatures and dates in the signed PDF. Contributed by
+@andrewheberle, @gagegreg, @HimanshuMahto, @Anbu-Bluenote and
+@Golden007-prog. This release adds one database migration: see the end of
+this entry.
+
+### Sending and signing
+
+- A Date field can stamp the date (the default, as before), the date and
+  time, or only the time of signing, in the signer's time zone, for example
+  "November 22, 2026, 2:05 PM (UTC+05:30)". Choose it with the new
+  **Stamps** setting on a selected Date field. The v1 API and its OpenAPI
+  document accept `dateFormat`. New Date fields start wider, at 20% of the
+  page width (#184, PR #298 carrying #248 by @HimanshuMahto).
+- The signed PDF matches what the signer saw: typed signatures and initials
+  are centred, and dates and names stay centred on one line instead of
+  breaking mid-word. Text in a small box is made smaller instead of
+  disappearing. Field text on the Place fields and signing pages is measured
+  in its real font and sized to its box (#203, PR #298 carrying #248 by
+  @HimanshuMahto).
+- A new **Yes/No** tool on the Place fields step places two radio buttons in
+  one required group, labelled Yes and No, side by side, in one click.
+  After that they are ordinary radio buttons the sender can move, rename or
+  add to (#258, PR #297). Thank you to @dsosa12 for the idea.
+- The envelope page shows its times in the reader's own time zone and names
+  the zone ("Nov 18, 6:00 PM EST"); hovering shows UTC. Emails, signed PDFs,
+  certificates, exports and the API stay in UTC (PR #296 carrying #257 by
+  @gagegreg).
+
+### Performance
+
+- Sealing a PDF no longer holds several copies of it in memory. For a 19 MB,
+  200-page envelope with four signers, extra peak memory drops from about
+  168 MB to about 87 MB with the default seal, and from about 324 MB to
+  about 125 MB with a long-term (B-LTA) seal. What is written into a sealed
+  PDF is unchanged. `@signpdf/signpdf` is no longer a dependency (PR #285 by
+  @andrewheberle).
+
+### Copy and docs
+
+- The landing page names all nine field types, not five (#228, PR #295
+  carrying #284 by @Anbu-Bluenote).
+- `/electronic-signatures` spells the software "SignuDoc" (#226, PR #295).
+- The API guide says a draft is kept without a signature field, and the
+  field is required when the envelope is sent (#206, PR #295).
+- `docs/development.md` says what to do when `next dev` stalls on a slow or
+  removable drive (refs #282, PR #295 carrying #287 by @Golden007-prog).
+
+### Security
+
+- Dependency updates clear two advisories: cross-spawn 7.1.2
+  (GHSA-ghv9-86vm-4v8m, Windows only) and typescript-eslint 8.74.0
+  (minimatch, GHSA-g3hv-75wg-m249, development only) (PR #293).
+
+### Upgrading
+
+This release adds one non-breaking migration:
+
+- `20261201120000_date_field_format.sql` adds a nullable `date_format`
+  column to `fields`, checked to be `date`, `date_time` or `time` on Date
+  fields. Null means the date, so existing fields stamp exactly as before.
+
+On Vercel the production build applies the migration. On other hosts, run
+`npm run db:migrate` as on every deploy. No new settings.
+
+Thank you to @andrewheberle, @gagegreg, @HimanshuMahto, @Anbu-Bluenote and
+@Golden007-prog for their pull requests, and to @dsosa12, @trevortardif,
+@coygeek and @dronov-dmitry for the reports behind this release.
+
+## [0.9.5] - 2026-11-30
+
+Seven fixes from a QA report by @coygeek: a declined envelope's signer
+cards, required checkboxes, the last administrator, the certificate name
+refusal, deletion notices, signer name and address checks, and webhook test
+tries. No database migrations are required.
+
+### Sending and signing
+
+- When one signer in a shared step declines, the other signer's card reads
+  "Awaiting signature when envelope was declined" (or "Awaiting approval…"),
+  as the certificate does, not "Current signer" (#242, PR #290).
+- Add signers, copy recipients and Use a template check names and addresses
+  with the server's own rules (120 characters for a name, 320 for an
+  address, the same email check). Next stays off and the reason shows beside
+  the field, instead of a page alert after the server refuses (#211, PR
+  #290).
+- An unticked required checkbox reads "Tick the box" in Assigned fields, not
+  "Optional" (#214, PR #290).
+- When a qualified certificate is refused because the name differs, the
+  signer is asked to have the sender correct the name on this document,
+  which sends a new signing link (#237, PR #290).
+
+### Deletion notices
+
+- For declined and voided envelopes, the scheduled-deletion email, the
+  retention notice, the sender's banner and the administrator's confirmation
+  name only the certificate, the one file those envelopes have. Completed
+  envelopes are unchanged (#235, PR #290).
+
+### Settings
+
+- Remove as administrator is off for the last administrator whose account is
+  staying, even while one whose account is closing still has the role. The
+  server already refused it (#208, PR #290).
+- "Send test" in Webhooks is recorded as one try, so the delivery log no
+  longer shows "8 tries" after one POST. A resent test is sent again instead
+  of failing (#215, PR #290).
+
+### Upgrading
+
+No database migrations and no new settings.
+
+Thank you to @coygeek for the careful report behind every fix here.
+
+## [0.9.4] - 2026-11-30
+
+Security hardening, a fix for an undone edit that could still go out with
+an envelope, eID Easy Mobile-ID signing, and Part 11 wording. Contributed
+by @HimanshuMahto, @AndreyGrin, @bocal-pol and @carljmosca. No database
+migrations are required.
+
+### Security
+
+- Production pages now allow inline scripts only with a per-request nonce,
+  instead of `script-src 'unsafe-inline'` (PR #266).
+- Away from Vercel, `CLIENT_IP_HEADER` names the one header your reverse
+  proxy writes the visitor's address to, and `TRUSTED_PROXIES` lists your
+  proxies for `X-Forwarded-For`. Sign-in rate limits, the app's own rate
+  limits and the audit trail then read the same address. Unset, the app
+  guesses as before and logs a warning once in production (PR #266).
+- Optional strict mode, `STRICT_SECRETS=1`: in production the app refuses to
+  run without `BETTER_AUTH_SECRET` and refuses `/api/internal/*` calls when
+  no cron secret is set. Installs made with the Deploy button are unchanged
+  (PR #271).
+- Drawn signatures are refused when the PNG header declares an oversized
+  image (PR #271).
+
+### Sending and signing
+
+- An edit undone on Place fields while its save was on its way is no longer
+  what the server keeps, including when the sender clicks Next or Back, or
+  leaves the page, before that save finishes (#286, PR #280, PR #288).
+- A number too long for its box is flagged while typing, and a decline
+  reason over the limit gets a readable message (#286, PR #280).
+- Part 11 bulk send refuses up front a template with approvers or a shared
+  step, instead of failing every row and leaving drafts (#286, PR #280).
+- A NUL character in API input returns 400 instead of 500, and approvers are
+  counted apart from signers (#286, PR #280).
+- eID Easy Mobile-ID signing works again: the request no longer asks for
+  baseline T (PR #255).
+
+### Part 11
+
+- Invitations and reminders for a Part 11 envelope no longer say no account
+  is needed. They say the signer will be asked for their own account's email
+  address and password (#232, PR #288).
+- A failed Part 11 opening check reads "Wrong account email or password" in
+  the envelope timeline, not "Wrong identity code" (#230, PR #288).
+
+### Upgrading
+
+No database migrations. Self-hosted installs away from Vercel should set
+`CLIENT_IP_HEADER` (see "The visitor's address away from Vercel" in
+docs/self-hosting.md). `STRICT_SECRETS=1` is optional; read "Strict mode"
+in docs/self-hosting.md before turning it on for an install that already
+runs, since it replaces the derived secret.
+
+Thank you to @HimanshuMahto, @AndreyGrin, @bocal-pol and @carljmosca.
+
+## [0.9.3] - 2026-11-28
+
+Twelve bug fixes reported by @coygeek across the REST API and webhooks,
+signing providers, Part 11 identity checks, single sign-on, self-hosted
+signer privacy notices, embedded envelopes, reminders, and keyboard
+accessibility. No database migrations are required.
+
+### API and webhooks
+
+- `GET /api/v1/me` now runs through `handleApi` so authenticated calls
+  flush due webhook retries just like `GET /api/v1/envelopes`, while
+  leaving future scheduled retries pending and unauthenticated requests
+  untouched (#216, PR #279).
+- [docs/api.md](docs/api.md) and the served OpenAPI 3.1 `Field` schema
+  now share `alwaysRequiredFieldTypes` (`signature`, `initials`, `date`,
+  `name`) with server validation so the guide and schema accurately
+  state which field types accept `"required": false` (#205, PR #279).
+
+### Signing, Part 11, and authentication
+
+- Revisiting or reloading a completed signing-provider return URL (eID
+  Easy / CSC) now redirects idempotently to the completion confirmation
+  screen without modifying the recorded signature or audit timeline,
+  instead of reporting "Nothing was signed" (#236, PR #279).
+- Part 11 signer verification now distinguishes an invitation sent under
+  a previous signer name from an account still awaiting administrator
+  confirmation, and [docs/part11/procedures.md](docs/part11/procedures.md)
+  documents voiding and re-sending under the confirmed name (#231,
+  PR #279).
+- Single sign-on for a verified identity-provider email matching an
+  unconfirmed local SignuDoc account now stays signed out and shows
+  actionable guidance to confirm the local email address instead of a
+  generic retry error (#244, PR #279).
+
+### Self-hosted privacy, envelopes, and accessibility
+
+- The built-in `/signer-privacy` notice now adapts to the actual
+  deployment host and storage driver (`STORAGE_DRIVER=local` vs Vercel
+  Blob / Vercel hosting), so self-hosted local-storage installs never
+  falsely name Vercel or Vercel Blob (#227, PR #279).
+- Manual reminder cooldown messages on the envelope detail page and in
+  `POST /api/v1/envelopes/{id}/remind` HTTP 429 responses now format
+  availability times in explicit UTC, matching deadlines on the same
+  page across server time zones (#234, PR #279).
+- The **Receives a copy** panel on voided and declined envelopes now
+  clearly states that no copy was sent instead of promising delivery
+  once everyone signs (#238, PR #279).
+- Embedded envelopes now reject automatic reminder schedules on send
+  (HTTP 400) and reminder updates (HTTP 409), clamp legacy rows, and
+  hide **Change reminders** with an accurate notice on the sender page
+  (#246, PR #279).
+- Expired embedded envelope notices and deadline dialogs now explain
+  that previous embedded links stay expired and extending the deadline
+  lets the integrating app request a fresh link (#247, PR #279).
+- The **Add your signature** dialog now renders accessible Radix
+  tabpanels (`role="tabpanel"`, matching `aria-controls` and
+  `aria-labelledby`) for both **Type** and **Draw** tabs (#240,
+  PR #279).
+- Controlled sender dialogs (**Delete draft**, **Send envelope**, **Void
+  envelope**, **Copy to new draft**) now restore keyboard focus to their
+  opening button when dismissed via Escape or Cancel (#241, PR #279).
+
+### Upgrading
+
+No database migrations or configuration changes are required for this
+release.
+
+Thank you to @coygeek for the thorough QA sweep and detailed
+reproductions behind every fix in this release.
+
+## [0.9.2] - 2026-11-26
+
+Eleven bug fixes reported by @coygeek across authentication, email
+settings, PDF uploads, Part 11 signature manifestations, envelope counts
+and audit timestamps, bulk-send templates, and the Place fields editor.
+No database migrations are required.
+
+### Authentication and email
+
+- Passwords with leading or trailing spaces are now preserved
+  consistently across sign-in, password reset, Settings password updates,
+  and the Part 11 account check instead of being trimmed on sign-in
+  (#207, PR #272).
+- On non-loopback production installs where `EMAIL_DRIVER=capture` is
+  refused at send time, the dashboard now shows the email setup warning
+  and **Settings → Organization → Email setup** renders a non-success
+  warning card explaining how to configure a real mail driver, while
+  local development and loopback builds continue to work (#212, PR #272).
+
+### PDF uploads and Part 11 finalization
+
+- PDF import now inspects parsed document structure with `pdf-lib`
+  instead of scanning raw file bytes for `/Encrypt` or `/XFA`, so
+  unlocked standard PDFs whose metadata, text, or AcroForm values
+  mention those terms upload cleanly while encrypted PDFs and genuine
+  XFA forms remain rejected (#221, #222, PR #272).
+- The **New envelope** upload step now enforces the 160-character title
+  limit client-side and preserves the selected PDF and thumbnail preview
+  when a title or other non-file validation error (HTTP 400) occurs
+  across both local and Vercel Blob upload flows (#210, PR #272).
+- Part 11 signature manifestations on finalized PDFs now use page-level
+  layout (`layoutPageManifestations`) so side-by-side manifestations and
+  signatures sandwiched between neighboring fields wrap, shift left, fit
+  into collision-free vertical gaps, or place beside the signature box
+  without overlapping adjacent signatures or saved field values (#220,
+  PR #272).
+
+### Envelopes, templates, and fields
+
+- Signer field summaries on the envelope detail page now include `date`
+  and `name` fields so assigned and completed counts match **Place
+  fields** and **Review**, while the signing page's remaining-field
+  counter stays focused on interactive fields (#209, PR #272).
+- Same-second envelope create-and-send requests no longer bump the
+  `sent` audit row by `+1s`, keeping `sent.at` aligned with
+  `envelope.sentAt` and `email_sent.at >= sent.at` while preserving
+  recorded `created → sent → email_sent` order across API responses, CSV
+  exports, and certificates (#213, PR #272).
+- **Templates → Send to many** now validates dropdown readability upfront
+  during preview and batch submission, reporting unreadable dropdowns
+  before marking rows **Ready** or creating draft envelopes (#223,
+  PR #272).
+- Dropdown choices in **Place fields** now truncate on whole Unicode
+  code-point boundaries instead of UTF-16 code units, preserving
+  choices that end with emoji within the 80-character limit and
+  rejecting lone surrogates cleanly (#233, PR #272).
+- `Backspace` and `Delete` field removal in **Place fields** is now
+  scoped to canvas focus, so pressing `Backspace` while focused on
+  **Required** or any Field settings, toolbar, or dialog control leaves
+  the selected field in place (#239, PR #272).
+
+### Upgrading
+
+No database migrations or configuration changes are required for this
+release.
+
+Thank you to @coygeek for the detailed bug reports and reproductions
+behind every fix in this release.
+
 ## [0.9.1] - 2026-11-25
 
 Seven high-priority bug fixes reported by @coygeek across privacy and
@@ -824,6 +1135,11 @@ checked against the real services:
 
 SignuDoc is software, not legal advice. See the README's legal disclaimer.
 
+[0.9.6]: https://github.com/NYLLON-SOFTWARE/SignuDoc/releases/tag/v0.9.6
+[0.9.5]: https://github.com/NYLLON-SOFTWARE/SignuDoc/releases/tag/v0.9.5
+[0.9.4]: https://github.com/NYLLON-SOFTWARE/SignuDoc/releases/tag/v0.9.4
+[0.9.3]: https://github.com/NYLLON-SOFTWARE/SignuDoc/releases/tag/v0.9.3
+[0.9.2]: https://github.com/NYLLON-SOFTWARE/SignuDoc/releases/tag/v0.9.2
 [0.9.1]: https://github.com/NYLLON-SOFTWARE/SignuDoc/releases/tag/v0.9.1
 [0.9.0]: https://github.com/NYLLON-SOFTWARE/SignuDoc/releases/tag/v0.9.0
 [0.8.0]: https://github.com/NYLLON-SOFTWARE/SignuDoc/releases/tag/v0.8.0

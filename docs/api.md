@@ -157,8 +157,15 @@ Things to know:
   its top left corner: `"x": 0.1, "y": 0.8` is 10% in from the left and 80%
   down. Types: `signature`, `initials`, `date`, `name` (filled in with the
   signer's name when they sign), `text`, `checkbox`, `number`, `dropdown`
-  (with `options`), `radio` (buttons with one `groupId` are one question). `required` is true unless set to false. Every signer needs at
-  least one `signature` field.
+  (with `options`), `radio` (buttons with one `groupId` are one question).
+  `required` defaults to `true`. `signature`, `initials`, `date` and `name`
+  fields are always required (`"required": false` is refused with 400); only
+  `text`, `checkbox`, `number`, `dropdown` and `radio` fields may be set to
+  `"required": false`. Every signer needs at least one `signature` field
+  before the envelope is sent. A draft (no `send`) is kept without one, but
+  sending it is refused until each signer has one. The API cannot change a
+  draft's fields, so add the missing ones in the web app, or delete the draft
+  and create it again.
 - **Sending** needs `"permittedUseConfirmed": true`: your app confirms, as the
   web app's send button asks a person to, that the envelope is an ordinary
   business agreement and not one of the kinds of document that the law does
@@ -168,9 +175,11 @@ Things to know:
   installs with a signing provider. `"delivery": "embedded"` sends no
   emails and has your app show the signing page instead (see
   [Embedded signing](#embedded-signing)); the default is `"email"`.
-- **All or nothing.** If anything about the request is wrong, a field off
-  its page or a signer without a signature field, nothing is kept: no
-  half-made draft is left behind.
+- **All or nothing.** If anything about the request is wrong, such as a
+  field off its page, nothing is kept: no half-made draft is left behind.
+  The same goes for a request with `send` that cannot be sent, for example
+  because a signer has no signature field: it is refused and no draft is
+  kept.
 - **`metadata`** is up to 2 KB of JSON of your own, returned with the
   envelope, for matching it to your records.
 - **`Idempotency-Key`** makes a retry safe. A request with a key SignuDoc has
