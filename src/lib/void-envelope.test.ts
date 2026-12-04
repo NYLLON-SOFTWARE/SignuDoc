@@ -125,6 +125,9 @@ function createFakeDb(input: {
     values: unknown[] = [],
   ): Promise<QueryResult> {
     const sql = text.replace(/\s+/g, " ").trim();
+    if (sql === 'SELECT id FROM public."user" WHERE id = $1 FOR SHARE') {
+      return queryResult([{ id: values[0] }]);
+    }
 
     if (sql === "BEGIN" || sql === "COMMIT" || sql === "ROLLBACK") {
       return queryResult([], 0);
