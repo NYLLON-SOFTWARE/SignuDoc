@@ -377,9 +377,9 @@ Away from Vercel, a few things Vercel does for you are yours to set:
 - `DATABASE_URL`, pointing at your Postgres. Run `npm run db:migrate` on every deploy; it only applies what is new.
 - `APP_URL`, the site's public HTTPS address.
 - `BETTER_AUTH_SECRET`, at least 32 characters (`openssl rand -hex 32`). Without it a secret is derived from the database password, which must then be at least 12 characters long.
-- `RESEND_API_KEY`, from your Resend account.
+- `RESEND_API_KEY`, from your Resend account, or an SMTP server instead: see [Send email through SMTP](#send-email-through-smtp).
 - Files are kept on the machine's disk under `.data/storage` (`STORAGE_LOCAL_DIR` changes where), so that disk must survive restarts. To use a Vercel Blob store from elsewhere, set `BLOB_READ_WRITE_TOKEN`.
-- Leave `EMAIL_DRIVER` unset. The capture driver is for development only.
+- Leave `EMAIL_DRIVER` unset, or set it to `smtp`. The capture driver is for development only.
 - `CLIENT_IP_HEADER`, and `TRUSTED_PROXIES` with X-Forwarded-For, to match your reverse proxy. See [The visitor's address away from Vercel](#the-visitors-address-away-from-vercel).
 
 Self-hosted operators are responsible for:
@@ -388,3 +388,24 @@ Self-hosted operators are responsible for:
 - keeping the support address pointed at a mailbox someone reads, and verifying a sending domain for email;
 - configuring retention, consent, and compliance requirements for their own deployment; and
 - scheduling the [daily cleanup](#daily-cleanup) if they are not on Vercel, where it is scheduled for them.
+
+### Send email through SMTP
+
+Any SMTP server can send SignuDoc's email instead of Resend, for example your own mail server, Microsoft 365 or Azure Communication Services:
+
+```bash
+SMTP_HOST=smtp.example.com
+SMTP_PORT=587            # the default
+SMTP_USERNAME=...
+SMTP_PASSWORD=...
+EMAIL_FROM=sign@example.com
+```
+
+Setting `SMTP_HOST` is enough to choose the driver; `EMAIL_DRIVER=smtp` makes it explicit. The connection must be upgraded with STARTTLS, so mail with signing links never crosses the network in the clear; for a server that wants implicit TLS (usually port 465), set `SMTP_SECURE=true`.
+
+The server, not the app, decides which sender addresses it accepts, and the app cannot add or check a domain there. So:
+
+- fix the sender with `EMAIL_FROM` (or `RESEND_FROM_EMAIL`) to an address the server allows, and set up SPF, DKIM and DMARC for its domain with your mail provider;
+- under Settings, Organization, Email setup, send yourself a test email. Email counts as working once one arrives, and only for the server, login and sender it went through: change any of them and the page asks for a new test.
+
+A message the server turns away for now (a 4xx reply, such as a rate limit) is tried again up to three times, a few seconds apart. Batches go out one message at a time. Many providers limit how many messages a minute they take, so check that before a large bulk send. SMTP has no idempotency of its own: a message sent twice for the same reason carries the same Message-ID, so mail clients can drop the copy.

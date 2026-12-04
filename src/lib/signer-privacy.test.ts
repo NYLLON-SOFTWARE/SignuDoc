@@ -306,3 +306,37 @@ test("buildSignerPrivacyNotice formats retention and support contact from settin
   );
   assert.equal(indefinite.contact, null);
 });
+
+test("an install that sends through SMTP does not name Resend", () => {
+  const deployment = resolveSignerPrivacyDeployment({
+    SMTP_HOST: "smtp.example.test",
+  });
+
+  assert.deepEqual(deployment, {
+    email: "smtp",
+    hosting: "self-hosted",
+    storage: "local",
+  });
+  assert.doesNotMatch(
+    buildSignerPrivacyProcessorsText("Acme Documents", deployment),
+    /Resend/,
+  );
+  assert.equal(
+    resolveSignerPrivacyDeployment({
+      EMAIL_DRIVER: "resend",
+      SMTP_HOST: "smtp.example.test",
+    }).email,
+    undefined,
+  );
+});
+
+test("a Vercel install that sends through SMTP does not name Resend", () => {
+  const text = buildSignerPrivacyProcessorsText("Acme Documents", {
+    email: "smtp",
+    hosting: "vercel",
+    storage: "blob",
+  });
+
+  assert.match(text, /its email provider/);
+  assert.doesNotMatch(text, /Resend/);
+});

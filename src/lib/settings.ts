@@ -35,6 +35,12 @@ export type AppSettings = {
   consentDisclosure: string | null;
   emailReadyAt: number | null;
   /**
+   * What the test email behind emailReadyAt went through, for drivers whose
+   * readiness depends on more than the sender (see describeSmtpRoute). Null
+   * when unknown.
+   */
+  emailReadyVia: string | null;
+  /**
    * A short hash of the install's logo, or null when it has none. The logo
    * itself is read and written in brand-logo.ts, never here.
    */
@@ -106,6 +112,7 @@ type AppSettingsRow = {
   brand_color: string | null;
   consent_disclosure: string | null;
   email_ready_at: number | null;
+  email_ready_via: string | null;
   logo_hash: string | null;
   organization_name: string | null;
   part11_mode: boolean;
@@ -146,6 +153,7 @@ const LATER_SETTINGS_COLUMNS = [
   ["require_two_factor"], // 20261117090000_sign_in_security
   ["session_idle_minutes", "session_max_hours"], // 20261117100000_session_controls
   ["consent_disclosure"], // 20261119130000_consent_disclosure
+  ["email_ready_via"], // 20261203120000_email_ready_via
 ] as const;
 
 type LaterSettingsColumn = (typeof LATER_SETTINGS_COLUMNS)[number][number];
@@ -172,6 +180,7 @@ const UNSET_SETTINGS: AppSettings = {
   brandColor: null,
   consentDisclosure: null,
   emailReadyAt: null,
+  emailReadyVia: null,
   logoVersion: null,
   organizationName: null,
   part11Mode: false,
@@ -251,6 +260,7 @@ function mapSettingsRow(row: StoredSettingsRow): AppSettings {
     brandColor: row.brand_color ?? null,
     consentDisclosure: row.consent_disclosure ?? null,
     emailReadyAt: row.email_ready_at,
+    emailReadyVia: row.email_ready_via ?? null,
     logoVersion: row.logo_hash ?? null,
     organizationName: row.organization_name,
     part11Mode: row.part11_mode ?? false,
@@ -410,6 +420,7 @@ async function saveSettingsLocked(
     update.emailReadyAt === undefined
   ) {
     next.emailReadyAt = null;
+    next.emailReadyVia = null;
   }
 
   const now = Math.floor(Date.now() / 1000);
@@ -434,10 +445,11 @@ async function saveSettingsLocked(
         session_idle_minutes,
         session_max_hours,
         consent_disclosure,
+        email_ready_via,
         created_at,
         updated_at
       )
-      values (true, $1, $2, $3, $4, $5, $6, $7, $8, $9, $11, $12, $13, $14, $15, $16, $17, $10, $10)
+      values (true, $1, $2, $3, $4, $5, $6, $7, $8, $9, $11, $12, $13, $14, $15, $16, $17, $18, $10, $10)
       on conflict (id) do update set
         allowed_email_domains = excluded.allowed_email_domains,
         email_ready_at = excluded.email_ready_at,
@@ -455,6 +467,7 @@ async function saveSettingsLocked(
         session_idle_minutes = excluded.session_idle_minutes,
         session_max_hours = excluded.session_max_hours,
         consent_disclosure = excluded.consent_disclosure,
+        email_ready_via = excluded.email_ready_via,
         updated_at = excluded.updated_at
       returning ${SETTINGS_COLUMNS}
     `,
@@ -476,6 +489,7 @@ async function saveSettingsLocked(
       next.sessionIdleMinutes,
       next.sessionMaxHours,
       next.consentDisclosure,
+      next.emailReadyVia,
     ],
   );
 
@@ -490,7 +504,13 @@ async function saveSettingsLocked(
 export type CheckedSender = Pick<
   ResolvedSettings,
   "senderAddress" | "senderAddressFromEnv"
->;
+> & {
+  /**
+   * What the check went through, for drivers whose readiness depends on
+   * more than the sender (see AppSettings.emailReadyVia).
+   */
+  via?: string | null;
+};
 
 /**
  * Records whether email has been seen working from the sender address that
@@ -502,6 +522,9 @@ export type CheckedSender = Pick<
  * result belongs to the old address and is dropped, so it cannot vouch for
  * one that was never tried. An address fixed by the environment cannot
  * change under a running check, so there is nothing to compare.
+ *
+ * A check that works through a different route (`via`) than the one on
+ * record replaces it, so the mark always names what was last seen working.
  */
 export async function markEmailReady(
   ready: boolean,
@@ -513,9 +536,12 @@ export async function markEmailReady(
   await database.query(
     `
       update public.app_settings
-      set email_ready_at = $1, updated_at = $2
+      set email_ready_at = $1, email_ready_via = $6, updated_at = $2
       where id
-        and (email_ready_at is null) = $3
+        and (
+          (email_ready_at is null) = $3
+          or ($3 and email_ready_via is distinct from $6)
+        )
         and ($4::boolean or sender_address is not distinct from $5)
     `,
     [
@@ -524,6 +550,7 @@ export async function markEmailReady(
       ready,
       checked.senderAddressFromEnv,
       checked.senderAddressFromEnv ? null : checked.senderAddress,
+      ready ? (checked.via ?? null) : null,
     ],
   );
 
