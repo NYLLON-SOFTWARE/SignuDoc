@@ -194,9 +194,9 @@ export type TestPki = {
     givenName?: string;
     qualified?: boolean;
     surname?: string;
-  }) => SealIdentity & { certificate: Buffer };
+  }) => SealIdentity & { certificate: Buffer; privateKeyPem: string };
   /** A seal identity issued by the CA, its chain holding only itself. */
-  seal: SealIdentity;
+  seal: SealIdentity & { privateKeyPem: string };
   sealCertificate: Buffer;
   /** Switches and counters for the services. */
   state: {

@@ -138,6 +138,7 @@ A deployment made with the button needs no environment variables. These are ther
 | `HOSTED_MODE`                                       | `1` runs SignuDoc as a public service under its own name. See [Hosted mode](#hosted-mode).                                                                                                             |
 | `RESEND_REGION`                                     | Where Resend sends from when the app adds your domain, for example `eu-west-1`. See [Running in the EU](#running-in-the-eu).                                                                           |
 | `SEAL_P12_BASE64`, `SEAL_P12_PASSWORD`              | Seal finished PDFs with a certificate from a certificate authority instead of the install's own. See [Signed PDFs and the seal](#signed-pdfs-and-the-seal).                                            |
+| `SEAL_CSC_API_URL`, `SEAL_CSC_CLIENT_ID`            | Seal with a certificate kept in a certificate authority's signing service. See [A certificate kept by a signing service](#a-certificate-kept-by-a-signing-service).                                    |
 | `SEAL_TIMESTAMP_URL`                                | An RFC 3161 timestamp server that adds a trusted time to each seal, and long-term validation. See [Long-term validation](#long-term-validation).                                                       |
 | `MAX_SIGNERS_PER_ENVELOPE`                          | The most signers one envelope can have, from 1 to 100. 25 when unset. See [Signing order](signing-order.md).                                                                                           |
 | `EIDEASY_CLIENT_ID`, `EIDEASY_SECRET`               | Let senders ask for advanced or qualified signatures in the signers' own names, through eID Easy. See [Signatures in the signers' own names](#signatures-in-the-signers-own-names-eidas-ades-and-qes). |
@@ -242,7 +243,43 @@ Validating the install is up to your organization. The [Part 11 validation pack]
 
 Every finished PDF and audit certificate is sealed with a PAdES signature, so any change after signing shows in Adobe Acrobat and other PDF readers, and its SHA-256 is recorded. Anyone can check a copy at `/verify`. The audit trail in the database is a hash chain, so an edited or deleted row shows too.
 
-By default each install makes its own seal key and self-signed certificate the first time it seals, and keeps the key encrypted in the database with a key derived from `BETTER_AUTH_SECRET` (or the database password, when that is unset). Keep that secret stable: a new one makes a new seal key, and old PDFs still verify but under the old certificate. Readers show a self-signed seal as "validity unknown" until the certificate is trusted. For a seal readers trust on sight, buy a document-signing certificate and set `SEAL_P12_BASE64` and `SEAL_P12_PASSWORD`. `SEAL_TIMESTAMP_URL` adds a trusted time from a timestamp server.
+By default each install makes its own seal key and self-signed certificate the first time it seals, and keeps the key encrypted in the database with a key derived from `BETTER_AUTH_SECRET` (or the database password, when that is unset). Keep that secret stable: a new one makes a new seal key, and old PDFs still verify but under the old certificate. Readers show a self-signed seal as "validity unknown" until the certificate is trusted. For a seal readers trust on sight, buy a document-signing certificate and set `SEAL_P12_BASE64` and `SEAL_P12_PASSWORD`, or, if the certificate authority keeps the key for you, the `SEAL_CSC_*` settings in [A certificate kept by a signing service](#a-certificate-kept-by-a-signing-service). `SEAL_TIMESTAMP_URL` adds a trusted time from a timestamp server.
+
+### A certificate kept by a signing service
+
+Many certificate authorities, including ones on Adobe's Approved Trust List, no longer give you a document-signing key as a file. They keep it on their own hardware and let you sign through a cloud signing service that speaks the Cloud Signature Consortium (CSC) API. SignuDoc can seal with a certificate kept that way, with no one at the keyboard. For each seal it sends the service a SHA-256 hash and gets the signature back. The PDF itself never leaves your install.
+
+Set these, then deploy again:
+
+- `SEAL_CSC_API_URL`: the service's CSC address, for example `https://cs.ssl.com/csc/v0`, or one ending in `/csc/v2`.
+- `SEAL_CSC_CLIENT_ID`, and `SEAL_CSC_CLIENT_SECRET` if the service gave you one.
+- `SEAL_CSC_USERNAME` and `SEAL_CSC_PASSWORD` if the service signs you in as an account (the OAuth password grant). Set both or neither. Without them the install signs in with the client ID and secret alone (the client credentials grant).
+- `SEAL_CSC_TOKEN_URL` if the service's OAuth token address is not `<SEAL_CSC_API_URL>/oauth2/token`.
+- `SEAL_CSC_CREDENTIAL_ID` to choose a certificate. Unset, the install uses the first one whose certificate is valid and whose key is enabled.
+- `SEAL_CSC_PIN` if the certificate has a PIN. `SEAL_CSC_TOTP_SECRET` if signing asks for a one-time password: give the base32 two-factor secret, and the install makes a 6-digit code from it (RFC 6238, 30 seconds) for each seal. A code is used only once, so when two seals come within the same 30 seconds, as they do when an envelope is finished, the second one waits for the next code, which can add up to 30 seconds after the last signer finishes. For sealing with no one at the keyboard, a certificate that needs no one-time password is the better fit: it has no wait.
+- `SEAL_CSC_CLIENT_DATA` if the service wants a `clientData` value when listing and reading certificates.
+- `SEAL_CSC_API_VERSION`, `v1` or `v2`, only if the install guesses wrong. It uses v1 when `SEAL_CSC_API_URL` ends in `/v0` or `/v1`, and v2 otherwise.
+
+Set `SEAL_P12_BASE64` or `SEAL_CSC_API_URL`, not both: with both, sealing stops with an error that asks you to pick one. If the service cannot be reached or refuses a request, sealing fails with an error that names the service and its message, never your secrets. The install does not fall back to its own self-signed key, because you asked for the certificate authority's seal. Each signature the service returns is checked against the certificate before it goes into the PDF. The key may be RSA or EC, and long-term validation works as it does with a file.
+
+**SSL.com eSigner as an example.** SSL.com offers its document signing certificates through eSigner, which has a CSC API.
+
+1. In your SSL.com account, register an application to get a Client ID.
+2. Set:
+
+   ```text
+   SEAL_CSC_API_URL=https://cs.ssl.com/csc/v0
+   SEAL_CSC_TOKEN_URL=https://login.ssl.com/oauth2/token
+   SEAL_CSC_CLIENT_ID=<your Client ID>
+   SEAL_CSC_USERNAME=<your SSL.com username>
+   SEAL_CSC_PASSWORD=<your SSL.com password>
+   ```
+
+3. Decide how signing is unlocked. An organization-validated (OV) document signing certificate can be converted to an eSealing certificate with SSL.com's "Remove 2FA" option, so signing needs no one-time password. For an eSealing certificate, also set `SEAL_CSC_CLIENT_DATA=DS_ESEAL`. Otherwise, set `SEAL_CSC_TOTP_SECRET` to the certificate's two-factor secret, the one in the QR code SSL.com shows you, which gives a new one-time password every 30 seconds.
+
+To try it first, use SSL.com's sandbox: `SEAL_CSC_API_URL=https://cs-try.ssl.com/csc/v0` and `SEAL_CSC_TOKEN_URL=https://oauth-sandbox.ssl.com/oauth2/token`, with a sandbox account.
+
+**What has and has not been checked.** Sealing through a signing service is tested end to end against a stand-in that follows the CSC API, in both its v1 and v2 forms, with RSA and EC keys. It has not yet been run against SSL.com or another live service, so try it on the service's sandbox before you rely on it, and tell us on GitHub what you find.
 
 ### Long-term validation
 
@@ -262,9 +299,10 @@ Under eIDAS, a seal is the organization's counterpart of a signature. A seal tha
 
 - Buy a seal certificate that names your organization from a certificate authority, such as an eIDAS seal certificate or an organization-validated document-signing certificate. Choose one on the [EU trusted lists](https://esignature.ec.europa.eu/efda/tl-browser) or Adobe's Approved Trust List, so readers show your organization's name as verified.
 - Get it as a PKCS#12 file with an RSA key (SignuDoc does not read EC keys from a file yet), and set it as `SEAL_P12_BASE64` (the file in base64) and `SEAL_P12_PASSWORD`. Keep the file somewhere safe outside Vercel too: the key in it is what makes the seal yours.
+- Or, if the certificate authority keeps the key in its cloud signing service, set the `SEAL_CSC_*` settings instead (see [A certificate kept by a signing service](#a-certificate-kept-by-a-signing-service)). The key then stays with the certificate authority.
 - Set `SEAL_TIMESTAMP_URL`, so the seal gets long-term validation as above. A timestamp server run by a qualified trust service provider gives a qualified electronic time stamp, which a court presumes accurate (Article 41).
 
-What this gives you: each finished PDF and certificate carries your organization's advanced seal, showing it came from you unchanged. What it does not: the signers' own signatures stay simple electronic signatures (for signatures in their own names, see the next section), and the seal is not a qualified seal, which needs a qualified certificate held on a qualified device, usually a trust service provider's remote signing service rather than a file. This is not legal advice: whether a seal is enough for a document is for your own counsel.
+What this gives you: each finished PDF and certificate carries your organization's advanced seal, showing it came from you unchanged. What it does not: the signers' own signatures stay simple electronic signatures (for signatures in their own names, see the next section), and the seal is not a qualified seal, which needs a qualified certificate held on a qualified device, usually a trust service provider's remote signing service rather than a file. SignuDoc can seal through such a service (see [A certificate kept by a signing service](#a-certificate-kept-by-a-signing-service)), but whether the result is a qualified seal depends on the certificate and the service, not on SignuDoc. This is not legal advice: whether a seal is enough for a document is for your own counsel.
 
 ### Signatures in the signers' own names (eIDAS AdES and QES)
 

@@ -29,6 +29,7 @@ import {
   buildCadesSignature,
   createSelfSignedSealIdentity,
   fillSealSignature,
+  PdfSealError,
   prepareSealedPdf,
   requestDocumentTimestamp,
   saveSealedPdf,
@@ -36,13 +37,22 @@ import {
   type SealIdentity,
   type SealOptions,
 } from "./pdf-seal.ts";
+import {
+  createCscSealIdentity,
+  cscSealConfigFromEnv,
+  CscSealError,
+} from "./seal-csc.ts";
 
 // Where the install's seal key comes from:
 //
 // 1. SEAL_P12_BASE64 (+ SEAL_P12_PASSWORD): a certificate the organization
 //    bought from a certificate authority, so readers show its name as
 //    verified. Used as given, never stored.
-// 2. Otherwise a key the install makes for itself the first time it seals a
+// 2. SEAL_CSC_API_URL (+ SEAL_CSC_*): a certificate from a certificate
+//    authority that keeps the key on its own hardware and signs through its
+//    remote signing service (the CSC API). The install reads the certificate
+//    once and asks the service to sign each seal; see seal-csc.ts.
+// 3. Otherwise a key the install makes for itself the first time it seals a
 //    document. The private key is kept in the seal_keys table, encrypted with
 //    a key derived from the auth secret. If that secret changes and the old
 //    key can no longer be read, a new one is made; documents sealed before
@@ -228,10 +238,21 @@ export async function getSealIdentity({
     return cached.identity;
   }
 
+  if (readEnv(env, "SEAL_P12_BASE64") && readEnv(env, "SEAL_CSC_API_URL")) {
+    throw new PdfSealError(
+      "SEAL_P12_BASE64 and SEAL_CSC_API_URL are both set. Choose one seal certificate: remove the other.",
+    );
+  }
+
   const fromEnvironment = identityFromEnvironment(env);
+  const cscConfig = fromEnvironment ? null : cscSealConfigFromEnv(env);
+  // A failure here throws before anything is cached, so the next seal tries
+  // the service again.
   const resolved = fromEnvironment
     ? { identity: fromEnvironment, source: "environment" }
-    : await identityFromDatabase(env, database);
+    : cscConfig
+      ? { identity: await createCscSealIdentity(cscConfig), source: "csc" }
+      : await identityFromDatabase(env, database);
 
   globalThis.__signudocSealIdentity = resolved;
 
@@ -320,6 +341,12 @@ export async function sealForTheLongTerm(
       }),
     );
   } catch (error) {
+    // The remote signing service failing is not a timestamp problem: trying
+    // again without a timestamp would only ask it to sign a second time.
+    if (error instanceof CscSealError) {
+      throw error;
+    }
+
     // A time-stamping service that is down must not stop a signing. The
     // document is still sealed, only without the independent time.
     console.error("[seal] Timestamping failed; sealing without it.", error);
@@ -371,7 +398,7 @@ async function withLongTermValidation(
     if (result.revoked.length > 0) {
       console.error(
         whose === "seal"
-          ? `[seal] A certificate authority says these certificates are revoked: ${result.revoked.join("; ")}. Readers will not accept the seal. Replace SEAL_P12_BASE64.`
+          ? `[seal] A certificate authority says these certificates are revoked: ${result.revoked.join("; ")}. Readers will not accept the seal. Replace the seal certificate (SEAL_P12_BASE64, or the credential at SEAL_CSC_API_URL).`
           : `[seal] A certificate authority says these signers' certificates are revoked: ${result.revoked.join("; ")}. Readers will not accept those signatures.`,
       );
     }

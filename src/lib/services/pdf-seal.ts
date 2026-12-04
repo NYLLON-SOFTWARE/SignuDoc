@@ -1,4 +1,4 @@
-import { createHash, createSign, randomBytes } from "node:crypto";
+import { createHash, createSign, randomBytes, verify } from "node:crypto";
 
 import { pdflibAddPlaceholder } from "@signpdf/placeholder-pdf-lib";
 import {
@@ -11,6 +11,8 @@ import type { PDFDocument } from "pdf-lib";
 
 import { truncateToWholeCharacters } from "../text-truncate.ts";
 import { children, elementBytes, readTlv } from "./der.ts";
+import { parseCertificate } from "./pdf-ltv.ts";
+import { ecdsaSignatureAsDer, hasEcKey } from "./signer-cms.ts";
 
 // A PAdES baseline (B-B, or B-T with a timestamp) seal on a finished PDF.
 //
@@ -19,12 +21,15 @@ import { children, elementBytes, readTlv } from "./der.ts";
 // was sealed. With the install's self-made certificate a reader reports the
 // signer's identity as unknown, but still reports the document as unchanged;
 // an organization that wants its name verified can supply a certificate from
-// a certificate authority instead (SEAL_P12_BASE64).
+// a certificate authority instead: as a file (SEAL_P12_BASE64), or kept by
+// the authority's remote signing service (SEAL_CSC_API_URL), which then
+// signs each seal's hash for the install.
 
 const asn1 = forge.asn1;
 const OID = {
   contentType: "1.2.840.113549.1.9.3",
   data: "1.2.840.113549.1.7.1",
+  ecdsaSha256: "1.2.840.10045.4.3.2",
   messageDigest: "1.2.840.113549.1.9.4",
   rsaEncryption: "1.2.840.113549.1.1.1",
   sha256: "2.16.840.1.101.3.4.2.1",
@@ -39,10 +44,18 @@ const OID = {
 const SIGNATURE_PLACEHOLDER_BYTES = 24_576;
 const TIMESTAMP_TIMEOUT_MS = 10_000;
 
+export type SealSigner = {
+  /** Signs SHA-256 of these bytes (the DER signed attributes). Returns the signature value. */
+  sign(signedAttributes: Uint8Array): Promise<Uint8Array>;
+};
+
 export type SealIdentity = {
   /** The signing certificate first, then any chain above it, as PEM. */
   certificateChainPem: string[];
-  privateKeyPem: string;
+  /** A key held by the install. */
+  privateKeyPem?: string;
+  /** A key held by a remote signing service. Exactly one of privateKeyPem and signer. */
+  signer?: SealSigner;
 };
 
 export type SealOptions = {
@@ -150,6 +163,61 @@ function certificateIssuerAsn1(certificate: forge.asn1.Asn1): forge.asn1.Asn1 {
   return fields[offset + 2]!;
 }
 
+/** The serial number's bytes exactly as encoded in the certificate. */
+function certificateSerialBytes(certificate: forge.asn1.Asn1): string {
+  const tbs = (certificate.value as forge.asn1.Asn1[])[0]!;
+  const fields = tbs.value as forge.asn1.Asn1[];
+  const offset =
+    fields[0]!.tagClass === forge.asn1.Class.CONTEXT_SPECIFIC ? 1 : 0;
+
+  return fields[offset]!.value as string;
+}
+
+/**
+ * Signs the DER signed attributes with the identity's key: the install's own,
+ * or one a remote signing service holds. ECDSA values are returned as DER,
+ * as CMS stores them, whatever form the service sent.
+ */
+async function signSignedAttributes(
+  signedAttributesDer: Buffer,
+  identity: SealIdentity,
+  ec: boolean,
+): Promise<Buffer> {
+  let value: Buffer;
+
+  if (identity.signer) {
+    value = Buffer.from(await identity.signer.sign(signedAttributesDer));
+
+    const signature = ec ? ecdsaSignatureAsDer(value) : value;
+
+    // A signature from a service is checked before it goes into the PDF: one
+    // made with some other key would give a seal no reader accepts.
+    if (
+      !verify(
+        "sha256",
+        signedAttributesDer,
+        { dsaEncoding: "der", key: identity.certificateChainPem[0]! },
+        signature,
+      )
+    ) {
+      throw new PdfSealError(
+        "The signing service's signature does not verify with the seal certificate.",
+      );
+    }
+
+    return signature;
+  } else if (identity.privateKeyPem) {
+    const signer = createSign("sha256");
+
+    signer.update(signedAttributesDer);
+    value = signer.sign(identity.privateKeyPem);
+  } else {
+    throw new PdfSealError("The seal identity has no key to sign with.");
+  }
+
+  return ec ? ecdsaSignatureAsDer(value) : value;
+}
+
 export async function buildCadesSignature(
   content: SignedContent,
   identity: SealIdentity,
@@ -166,10 +234,12 @@ export async function buildCadesSignature(
     forge.asn1.fromDer(forge.pem.decode(pem)[0]!.body),
   );
   const signingCertificateAsn1 = certificateAsn1s[0]!;
-  const signingCertificate = forge.pki.certificateFromAsn1(
-    signingCertificateAsn1,
-  );
   const signingCertificateDer = derOf(signingCertificateAsn1);
+  // The signature algorithm follows the certificate's key. forge reads only
+  // RSA certificates, so the key and serial are read from the DER here.
+  const ec = hasEcKey(
+    parseCertificate(Buffer.from(signingCertificateDer, "binary")),
+  );
   const contentDigest = digestOf(content);
   const certificateDigest = createHash("sha256")
     .update(Buffer.from(signingCertificateDer, "binary"))
@@ -185,11 +255,11 @@ export async function buildCadesSignature(
   ];
   // The signature covers the attributes encoded as a SET (RFC 5652 5.4).
   const signedAttributesDer = derOf(set(signedAttributes));
-  const signer = createSign("sha256");
-
-  signer.update(Buffer.from(signedAttributesDer, "binary"));
-
-  const signatureValue = signer.sign(identity.privateKeyPem);
+  const signatureValue = await signSignedAttributes(
+    Buffer.from(signedAttributesDer, "binary"),
+    identity,
+    ec,
+  );
   const unsignedAttributes: forge.asn1.Asn1[] = [];
 
   if (timestampUrl) {
@@ -200,14 +270,17 @@ export async function buildCadesSignature(
 
   const issuerAndSerial = seq([
     certificateIssuerAsn1(signingCertificateAsn1),
-    integer(forge.util.hexToBytes(signingCertificate.serialNumber)),
+    integer(certificateSerialBytes(signingCertificateAsn1)),
   ]);
   const signerInfo = seq([
     integer(String.fromCharCode(1)),
     issuerAndSerial,
     seq([oid(OID.sha256), nullValue()]),
     contextTag(0, signedAttributes),
-    seq([oid(OID.sha256WithRsa), nullValue()]),
+    // ecdsa-with-SHA256 has no parameters (RFC 5758 3.2); RSA has NULL.
+    ec
+      ? seq([oid(OID.ecdsaSha256)])
+      : seq([oid(OID.sha256WithRsa), nullValue()]),
     octets(signatureValue.toString("binary")),
     ...(unsignedAttributes.length > 0
       ? [contextTag(1, unsignedAttributes)]
