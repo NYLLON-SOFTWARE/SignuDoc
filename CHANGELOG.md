@@ -8,6 +8,21 @@ release says when it does.
 
 ## [Unreleased]
 
+### Added
+
+- The seal can use a certificate that the certificate authority keeps in
+  its cloud signing service, instead of a PKCS#12 file. Many authorities on
+  Adobe's Approved Trust List no longer hand out document-signing keys as
+  files. Set `SEAL_CSC_API_URL`, `SEAL_CSC_CLIENT_ID` and the other
+  `SEAL_CSC_*` settings, and the install seals through the service's CSC API
+  (v1 or v2) with no one at the keyboard, sending it only a hash. It can make
+  the one-time password a certificate asks for from its two-factor secret,
+  and takes RSA or EC keys. Each signature is checked against the certificate
+  before it goes into the PDF. If the service fails, sealing fails; it does not
+  fall back to the self-signed key. SSL.com eSigner is the worked example in
+  the self-hosting guide. It is tested against a stand-in of the CSC API,
+  not yet against a live service.
+
 ### Fixed
 
 - A filled-in PDF form keeps its values in the signed copy. Some programs

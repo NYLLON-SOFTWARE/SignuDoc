@@ -366,7 +366,7 @@ test("a timestamp too large for the seal's slot falls back to a seal without one
 
 test("a PKCS#12 bundle from a certificate authority can be used", () => {
   const identity = makeIdentity();
-  const key = forge.pki.privateKeyFromPem(identity.privateKeyPem);
+  const key = forge.pki.privateKeyFromPem(identity.privateKeyPem!);
   const certificate = forge.pki.certificateFromPem(
     identity.certificateChainPem[0]!,
   );
@@ -379,6 +379,6 @@ test("a PKCS#12 bundle from a certificate authority can be used", () => {
   const parsed = sealIdentityFromPkcs12(bytes, "secret");
 
   assert.equal(parsed.certificateChainPem.length, 1);
-  assert.match(parsed.privateKeyPem, /PRIVATE KEY/);
+  assert.match(parsed.privateKeyPem ?? "", /PRIVATE KEY/);
   assert.throws(() => sealIdentityFromPkcs12(bytes, "wrong"));
 });
