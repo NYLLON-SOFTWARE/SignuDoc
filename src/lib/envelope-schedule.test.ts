@@ -21,6 +21,7 @@ test("buildExpiryNotice tells embedded senders to request a fresh signing link i
       expiresAt: EXPIRED_AT,
       id: "env-embedded",
       ownerEmail: "sender@example.test",
+      ownerId: "example-sender",
       ownerName: "Example Sender",
       title: "Portal agreement",
       waitingOn: "Robin Example (portal-signer@example.test)",
@@ -55,6 +56,7 @@ test("buildExpiryNotice tells embedded senders to request a fresh signing link i
       expiresAt: EXPIRED_AT,
       id: "env-email",
       ownerEmail: "sender@example.test",
+      ownerId: "example-sender",
       ownerName: "Example Sender",
       title: "Email agreement",
       waitingOn: "Robin Example (mail-signer@example.test)",
@@ -138,10 +140,10 @@ test("runEnvelopeSchedule selects delivery and sends delivery-accurate expiry no
       }
 
       if (
-        sql.startsWith("SELECT id FROM envelopes") &&
+        sql.includes('AS "tellSender" FROM envelopes') &&
         sql.includes("expiry_notified_at IS NULL")
       ) {
-        return queryResult([{ id: String(values[0]) }]);
+        return queryResult([{ tellSender: true }]);
       }
 
       if (sql.startsWith("UPDATE envelopes SET expiry_notified_at = $1")) {
