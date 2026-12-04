@@ -1,9 +1,8 @@
 import { cookies, headers } from "next/headers";
 
 import { SigningShell } from "@/components/signing/signing-shell";
-import { getAuthSession } from "@/lib/auth/server";
 import { getDb } from "@/lib/db/connection";
-import { isSignerAccount, readSignature } from "@/lib/saved-signature";
+import { readSignature } from "@/lib/saved-signature";
 import {
   getClientIpAddress,
   getRequestUserAgent,
@@ -71,17 +70,9 @@ export default async function SignPage({
   }
 
   // Not on embedded pages: the framing site holds the link, so it could read the signature.
-  let savedSignature: string | null = null;
-  let signerHasAccount = false;
-
-  if (record) {
-    const session = await getAuthSession().catch(() => null);
-
-    if (isSignerAccount(session?.user, record.signer.email)) {
-      signerHasAccount = true;
-      savedSignature = await readSignature(session.user.id).catch(() => null);
-    }
-  }
+  const savedSignature = record
+    ? await readSignature(record.signer.email).catch(() => null)
+    : null;
 
   return (
     <SigningShell
@@ -90,7 +81,7 @@ export default async function SignPage({
       record={record ?? undefined}
       savedSignature={savedSignature}
       signatureProblem={signatureProblem}
-      signerHasAccount={signerHasAccount}
+      canRememberSignature={Boolean(record)}
       token={token}
       verification={verification ?? undefined}
     />

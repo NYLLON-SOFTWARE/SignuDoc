@@ -3,8 +3,9 @@ import { test } from "node:test";
 
 import {
   SavedSignatureError,
-  isSignerAccount,
+  confirmedEmail,
   parseSignatureDataUrl,
+  signatureEmailKey,
 } from "./saved-signature.ts";
 import { clearPaper } from "./signature-image.ts";
 
@@ -38,16 +39,13 @@ test("a PNG over the drawn-signature limit is refused", () => {
   );
 });
 
-test("the signer's account is the one with their confirmed address", () => {
-  const user = { email: "Ana@Example.com", emailVerified: true, id: "u1" };
+test("an account's signature is kept under its confirmed address", () => {
+  const user = { email: "Ana@Example.com", emailVerified: true };
 
-  assert.equal(isSignerAccount(user, "ana@example.com "), true);
-  assert.equal(isSignerAccount(user, "bob@example.com"), false);
-  assert.equal(
-    isSignerAccount({ ...user, emailVerified: false }, "ana@example.com"),
-    false,
-  );
-  assert.equal(isSignerAccount(null, "ana@example.com"), false);
+  assert.equal(confirmedEmail(user), "Ana@Example.com");
+  assert.equal(confirmedEmail({ ...user, emailVerified: false }), null);
+  assert.equal(confirmedEmail(null), null);
+  assert.equal(signatureEmailKey(" Ana@Example.com "), "ana@example.com");
 });
 
 test("paper turns transparent and the ink's bounds are found", () => {

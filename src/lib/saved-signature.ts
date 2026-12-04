@@ -6,7 +6,7 @@ import {
 import { getDb, queryOne, type DbExecutor } from "./db/connection.ts";
 import { MAX_DRAWN_SIGNATURE_BYTES } from "./schemas/field.ts";
 
-// Offered only on documents sent to the account's own confirmed address; applied as a drawn signature.
+// Keyed by email: the signing link sent to the address is proof enough.
 
 export class SavedSignatureError extends Error {
   readonly statusCode: number;
@@ -65,8 +65,13 @@ export function toSignatureDataUrl(bytes: Uint8Array): string {
   return `data:image/png;base64,${Buffer.from(bytes).toString("base64")}`;
 }
 
+/** The form an address is saved under. */
+export function signatureEmailKey(email: string): string {
+  return email.trim().toLowerCase();
+}
+
 export async function saveSignature(
-  userId: string,
+  email: string,
   dataUrl: unknown,
   database: DbExecutor = getDb(),
   now = Math.floor(Date.now() / 1000),
@@ -75,49 +80,45 @@ export async function saveSignature(
 
   await database.query(
     `
-      insert into public.saved_signatures (user_id, image, updated_at)
+      insert into public.signer_signatures (email, image, updated_at)
       values ($1, $2, $3)
-      on conflict (user_id) do update set
+      on conflict (email) do update set
         image = excluded.image,
         updated_at = excluded.updated_at
     `,
-    [userId, Buffer.from(bytes), now],
+    [signatureEmailKey(email), Buffer.from(bytes), now],
   );
 }
 
 export async function removeSignature(
-  userId: string,
+  email: string,
   database: DbExecutor = getDb(),
 ): Promise<void> {
   await database.query(
-    `delete from public.saved_signatures where user_id = $1`,
-    [userId],
+    `delete from public.signer_signatures where email = $1`,
+    [signatureEmailKey(email)],
   );
 }
 
-/** The account's saved signature as a data URL, or null when it has none. */
+/** The address's saved signature as a data URL, or null when it has none. */
 export async function readSignature(
-  userId: string,
+  email: string,
   database: DbExecutor = getDb(),
 ): Promise<string | null> {
   const row = await queryOne<{ image: Buffer }>(
     database,
-    `select image from public.saved_signatures where user_id = $1`,
-    [userId],
+    `select image from public.signer_signatures where email = $1`,
+    [signatureEmailKey(email)],
   );
 
   return row ? toSignatureDataUrl(new Uint8Array(row.image)) : null;
 }
 
-type SessionUser = { email: string; emailVerified: boolean; id: string };
+type SessionUser = { email: string; emailVerified: boolean };
 
-/** Whether this account is the signer: their confirmed address is the signer's. */
-export function isSignerAccount(
+/** The account's confirmed address, the one its saved signature is kept under. */
+export function confirmedEmail(
   user: SessionUser | null | undefined,
-  signerEmail: string,
-): user is SessionUser {
-  return Boolean(
-    user?.emailVerified &&
-    user.email.trim().toLowerCase() === signerEmail.trim().toLowerCase(),
-  );
+): string | null {
+  return user?.emailVerified ? user.email : null;
 }

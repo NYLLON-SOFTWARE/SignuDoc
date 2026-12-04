@@ -6,15 +6,24 @@ import { MAX_DRAWN_SIGNATURE_BYTES } from "@/lib/schemas/field";
 import { readLimitedBody } from "@/lib/utils/limited-body";
 import {
   SavedSignatureError,
+  confirmedEmail,
   removeSignature,
   saveSignature,
 } from "@/lib/saved-signature";
+
+const UNCONFIRMED = "Confirm your email address to keep a signature.";
 
 export async function PUT(request: Request) {
   const session = await getAuthSessionFromHeaders(request.headers);
 
   if (!session) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+  }
+
+  const email = confirmedEmail(session.user);
+
+  if (!email) {
+    return NextResponse.json({ error: UNCONFIRMED }, { status: 403 });
   }
 
   // Base64 grows the image by a third; 4 KB covers the data URL prefix and JSON.
@@ -39,7 +48,7 @@ export async function PUT(request: Request) {
   }
 
   try {
-    await saveSignature(session.user.id, payload?.imageDataUrl, getDb());
+    await saveSignature(email, payload?.imageDataUrl, getDb());
   } catch (error) {
     if (error instanceof SavedSignatureError) {
       return NextResponse.json(
@@ -64,7 +73,13 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   }
 
-  await removeSignature(session.user.id, getDb());
+  const email = confirmedEmail(session.user);
+
+  if (!email) {
+    return NextResponse.json({ error: UNCONFIRMED }, { status: 403 });
+  }
+
+  await removeSignature(email, getDb());
 
   return new NextResponse(null, { status: 204 });
 }

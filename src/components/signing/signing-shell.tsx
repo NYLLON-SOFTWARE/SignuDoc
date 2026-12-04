@@ -26,7 +26,7 @@ type SigningShellProps = {
   savedSignature?: string | null;
   /** Set when the signer came back from a signing provider without signing. */
   signatureProblem?: ProviderSignatureProblem | null;
-  signerHasAccount?: boolean;
+  canRememberSignature?: boolean;
   token: string;
   verification?: SigningVerificationState;
 };
@@ -72,7 +72,7 @@ export function SigningShell({
   record,
   savedSignature = null,
   signatureProblem,
-  signerHasAccount = false,
+  canRememberSignature = false,
   token,
   verification,
 }: SigningShellProps) {
@@ -83,7 +83,7 @@ export function SigningShell({
         record={record}
         savedSignature={savedSignature}
         signatureProblem={signatureProblem}
-        signerHasAccount={signerHasAccount}
+        canRememberSignature={canRememberSignature}
       />
     );
   }

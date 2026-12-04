@@ -12,10 +12,12 @@ release says when it does.
 
 - Signers can upload a photo or scan of their signature. The page turns the
   paper transparent, crops to the ink, and applies it as a drawn signature.
-- An account can keep one saved signature (Settings, Signature, or "Save to
-  my account" when signing). It is offered only on a document sent to the
-  account's own confirmed address while signed in, never on an embedded
-  page, and is deleted with the account. Adds the `saved_signatures` table.
+- One signature is kept per email address. "Remember this signature for
+  next time" (on by default) keeps the drawn or uploaded signature once the
+  signer finishes; the signing link alone is enough, no sign-in needed. It
+  is offered on later documents sent to that address, never on an embedded
+  page. An account edits the one for its confirmed address in Settings,
+  Signature. Adds the `signer_signatures` table.
 
 ## [0.9.6] - 2026-12-02
 

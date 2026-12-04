@@ -81,6 +81,7 @@ type SignatureEntry = {
   /** Where an image came from; all of them are submitted as drawn. */
   imageSource?: "drawn" | "saved" | "uploaded";
   inputMethod: "drawn" | "typed";
+  remember?: boolean;
   value: string;
 };
 
@@ -486,9 +487,17 @@ function buildSigningSubmissionPayload(
     }
   }
 
+  const remembered = record.currentSignerFields.find(
+    (field) =>
+      field.type === "signature" &&
+      signatureValues[field.id]?.remember &&
+      signatureValues[field.id]?.imageDataUrl,
+  );
+
   return {
     clientTimezoneOffsetMinutes: new Date().getTimezoneOffset(),
     fields,
+    ...(remembered ? { rememberSignatureFieldId: remembered.id } : {}),
   };
 }
 
@@ -521,18 +530,16 @@ export function SigningLiveShell({
   record,
   savedSignature: initialSavedSignature = null,
   signatureProblem = null,
-  signerHasAccount = false,
+  canRememberSignature = false,
 }: {
   /** The site framing an embedded signing page, told when it is done. */
   embedOrigin?: string | null;
   record: SigningPayload;
-  /** The signed-in signer's saved signature, as a PNG data URL. */
   savedSignature?: string | null;
   signatureProblem?: ProviderSignatureProblem | null;
-  /** Signed in as the signer, so a signature can be saved to the account. */
-  signerHasAccount?: boolean;
+  canRememberSignature?: boolean;
 }) {
-  const [savedSignature, setSavedSignature] = useState(initialSavedSignature);
+  const savedSignature = initialSavedSignature;
   const [hasDeclined, setHasDeclined] = useState(false);
   const [activePage, setActivePage] = useState(
     record.currentSignerFields[0]?.page ??
@@ -1462,10 +1469,9 @@ export function SigningLiveShell({
                 : null,
             )
           }
-          onSaveSignature={setSavedSignature}
           savedSignature={savedSignature}
           signatureMode={signatureModal.mode}
-          signerHasAccount={signerHasAccount}
+          canRememberSignature={canRememberSignature}
           signerName={record.signer.name}
         />
       ) : null}
@@ -2152,10 +2158,9 @@ function SignatureModal({
   onClearDrawnSignature,
   onClose,
   onModeChange,
-  onSaveSignature,
   savedSignature,
   signatureMode,
-  signerHasAccount,
+  canRememberSignature,
   signerName,
 }: {
   existingEntry?: SignatureEntry;
@@ -2165,10 +2170,9 @@ function SignatureModal({
   onClearDrawnSignature: () => void;
   onClose: () => void;
   onModeChange: (mode: SignatureMode) => void;
-  onSaveSignature: (dataUrl: string) => void;
   savedSignature: string | null;
   signatureMode: SignatureMode;
-  signerHasAccount: boolean;
+  canRememberSignature: boolean;
   signerName: string;
 }) {
   const [drawnSignatureDataUrl, setDrawnSignatureDataUrl] = useState<
@@ -2186,8 +2190,9 @@ function SignatureModal({
       : null,
   );
   const [uploadError, setUploadError] = useState<string | null>(null);
-  const [saveToAccount, setSaveToAccount] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
+  const [rememberSignature, setRememberSignature] = useState(
+    existingEntry?.remember ?? true,
+  );
   const [isConverting, setIsConverting] = useState(false);
   // Only the latest file chosen may become the uploaded image.
   const uploadRequestRef = useRef(0);
@@ -2199,9 +2204,9 @@ function SignatureModal({
         : signatureMode === "saved"
           ? savedSignature
           : null;
-  // Initials stay typed or drawn; the account keeps one full signature.
-  const canSaveToAccount =
-    signerHasAccount &&
+  // Initials stay typed or drawn; one full signature is kept per address.
+  const canRemember =
+    canRememberSignature &&
     fieldType === "signature" &&
     (signatureMode === "drawn" || signatureMode === "uploaded");
   const [typedSignatureValue, setTypedSignatureValue] = useState(() => {
@@ -2223,7 +2228,6 @@ function SignatureModal({
     fieldType === "initials" ? "Type your initials" : "Type your signature";
   const normalizedTypedSignatureValue = typedSignatureValue.trim();
   const canApply =
-    !isSaving &&
     !isConverting &&
     (signatureMode === "typed"
       ? normalizedTypedSignatureValue.length > 0
@@ -2261,14 +2265,7 @@ function SignatureModal({
     }
   }
 
-  // Dismissing mid-save would let the save's result fill a field the signer cancelled.
-  function handleClose() {
-    if (!isSaving) {
-      onClose();
-    }
-  }
-
-  async function handleApply() {
+  function handleApply() {
     if (signatureMode === "typed") {
       onApply({
         imageDataUrl: null,
@@ -2282,36 +2279,11 @@ function SignatureModal({
       return;
     }
 
-    if (canSaveToAccount && saveToAccount) {
-      setIsSaving(true);
-      setUploadError(null);
-
-      const response = await fetch("/api/account/signature", {
-        body: JSON.stringify({ imageDataUrl: imageForMode }),
-        headers: { "Content-Type": "application/json" },
-        method: "PUT",
-      }).catch(() => null);
-
-      setIsSaving(false);
-
-      if (!response?.ok) {
-        const payload = (await response?.json().catch(() => null)) as {
-          error?: string;
-        } | null;
-
-        setUploadError(
-          payload?.error ?? "We couldn't save your signature. Try again.",
-        );
-        return;
-      }
-
-      onSaveSignature(imageForMode);
-    }
-
     onApply({
       imageDataUrl: imageForMode,
       imageSource: signatureMode,
       inputMethod: "drawn",
+      remember: canRemember && rememberSignature,
       value: fieldType === "initials" ? "Drawn initials" : "Drawn signature",
     });
   }
@@ -2331,7 +2303,7 @@ function SignatureModal({
       title={
         fieldType === "initials" ? "Add your initials" : "Add your signature"
       }
-      onClose={handleClose}
+      onClose={onClose}
     >
       <SignatureModeTabs
         drawnPanel={
@@ -2376,7 +2348,7 @@ function SignatureModal({
                 />
               </div>
               <p className="text-xs text-(--tertiary)">
-                Saved to your account. Change it in Settings.
+                Kept from your last signature for this email address.
               </p>
             </>
           ) : undefined
@@ -2447,14 +2419,14 @@ function SignatureModal({
         }
       />
 
-      {canSaveToAccount ? (
+      {canRemember ? (
         <label className="flex items-center gap-2 text-sm text-(--secondary)">
           <input
-            checked={saveToAccount}
-            onChange={(event) => setSaveToAccount(event.target.checked)}
+            checked={rememberSignature}
+            onChange={(event) => setRememberSignature(event.target.checked)}
             type="checkbox"
           />
-          Save to my account for next time
+          Remember this signature for next time
         </label>
       ) : null}
 
@@ -2465,18 +2437,10 @@ function SignatureModal({
       ) : null}
 
       <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-        <ShellButton
-          disabled={isSaving}
-          onClick={handleClose}
-          variant="secondary"
-        >
+        <ShellButton onClick={onClose} variant="secondary">
           Cancel
         </ShellButton>
-        <ShellButton
-          disabled={!canApply}
-          loading={isSaving}
-          onClick={() => void handleApply()}
-        >
+        <ShellButton disabled={!canApply} onClick={handleApply}>
           {fieldType === "initials" ? "Apply initials" : "Apply signature"}
         </ShellButton>
       </div>
