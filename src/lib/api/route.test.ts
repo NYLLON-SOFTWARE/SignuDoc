@@ -480,7 +480,7 @@ test("every authenticated /api/v1 route runs through handleApi", async () => {
 
     assert.match(
       source,
-      /\bhandleApi\(/,
+      /\bhandleApi(?:Envelope)?\(/,
       `${route}/route.ts should use handleApi so auth, rate limits and webhook retries stay consistent`,
     );
   }

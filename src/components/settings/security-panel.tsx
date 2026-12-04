@@ -48,6 +48,11 @@ const EVENT_LABELS: Record<SystemAuditEvent["event"], string> = {
   signed_out: "Signed out",
   signing_locked: "Signing locked",
   signing_unlocked: "Signing unlocked",
+  envelope_folder_changed: "Agreement moved",
+  folder_invitation_created: "Folder invitation created",
+  folder_invitation_revoked: "Folder invitation revoked",
+  team_admin_added: "Made folder admin",
+  team_admin_removed: "Removed as folder admin",
   team_created: "Team made",
   team_deleted: "Team deleted",
   team_member_added: "Added to a team",
@@ -145,14 +150,28 @@ function describeEvent(event: SystemAuditEvent): string {
     case "team_deleted":
     case "team_updated":
       return typeof metadata.teamName === "string" ? metadata.teamName : "";
+    case "envelope_folder_changed":
+      return typeof metadata.toFolderName === "string"
+        ? metadata.toFolderName
+        : "";
+    case "folder_invitation_created":
+    case "folder_invitation_revoked":
     case "team_member_added":
     case "team_member_removed":
+    case "team_admin_added":
+    case "team_admin_removed":
       return [
-        typeof metadata.teamName === "string" ? metadata.teamName : null,
-        target,
+        [
+          typeof metadata.teamName === "string" ? metadata.teamName : null,
+          target,
+        ]
+          .filter(Boolean)
+          .join(": "),
+        metadata.wasFolderAdmin === true ? "was a folder admin" : null,
+        metadata.byFolderAdmin === true ? "by a folder admin" : null,
       ]
         .filter(Boolean)
-        .join(": ");
+        .join(", ");
     case "envelope_deleted":
       return [
         typeof metadata.title === "string" ? `"${metadata.title}"` : null,

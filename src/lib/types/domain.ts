@@ -127,6 +127,7 @@ export const emailTemplateKinds = [
   "account_closure_request",
   "contact_form",
   "email_verification",
+  "folder_invitation",
   "signing_invitation",
   "signing_code",
   "change_email_confirmation",
