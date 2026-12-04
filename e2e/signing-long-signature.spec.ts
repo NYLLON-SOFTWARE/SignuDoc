@@ -66,16 +66,6 @@ test("a long typed signature keeps the signature dialog's buttons on a phone scr
 
     await signerPage.goto(extractLink(invitation.text, "/sign/"));
 
-    const consent = signerPage.getByRole("dialog", { name: "Before you sign" });
-
-    await consent
-      .getByRole("checkbox", {
-        name: "I agree to use electronic records and signatures",
-      })
-      .check();
-    await consent.getByRole("button", { name: "Agree and continue" }).click();
-    await expect(consent).toBeHidden();
-
     const field = signerPage.getByRole("button", {
       exact: true,
       name: "Signature",

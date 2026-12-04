@@ -6,6 +6,7 @@ import {
   e2eOutboxDir,
   e2eSetupToken,
 } from "../playwright.config";
+import { finishOrdinarySigning } from "./support/finish-ordinary-signing";
 import { extractLink, extractLinks, waitForEmail } from "./support/outbox";
 import { totpCode } from "./support/totp";
 import { startEmbedParent } from "./support/embed-parent";
@@ -589,21 +590,9 @@ test("a new install is set up, a sender sends a PDF and a recipient signs it", a
 
     await recipientPage.goto(signingLink);
 
-    // Agreement to electronic records comes before anything else.
-    const consent = recipientPage.getByRole("dialog", {
-      name: "Before you sign",
-    });
-
     await expect(
-      consent.getByRole("button", { name: "Agree and continue" }),
-    ).toBeDisabled();
-    await consent
-      .getByRole("checkbox", {
-        name: "I agree to use electronic records and signatures",
-      })
-      .check();
-    await consent.getByRole("button", { name: "Agree and continue" }).click();
-    await expect(consent).toBeHidden();
+      recipientPage.getByRole("dialog", { name: "Before you sign" }),
+    ).toHaveCount(0);
     await expect(
       recipientPage.getByRole("img", { name: "Rendered PDF page 1" }),
     ).toBeVisible();
@@ -631,11 +620,30 @@ test("a new install is set up, a sender sends a PDF and a recipient signs it", a
       recipientPage.getByRole("button", { name: "Finish" }),
     ).toBeDisabled();
     await recipientPage.getByLabel("Enter a number").fill("1,250.5");
+    await recipientPage.setViewportSize({ width: 390, height: 844 });
     await recipientPage.getByRole("button", { name: "Finish" }).click();
-    await recipientPage
-      .getByRole("dialog", { name: "Finish signing?" })
-      .getByRole("button", { name: "Finish signing" })
-      .click();
+    const finish = recipientPage.getByRole("dialog", {
+      name: "Finish signing?",
+    });
+    const finishButton = finish.getByRole("button", { name: "Finish signing" });
+    await expect(
+      finish.getByRole("region", {
+        name: "Electronic records and signatures disclosure",
+      }),
+    ).toBeVisible();
+    await expect(finishButton).toBeDisabled();
+
+    // A failed consent save must leave the document ready to retry.
+    await recipientPage.route(
+      "**/api/signing/*/consent",
+      (route) => route.abort(),
+      { times: 1 },
+    );
+    await finishOrdinarySigning(recipientPage);
+    await expect(finish.getByRole("alert")).toHaveText(
+      "Your agreement could not be saved right now.",
+    );
+    await finishButton.click();
     await expect(recipientPage).toHaveURL(/\/sign\/[^/]+\/done/);
 
     const completionEmail = await waitForEmail({
@@ -691,6 +699,9 @@ test("a new install is set up, a sender sends a PDF and a recipient signs it", a
     });
     await page.goto(`/envelopes/${envelopeId}`);
     await expect(page.getByText("Completed", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText(/agreed to use electronic records and signatures/),
+    ).toHaveCount(1);
     await expect(
       page.getByRole("button", { name: "Download signed PDF" }),
     ).toBeVisible();
@@ -1367,14 +1378,6 @@ test("a signer who declines is told the decline was recorded, not that the link 
 
     await signerPage.goto(extractLink(invitation.text, "/sign/"));
 
-    const consent = signerPage.getByRole("dialog", { name: "Before you sign" });
-
-    await consent
-      .getByRole("checkbox", {
-        name: "I agree to use electronic records and signatures",
-      })
-      .check();
-    await consent.getByRole("button", { name: "Agree and continue" }).click();
     await signerPage
       .getByRole("button", { exact: true, name: "Decline" })
       .click();
@@ -1650,16 +1653,6 @@ test("a long Text answer keeps the signing page within the window", async ({
     const signerPage = await signerContext.newPage();
 
     await signerPage.goto(extractLink(invitation.text, "/sign/"));
-
-    const consent = signerPage.getByRole("dialog", { name: "Before you sign" });
-
-    await consent
-      .getByRole("checkbox", {
-        name: "I agree to use electronic records and signatures",
-      })
-      .check();
-    await consent.getByRole("button", { name: "Agree and continue" }).click();
-    await expect(consent).toBeHidden();
 
     const pdfPage = signerPage.getByRole("img", {
       name: "Rendered PDF page 1",
@@ -1937,14 +1930,6 @@ test("an administrator makes an API key and a webhook, an app sends and download
 
     await signerPage.goto(extractLink(invitation.text, "/sign/"));
 
-    const consent = signerPage.getByRole("dialog", { name: "Before you sign" });
-
-    await consent
-      .getByRole("checkbox", {
-        name: "I agree to use electronic records and signatures",
-      })
-      .check();
-    await consent.getByRole("button", { name: "Agree and continue" }).click();
     await signerPage
       .getByRole("button", { exact: true, name: "Signature" })
       .click();
@@ -1953,10 +1938,7 @@ test("an administrator makes an API key and a webhook, an app sends and download
       .getByRole("button", { name: "Apply signature" })
       .click();
     await signerPage.getByRole("button", { name: "Finish" }).click();
-    await signerPage
-      .getByRole("dialog", { name: "Finish signing?" })
-      .getByRole("button", { name: "Finish signing" })
-      .click();
+    await finishOrdinarySigning(signerPage);
     await expect(signerPage).toHaveURL(/\/sign\/[^/]+\/done/);
     await signer.close();
 
@@ -2244,7 +2226,7 @@ test("an app shows the signing page in its own site, only on a site an administr
     await expect(
       strangerPage
         .frameLocator("#signing")
-        .getByRole("dialog", { name: "Before you sign" }),
+        .getByRole("img", { name: "Rendered PDF page 1" }),
     ).toHaveCount(0);
     await strangerPage.close();
   });
@@ -2256,24 +2238,13 @@ test("an app shows the signing page in its own site, only on a site an administr
     await portalPage.goto(portal.pageFor(link));
 
     const frame = portalPage.frameLocator("#signing");
-    const consent = frame.getByRole("dialog", { name: "Before you sign" });
-
-    await consent
-      .getByRole("checkbox", {
-        name: "I agree to use electronic records and signatures",
-      })
-      .check();
-    await consent.getByRole("button", { name: "Agree and continue" }).click();
     await frame.getByRole("button", { exact: true, name: "Signature" }).click();
     await frame
       .getByRole("dialog", { name: "Add your signature" })
       .getByRole("button", { name: "Apply signature" })
       .click();
     await frame.getByRole("button", { name: "Finish" }).click();
-    await frame
-      .getByRole("dialog", { name: "Finish signing?" })
-      .getByRole("button", { name: "Finish signing" })
-      .click();
+    await finishOrdinarySigning(frame);
 
     await expect
       .poll(() =>
