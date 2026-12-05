@@ -1,7 +1,12 @@
-import { isResendTestSender } from "./services/email-addresses.ts";
+import {
+  extractEmailAddress,
+  isResendTestSender,
+} from "./services/email-addresses.ts";
+import { currentSmtpRoute } from "./services/email-smtp.ts";
 import {
   createEmailService,
   resolveEmailAddresses,
+  resolveEmailDriver,
   type EmailService,
 } from "./services/email.ts";
 import { withUserEmailLegalFooter } from "./services/email-legal-footer.ts";
@@ -66,7 +71,15 @@ export async function sendTestEmail({
     // say so. The shared test address proves nothing: it only ever reaches
     // the owner of the Resend account.
     if (!isResendTestSender(testedSender)) {
-      await markEmailReady(true, testedSettings);
+      await markEmailReady(true, {
+        ...testedSettings,
+        // For SMTP, what got through is this server and login as much as
+        // the sender; the status page asks for a new test when they change.
+        via:
+          resolveEmailDriver(env) === "smtp"
+            ? currentSmtpRoute(env, extractEmailAddress(testedSender))
+            : null,
+      });
     }
 
     return { sent: true, to };

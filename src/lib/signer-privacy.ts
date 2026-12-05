@@ -21,6 +21,8 @@ const EEA_TRANSFER_CLAUSE =
 export type SignerPrivacyHosting = "self-hosted" | "vercel";
 
 export type SignerPrivacyDeployment = {
+  /** Set when email goes through the organization's own SMTP server, not Resend. */
+  email?: "smtp";
   hosting: SignerPrivacyHosting;
   storage: StorageDriver;
 };
@@ -67,8 +69,14 @@ export function resolveSignerPrivacyDeployment(
   env: EnvSource = process.env,
 ): SignerPrivacyDeployment {
   const onVercel = readEnv(env, "VERCEL") === "1";
+  // The same rule as resolveEmailDriver, without loading the email service.
+  const emailDriver = readEnv(env, "EMAIL_DRIVER")?.toLowerCase();
+  const usesSmtp =
+    emailDriver === "smtp" ||
+    (!emailDriver && Boolean(readEnv(env, "SMTP_HOST")));
 
   return {
+    ...(usesSmtp ? { email: "smtp" as const } : {}),
     hosting: onVercel ? "vercel" : "self-hosted",
     storage: resolveStorageForNotice(env, onVercel),
   };
@@ -86,6 +94,10 @@ export function buildSignerPrivacyProcessorsText(
   const organizationObject = namedOrganization ?? DEFAULT_ORGANIZATION_OBJECT;
   const intro =
     "The other parties to the document see your name, email and signature.";
+  const emailProvider =
+    deployment.email === "smtp"
+      ? "its email provider"
+      : "the email provider (Resend)";
 
   if (deployment.hosting === "vercel") {
     const storagePhrase =
@@ -93,7 +105,7 @@ export function buildSignerPrivacyProcessorsText(
         ? "file storage (Vercel Blob)"
         : "the site's configured file storage";
 
-    return `${intro} The services that run this site process it for ${organizationObject}: the hosting provider (Vercel), the database provider (such as Neon), ${storagePhrase} and the email provider (Resend). Some are based in the United States; ${EEA_TRANSFER_CLAUSE}`;
+    return `${intro} The services that run this site process it for ${organizationObject}: the hosting provider (Vercel), the database provider (such as Neon), ${storagePhrase} and ${emailProvider}. Some are based in the United States; ${EEA_TRANSFER_CLAUSE}`;
   }
 
   const hostClause = namedOrganization
@@ -102,10 +114,10 @@ export function buildSignerPrivacyProcessorsText(
   const processorTarget = namedOrganization ?? "it";
 
   if (deployment.storage === "blob") {
-    return `${intro} ${hostClause} alongside its database. Any hosting or database provider it uses, file storage (Vercel Blob) and the email provider (Resend) process your information for ${processorTarget}. Some are based in the United States; ${EEA_TRANSFER_CLAUSE}`;
+    return `${intro} ${hostClause} alongside its database. Any hosting or database provider it uses, file storage (Vercel Blob) and ${emailProvider} process your information for ${processorTarget}. Some are based in the United States; ${EEA_TRANSFER_CLAUSE}`;
   }
 
-  return `${intro} ${hostClause} and stores documents on its own storage alongside its database. Any hosting or database provider it uses, and the email provider (Resend) when emails are sent, process your information for ${processorTarget}. Where any of those services are based in the United States and ${EEA_TRANSFER_CLAUSE.slice("where ".length)}`;
+  return `${intro} ${hostClause} and stores documents on its own storage alongside its database. Any hosting or database provider it uses, and ${emailProvider} when emails are sent, process your information for ${processorTarget}. Where any of those services are based in the United States and ${EEA_TRANSFER_CLAUSE.slice("where ".length)}`;
 }
 
 /** Builds the text and links for the built-in signer privacy notice. */
