@@ -753,7 +753,7 @@ test("after a rotation both secrets sign, and an unreadable secret says so", asy
   assert.equal(received.length, 1);
   assert.match(
     rows.find((row) => row.status !== "delivered")?.lastError ?? "",
-    /Rotate/,
+    /Rigenera/,
   );
 });
 

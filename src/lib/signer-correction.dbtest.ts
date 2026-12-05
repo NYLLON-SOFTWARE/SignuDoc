@@ -698,7 +698,7 @@ test("a signer can be corrected to an address another signer has, under their ow
   assert.equal(sent.length, 1);
   assert.equal(sent[0]?.to, "Lee.Family@example.test");
   // The new invitation says who it is for, beside Sam's in the one inbox.
-  assert.match(sent[0]?.subject ?? "", /^For Alex Lee: /);
+  assert.match(sent[0]?.subject ?? "", /^Per Alex Lee: /);
   assert.match(sent[0]?.textBody ?? "", /Questo link è riservato a Alex Lee\./);
 });
 
@@ -802,7 +802,7 @@ test("draft, completed, declined and voided envelopes are refused", async () => 
       (error: unknown) => {
         assert.ok(error instanceof EnvelopeMutationError);
         assert.equal(error.statusCode, 409);
-        assert.match(error.message, /out for signature/);
+        assert.match(error.message, /in attesa di firma/);
         return true;
       },
     );
@@ -954,11 +954,11 @@ test("the certificate credits consent recorded after a signer correction", async
 
   assert.ok(
     compactSigners.includes(
-      `disclosure${ELECTRONIC_RECORDS_DISCLOSURE_VERSION}`,
+      `informativa${ELECTRONIC_RECORDS_DISCLOSURE_VERSION}`,
     ),
     signersSection,
   );
-  assert.ok(!compactSigners.includes("disclosureold-version"));
+  assert.ok(!compactSigners.includes("informativaold-version"));
 });
 
 test("an in-flight submit on the old link cannot finish after a correction", async () => {
@@ -1347,7 +1347,7 @@ test("overlapping successful corrections record audit events in save order", asy
 
   assert.ok(
     compactSigners.includes(
-      `disclosure${ELECTRONIC_RECORDS_DISCLOSURE_VERSION}`,
+      `informativa${ELECTRONIC_RECORDS_DISCLOSURE_VERSION}`,
     ),
     signersSection,
   );
@@ -1464,7 +1464,7 @@ test("a failed invitation restores consent and keeps it on the certificate", asy
   ).replace(/\s+/g, " ");
   const compactSigners = signersSection.replaceAll(" ", "");
 
-  assert.ok(compactSigners.includes("disclosurekept-version"), signersSection);
+  assert.ok(compactSigners.includes("informativakept-version"), signersSection);
 });
 
 test("a missing email configuration rolls the correction back", async () => {

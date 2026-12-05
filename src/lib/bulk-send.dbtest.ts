@@ -800,7 +800,7 @@ test("a Part 11 row goes out only in the confirmed person's name, and is signed 
     assert.equal(refused.rows[0]?.status, "skipped");
     assert.match(
       refused.rows[0]?.reason ?? "",
-      /confirmed as Alice Account Holder/,
+      /confermato come Alice Account Holder/,
     );
 
     // The same person written another way still goes.

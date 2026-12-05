@@ -200,7 +200,7 @@ test("an answer too long for its box is refused, one that wraps to fit is taken"
       error instanceof SigningMutationError &&
       error.statusCode === 400 &&
       /pagina 1 è troppo lunga per il suo riquadro/.test(error.message) &&
-      /Shorten it to \d+ characters or fewer/.test(error.message),
+      /Accorciala a non più di \d+ caratteri/.test(error.message),
   );
   assert.deepEqual(await readState(), { status: "notified", value: null });
 

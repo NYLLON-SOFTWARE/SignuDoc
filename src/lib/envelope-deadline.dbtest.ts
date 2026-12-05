@@ -387,12 +387,12 @@ test("expiry notices for embedded envelopes explain requesting a fresh link inst
   assert.ok(emailedNotice);
   assert.doesNotMatch(
     embeddedNotice.textBody,
-    /The signing link that was already sent will work again\./,
+    /Il link di firma già inviato tornerà a funzionare\./,
   );
-  assert.match(embeddedNotice.textBody, /request a fresh signing link/);
+  assert.match(embeddedNotice.textBody, /richiedere un nuovo link di firma/);
   assert.match(
     emailedNotice.textBody,
-    /The signing link that was already sent will work again\./,
+    /Il link di firma già inviato tornerà a funzionare\./,
   );
 });
 

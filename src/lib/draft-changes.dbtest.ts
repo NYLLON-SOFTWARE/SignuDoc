@@ -342,7 +342,7 @@ test("fields saved for a draft do not land on an envelope that was sent meanwhil
         () => markSent(draft.envelopeId),
       ),
     ),
-    refusedWith(409, /Only draft envelopes/),
+    refusedWith(409, /Solo le bozze/),
   );
 
   // What the signers were sent is untouched.
@@ -368,7 +368,7 @@ test("signers saved for a draft do not land on an envelope that was sent meanwhi
         () => markSent(draft.envelopeId),
       ),
     ),
-    refusedWith(409, /Only draft envelopes/),
+    refusedWith(409, /Solo le bozze/),
   );
 
   assert.deepEqual(
@@ -397,7 +397,7 @@ test("sending with no email provider is refused as a setup state and leaves the 
         assert.ok(error instanceof EnvelopeMutationError);
         assert.equal(error.statusCode, 503);
         assert.match(error.message, /L'email non è ancora configurata/);
-        assert.match(error.message, /Settings, Organization/);
+        assert.match(error.message, /Impostazioni, Organizzazione/);
         return true;
       },
     );

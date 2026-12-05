@@ -515,7 +515,7 @@ test("sending invites only the first of a couple, under their own name", async (
 
   assert.ok(ownInvitation);
   assert.equal(more.length, 0);
-  assert.doesNotMatch(ownInvitation.subject, /^For /);
+  assert.doesNotMatch(ownInvitation.subject, /^Per /);
   assert.doesNotMatch(ownInvitation.text, /Questo link è riservato a/);
 
   const waiting = await database.query<{ hash: string | null; name: string }>(
@@ -595,7 +595,7 @@ test("emailed codes and reminders to a shared inbox say who each is for", async 
   const codes = await emailsTo(inbox, "signing_code");
 
   assert.equal(codes.length, 1);
-  assert.match(codes[0]!.subject, /^For Alex Lee: /);
+  assert.match(codes[0]!.subject, /^Per Alex Lee: /);
 
   assert.equal(
     await sendAutomaticEnvelopeReminder(envelope.envelopeId, { database }),

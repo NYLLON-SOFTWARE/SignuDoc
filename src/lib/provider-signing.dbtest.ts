@@ -602,7 +602,7 @@ test("two signers sign with qualified signatures, each in a revision of their ow
 
   assert.equal(
     detail?.signatureTypeLabel,
-    "Qualified electronic signatures through eID Easy",
+    "Firme elettroniche qualificate tramite eID Easy",
   );
   assert.ok(
     detail?.timeline.some(

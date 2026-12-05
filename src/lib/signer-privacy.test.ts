@@ -219,8 +219,11 @@ test("blank or unset organization name reads grammatically across all deployment
       notice.rights,
       /^Puoi chiedere all'organizzazione che gestisce questo sito una copia/,
     );
-    assert.doesNotMatch(notice.processors, /runs this site hosts this site/);
-    assert.doesNotMatch(notice.processors, /for The organization/);
+    assert.doesNotMatch(
+      notice.processors,
+      /gestisce questo sito ospita questo sito/,
+    );
+    assert.doesNotMatch(notice.processors, /per conto di l'organizzazione/i);
   }
 
   const localUnnamed = buildSignerPrivacyNotice(
