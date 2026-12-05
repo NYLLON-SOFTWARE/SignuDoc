@@ -200,11 +200,11 @@ test("voiding emails the current signer and those who already signed, not those 
   assert.equal(noticesTo(notices, waitingSigner.email).length, 0);
   assert.match(
     noticesTo(notices, signedSigner.email)[0]?.text ?? "",
-    /the document you signed will not be completed/,
+    /il documento che hai firmato non verrà completato/,
   );
   assert.doesNotMatch(
     noticesTo(notices, currentSigner.email)[0]?.text ?? "",
-    /the document you signed/,
+    /il documento che hai firmato/,
   );
 
   const auditEvents = await listAuditEventsForEnvelope(
@@ -269,8 +269,8 @@ test("voiding with no email provider is refused as a setup state and leaves the 
       (error: unknown) => {
         assert.ok(error instanceof EnvelopeMutationError);
         assert.equal(error.statusCode, 503);
-        assert.match(error.message, /Email is not set up yet/);
-        assert.match(error.message, /Settings, Organization/);
+        assert.match(error.message, /L'email non è ancora configurata/);
+        assert.match(error.message, /Impostazioni, Organizzazione/);
         return true;
       },
     );

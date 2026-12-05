@@ -173,12 +173,9 @@ test("each date field stamps the day, the day and time, or the time, in the sign
   assert.doesNotMatch(byId.get(ids.date)!.value!, /UTC/);
   assert.match(
     byId.get(ids.date_time)!.value!,
-    /, \d{1,2}:\d{2} [AP]M \(UTC\+05:30\)$/,
+    /, \d{2}:\d{2} \(UTC\+05:30\)$/,
   );
-  assert.match(
-    byId.get(ids.time)!.value!,
-    /^\d{1,2}:\d{2} [AP]M \(UTC\+05:30\)$/,
-  );
+  assert.match(byId.get(ids.time)!.value!, /^\d{2}:\d{2} \(UTC\+05:30\)$/);
 });
 
 test("only a date field takes a date format, and only a known one", async () => {

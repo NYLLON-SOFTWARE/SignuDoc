@@ -223,7 +223,7 @@ test("a link reopened after the envelope is completed says it is complete", asyn
   const reopened = await unavailableState(envelope.token);
 
   assert.equal(reopened.state, "completed");
-  assert.doesNotMatch(reopened.message, /new signing link|expired/i);
+  assert.doesNotMatch(reopened.message, /nuovo link di firma|scadut/i);
   assert.equal(await envelopeStatus(envelope.envelopeId), "completed");
 });
 

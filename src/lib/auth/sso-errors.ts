@@ -12,20 +12,20 @@ export function describeSsoError(
   switch (code) {
     case "signup_closed":
     case "signup_domain_not_allowed":
-      return "That address does not have an account here, and this site's sign-up rule does not let it make one. Ask an administrator.";
+      return "Questo indirizzo non ha un account qui e le regole di registrazione di questo sito non consentono di crearne uno. Rivolgiti a un amministratore.";
     case "access_denied":
-      return "Sign-in was cancelled.";
+      return "Accesso annullato.";
     case "email_not_found":
-      return "Your identity provider did not share an email address, so you could not be signed in. Ask your IT team to include the email claim.";
+      return "Il tuo provider di identità non ha condiviso un indirizzo email, quindi non è stato possibile farti accedere. Chiedi al tuo team IT di includere il claim email.";
     case "account_not_linked":
     case "unable_to_link_account":
     case "email_not_verified":
       return (options?.passwordSignIn ?? "on") === "on"
-        ? "An account with this address already exists here, and its email address must be confirmed before you can use single sign-on. Open your verification email to confirm your address, or log in with your password to send a fresh link, then try single sign-on again. If your address is already confirmed, ask an administrator."
-        : "An account with this address already exists here, and its email address must be confirmed before you can use single sign-on. Open your verification email to confirm your address, then try single sign-on again. If your address is already confirmed, ask an administrator.";
+        ? "Esiste già un account con questo indirizzo e il suo indirizzo email deve essere confermato prima di poter usare il single sign-on. Apri l'email di verifica per confermare il tuo indirizzo, oppure accedi con la tua password per ricevere un nuovo link, poi riprova il single sign-on. Se il tuo indirizzo è già confermato, rivolgiti a un amministratore."
+        : "Esiste già un account con questo indirizzo e il suo indirizzo email deve essere confermato prima di poter usare il single sign-on. Apri l'email di verifica per confermare il tuo indirizzo, poi riprova il single sign-on. Se il tuo indirizzo è già confermato, rivolgiti a un amministratore.";
     case "account_already_linked_to_different_user":
-      return "This sign-in is already tied to a different account here. Ask an administrator.";
+      return "Questo accesso è già collegato a un altro account qui. Rivolgiti a un amministratore.";
     default:
-      return "Single sign-on did not finish. Please try again.";
+      return "Il single sign-on non è stato completato. Riprova.";
   }
 }

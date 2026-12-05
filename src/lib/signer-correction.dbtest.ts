@@ -492,7 +492,7 @@ test("correcting a notified signer rotates the link and emails the new address",
   assert.equal(stored.email_code_sent_at, null);
 
   await assert.rejects(getSigningPayloadForToken(oldToken, { database }), {
-    message: "This link has expired.",
+    message: "Questo link è scaduto.",
     name: "SigningAccessError",
   });
   await assert.rejects(
@@ -525,17 +525,17 @@ test("correcting a notified signer rotates the link and emails the new address",
   assert.ok(
     detail?.timeline.some((item) =>
       item.description.includes(
-        "Signer email corrected from " +
-          `${signer.email} to riley.fixed@example.test`,
+        "Email del firmatario corretta da " +
+          `${signer.email} a riley.fixed@example.test`,
       ),
     ),
   );
 
   const csv = await exportEnvelopeAuditCsv(userId, envelopeId, database);
-  assert.match(csv.body, /Signer corrected/);
+  assert.match(csv.body, /Firmatario corretto/);
   assert.match(
     csv.body,
-    /Signer email corrected from .* to riley\.fixed@example\.test/,
+    /Email del firmatario corretta da .* a riley\.fixed@example\.test/,
   );
 });
 
@@ -698,8 +698,8 @@ test("a signer can be corrected to an address another signer has, under their ow
   assert.equal(sent.length, 1);
   assert.equal(sent[0]?.to, "Lee.Family@example.test");
   // The new invitation says who it is for, beside Sam's in the one inbox.
-  assert.match(sent[0]?.subject ?? "", /^For Alex Lee: /);
-  assert.match(sent[0]?.textBody ?? "", /This link is for Alex Lee only\./);
+  assert.match(sent[0]?.subject ?? "", /^Per Alex Lee: /);
+  assert.match(sent[0]?.textBody ?? "", /Questo link è riservato a Alex Lee\./);
 });
 
 test("a copy recipient's address is still refused", async () => {
@@ -748,7 +748,7 @@ test("a signed or declined signer cannot be corrected", async () => {
     (error: unknown) => {
       assert.ok(error instanceof EnvelopeMutationError);
       assert.equal(error.statusCode, 409);
-      assert.match(error.message, /already signed/);
+      assert.match(error.message, /già firmato/);
       return true;
     },
   );
@@ -757,7 +757,7 @@ test("a signed or declined signer cannot be corrected", async () => {
     (error: unknown) => {
       assert.ok(error instanceof EnvelopeMutationError);
       assert.equal(error.statusCode, 409);
-      assert.match(error.message, /already declined/);
+      assert.match(error.message, /già rifiutato/);
       return true;
     },
   );
@@ -802,7 +802,7 @@ test("draft, completed, declined and voided envelopes are refused", async () => 
       (error: unknown) => {
         assert.ok(error instanceof EnvelopeMutationError);
         assert.equal(error.statusCode, 409);
-        assert.match(error.message, /out for signature/);
+        assert.match(error.message, /in attesa di firma/);
         return true;
       },
     );
@@ -902,9 +902,9 @@ test("recipient certificates omit a correction's previous email", async () => {
   const { full, redacted } = await renderCorrectionCertificates(envelopeId);
 
   assert.ok(full.includes(previousEmail));
-  assert.ok(full.includes("Signer email corrected from"));
+  assert.ok(full.includes("Email del firmatario corretta da"));
   assert.ok(!redacted.includes(previousEmail));
-  assert.ok(redacted.includes("Signer email was corrected"));
+  assert.ok(redacted.includes("L'email del firmatario è stata corretta"));
 });
 
 test("the certificate credits consent recorded after a signer correction", async () => {
@@ -947,19 +947,18 @@ test("the certificate credits consent recorded after a signer correction", async
   await consent(match[1]!);
 
   const { full } = await renderCorrectionCertificates(envelopeId);
-  const signersSection = (full.split("Audit events")[0] ?? "").replace(
-    /\s+/g,
-    " ",
-  );
+  const signersSection = (
+    full.split("Eventi del registro di controllo")[0] ?? ""
+  ).replace(/\s+/g, " ");
   const compactSigners = signersSection.replaceAll(" ", "");
 
   assert.ok(
     compactSigners.includes(
-      `disclosure${ELECTRONIC_RECORDS_DISCLOSURE_VERSION}`,
+      `informativa${ELECTRONIC_RECORDS_DISCLOSURE_VERSION}`,
     ),
     signersSection,
   );
-  assert.ok(!compactSigners.includes("disclosureold-version"));
+  assert.ok(!compactSigners.includes("informativaold-version"));
 });
 
 test("an in-flight submit on the old link cannot finish after a correction", async () => {
@@ -1216,11 +1215,11 @@ test("a failed invitation does not undo a later correction of the same signer", 
   ]);
   assert.equal((await verifyAuditChain(envelopeId, database)).ok, true);
   const csv = await exportEnvelopeAuditCsv(userId, envelopeId, database);
-  assert.equal((csv.body.match(/Signer corrected/g) ?? []).length, 1);
+  assert.equal((csv.body.match(/Firmatario corretto/g) ?? []).length, 1);
   assert.match(
     csv.body,
     new RegExp(
-      `Signer email corrected from ${signer.email.replaceAll(".", "\\.")} to second@example\\.test`,
+      `Email del firmatario corretta da ${signer.email.replaceAll(".", "\\.")} a second@example\\.test`,
     ),
   );
 });
@@ -1341,15 +1340,14 @@ test("overlapping successful corrections record audit events in save order", asy
   await consent(match[1]!);
 
   const { full } = await renderCorrectionCertificates(envelopeId);
-  const signersSection = (full.split("Audit events")[0] ?? "").replace(
-    /\s+/g,
-    " ",
-  );
+  const signersSection = (
+    full.split("Eventi del registro di controllo")[0] ?? ""
+  ).replace(/\s+/g, " ");
   const compactSigners = signersSection.replaceAll(" ", "");
 
   assert.ok(
     compactSigners.includes(
-      `disclosure${ELECTRONIC_RECORDS_DISCLOSURE_VERSION}`,
+      `informativa${ELECTRONIC_RECORDS_DISCLOSURE_VERSION}`,
     ),
     signersSection,
   );
@@ -1396,7 +1394,7 @@ test("a failed invitation leaves no correction in the audit trail when a later e
   assert.equal((await verifyAuditChain(envelopeId, database)).ok, true);
 
   const csv = await exportEnvelopeAuditCsv(userId, envelopeId, database);
-  assert.doesNotMatch(csv.body, /Signer corrected/);
+  assert.doesNotMatch(csv.body, /Firmatario corretto/);
   assert.doesNotMatch(csv.body, /riley\.fixed@example\.test/);
 });
 
@@ -1461,13 +1459,12 @@ test("a failed invitation restores consent and keeps it on the certificate", asy
   assert.deepEqual(await auditEvents(envelopeId), ["consented", "viewed"]);
 
   const { full } = await renderCorrectionCertificates(envelopeId);
-  const signersSection = (full.split("Audit events")[0] ?? "").replace(
-    /\s+/g,
-    " ",
-  );
+  const signersSection = (
+    full.split("Eventi del registro di controllo")[0] ?? ""
+  ).replace(/\s+/g, " ");
   const compactSigners = signersSection.replaceAll(" ", "");
 
-  assert.ok(compactSigners.includes("disclosurekept-version"), signersSection);
+  assert.ok(compactSigners.includes("informativakept-version"), signersSection);
 });
 
 test("a missing email configuration rolls the correction back", async () => {

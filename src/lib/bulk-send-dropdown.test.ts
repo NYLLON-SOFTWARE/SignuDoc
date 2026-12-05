@@ -150,7 +150,7 @@ test("bulkSendFromTemplate refuses preview and confirm for an unreadable dropdow
     (error: unknown) =>
       error instanceof BulkSendError &&
       error.statusCode === 400 &&
-      /A dropdown for Signer on page 1 is too small to show its choices at a readable size/.test(
+      /Un elenco a discesa per Signer a pagina 1 è troppo piccolo per mostrare le opzioni in una dimensione leggibile/.test(
         error.message,
       ),
   );
@@ -176,7 +176,7 @@ test("bulkSendFromTemplate refuses preview and confirm for an unreadable dropdow
     (error: unknown) =>
       error instanceof BulkSendError &&
       error.statusCode === 400 &&
-      /A dropdown for Signer on page 1 is too small to show its choices at a readable size/.test(
+      /Un elenco a discesa per Signer a pagina 1 è troppo piccolo per mostrare le opzioni in una dimensione leggibile/.test(
         error.message,
       ),
   );

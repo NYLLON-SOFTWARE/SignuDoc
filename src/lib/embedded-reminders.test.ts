@@ -477,7 +477,7 @@ test("changeEnvelopeReminders refuses embedded envelopes with 409 while emailed 
     (error: unknown) =>
       error instanceof EnvelopeMutationError &&
       error.statusCode === 409 &&
-      /does not send automatic reminders/.test(error.message),
+      /non invia promemoria automatici/.test(error.message),
   );
   assert.equal(embedded.envelope.reminderIntervalDays, null);
 

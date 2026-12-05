@@ -27,14 +27,14 @@ export function TwoStepSetupRequired({ email }: { email: string }) {
   return (
     <div className="w-full max-w-[720px] space-y-5">
       <section className="panel space-y-3 p-8 sm:p-10">
-        <p className="section-eyebrow">One more step</p>
+        <p className="section-eyebrow">Ancora un passaggio</p>
         <h1 className="text-[clamp(1.875rem,4.5vw,2.375rem)] font-extrabold leading-[1.08] tracking-[-0.035em] text-(--fg)">
-          Set up two-step sign-in
+          Configura la verifica in due passaggi
         </h1>
         <p className="text-sm leading-6 text-(--secondary)">
-          Your organization requires two-step sign-in on {productName}. Set it
-          up for {email} to continue. It takes about a minute with an
-          authenticator app on your phone.
+          La tua organizzazione richiede la verifica in due passaggi su
+          {productName}. Configurala per {email} per continuare. Serve circa un
+          minuto con un&apos;app di autenticazione sul telefono.
         </p>
       </section>
 
@@ -46,7 +46,7 @@ export function TwoStepSetupRequired({ email }: { email: string }) {
         onClick={() => void signOut()}
         variant="ghost"
       >
-        Sign out
+        Esci
       </ShellButton>
     </div>
   );

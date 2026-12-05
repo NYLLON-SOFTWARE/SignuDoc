@@ -848,7 +848,7 @@ test("field save without expectedRevision overlapping signer removal fails clean
     (error: unknown) => {
       assert.ok(error instanceof EnvelopeMutationError);
       assert.equal(error.statusCode, 400);
-      assert.match(error.message, /existing signer/);
+      assert.match(error.message, /firmatario esistente/);
       return true;
     },
   );
@@ -999,7 +999,7 @@ test("changing a signer to an approver bumps fields_revision and refuses overlap
     (error: unknown) => {
       assert.ok(error instanceof EnvelopeMutationError);
       assert.equal(error.statusCode, 400);
-      assert.match(error.message, /Approvers/);
+      assert.match(error.message, /Gli approvatori/);
       return true;
     },
   );
@@ -1079,7 +1079,7 @@ test("uncontended field save keeps fields, advances fieldsRevision, and stale re
     (error: unknown) => {
       assert.ok(error instanceof EnvelopeMutationError);
       assert.equal(error.statusCode, 400);
-      assert.match(error.message, /existing signer/);
+      assert.match(error.message, /firmatario esistente/);
       return true;
     },
   );
@@ -1156,7 +1156,7 @@ test("stale signer save referencing a concurrently removed signer returns 409 in
     (error: unknown) => {
       assert.ok(error instanceof EnvelopeMutationError);
       assert.equal(error.statusCode, 409);
-      assert.match(error.message, /Reload the page/);
+      assert.match(error.message, /Ricarica la pagina/);
       return true;
     },
   );

@@ -86,7 +86,7 @@ export async function handleTeamChange(
     });
 
     return NextResponse.json(
-      { error: "That change could not be saved." },
+      { error: "Impossibile salvare la modifica." },
       { headers: noStore, status: 500 },
     );
   }

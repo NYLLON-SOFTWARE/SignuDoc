@@ -78,11 +78,11 @@ test("a deadline is written out in full, in UTC", () => {
   // 2027-01-15 08:00:00 UTC
   assert.equal(
     formatDeadline(1_800_000_000),
-    "January 15, 2027 at 8:00 AM UTC",
+    "15 gennaio 2027 alle ore 08:00 UTC",
   );
   assert.equal(
     buildDeadlineLine(1_800_000_000),
-    "This request expires on January 15, 2027 at 8:00 AM UTC.",
+    "Questa richiesta scade il 15 gennaio 2027 alle ore 08:00 UTC.",
   );
   assert.equal(buildDeadlineLine(null), null);
 });

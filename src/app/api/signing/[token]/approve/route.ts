@@ -89,7 +89,7 @@ export async function POST(request: Request, context: ApproveRouteContext) {
   } catch (error) {
     if (error instanceof ZodError) {
       return NextResponse.json(
-        { error: error.issues[0]?.message ?? "Invalid approval." },
+        { error: error.issues[0]?.message ?? "Approvazione non valida." },
         { headers: NO_STORE, status: 400 },
       );
     }
@@ -120,7 +120,7 @@ export async function POST(request: Request, context: ApproveRouteContext) {
     });
 
     return NextResponse.json(
-      { error: "Unable to record the approval." },
+      { error: "Impossibile registrare l'approvazione." },
       { headers: NO_STORE, status: 500 },
     );
   }

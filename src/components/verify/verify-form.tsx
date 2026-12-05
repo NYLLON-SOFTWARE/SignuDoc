@@ -53,13 +53,15 @@ export function VerifyForm() {
         (VerifyResult & { error?: string }) | null;
 
       if (!response.ok || !payload || typeof payload.match !== "boolean") {
-        setError(payload?.error ?? "The file could not be checked right now.");
+        setError(
+          payload?.error ?? "Al momento non è possibile verificare il file.",
+        );
         return;
       }
 
       setAnswer(payload);
     } catch {
-      setError("The file could not be read.");
+      setError("Impossibile leggere il file.");
     } finally {
       setIsChecking(false);
     }
@@ -69,14 +71,15 @@ export function VerifyForm() {
     <div className="space-y-6">
       <label className="block cursor-pointer rounded-[1.25rem] border-2 border-dashed border-(--border-strong) bg-(--surface) px-6 py-8 text-center transition hover:border-(--accent) hover:bg-(--accent-softer)">
         <span className="block text-[0.9375rem] font-bold text-(--fg)">
-          Choose a signed PDF or audit certificate
+          Scegli un PDF firmato o un certificato di controllo
         </span>
         <span className="mt-1 block text-sm text-(--secondary)">
-          The file stays on your device. Only its SHA-256 fingerprint is sent.
+          Il file resta sul tuo dispositivo. Viene inviata solo la sua impronta
+          SHA-256.
         </span>
         <input
           accept="application/pdf,.pdf"
-          aria-label="PDF to verify"
+          aria-label="PDF da verificare"
           className="mx-auto mt-4 block max-w-full text-sm text-(--secondary) file:mr-3 file:min-h-10 file:cursor-pointer file:rounded-xl file:border-0 file:bg-(--accent) file:px-4 file:text-sm file:font-bold file:text-white hover:file:bg-(--accent-hover)"
           // One file at a time, so a verdict cannot land on the wrong one.
           disabled={isChecking}
@@ -86,7 +89,7 @@ export function VerifyForm() {
       </label>
 
       <div aria-live="polite" className="space-y-3" role="status">
-        {isChecking ? <p>Checking {fileName}...</p> : null}
+        {isChecking ? <p>Verifica di {fileName} in corso...</p> : null}
         {error ? <p className="notice notice-danger">{error}</p> : null}
         {verdict ? (
           <div

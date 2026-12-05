@@ -53,7 +53,7 @@ test("a decline reason that is too long says so in plain words", () => {
   assert.equal(parsed.success, false);
   assert.equal(
     parsed.error?.issues[0]?.message,
-    "Keep the reason to 1,000 characters or fewer.",
+    "Il motivo può avere al massimo 1.000 caratteri.",
   );
   assert.equal(
     declineEnvelopeSchema.safeParse({ reason: "x".repeat(1000) }).success,

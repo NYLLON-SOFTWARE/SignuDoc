@@ -17,11 +17,17 @@ const failedCheck = (method: string) =>
 test("a failed Part 11 account check names the email and password (issue #230)", () => {
   assert.match(
     failedCheck("account"),
-    /^Wrong account email or password entered for /,
+    /^Email o password dell'account errate inserite per /,
   );
 });
 
 test("a failed code check still says a code was wrong", () => {
-  assert.match(failedCheck("access_code"), /^Wrong identity code entered for /);
-  assert.match(failedCheck("email_code"), /^Wrong identity code entered for /);
+  assert.match(
+    failedCheck("access_code"),
+    /^Codice di identità errato inserito per /,
+  );
+  assert.match(
+    failedCheck("email_code"),
+    /^Codice di identità errato inserito per /,
+  );
 });

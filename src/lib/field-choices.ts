@@ -13,7 +13,8 @@ export const MIN_FIELD_OPTIONS = 2;
 export const MAX_RADIO_GROUP_BUTTONS = 20;
 export const MAX_NUMBER_ENTRY_LENGTH = 40;
 
-export const NUMBER_ENTRY_MESSAGE = "Enter a number, such as 1250 or 12.5.";
+export const NUMBER_ENTRY_MESSAGE =
+  "Inserisci un numero, ad esempio 1250 o 12.5.";
 
 // Plain digits with an optional sign and decimal part, or the same with a
 // comma between every three digits. A comma used as a decimal mark ("12,5")
@@ -192,8 +193,8 @@ export function describeChoiceFieldProblem(
   signerName: string,
 ): string {
   return problem.kind === "dropdown_options"
-    ? `A dropdown for ${signerName} needs at least two choices. Select it and add them.`
-    : `A radio button for ${signerName} is on its own. Add another button to its group, or remove it.`;
+    ? `Un elenco a discesa di ${signerName} richiede almeno due opzioni. Selezionalo e aggiungile.`
+    : `Un pulsante di opzione di ${signerName} è da solo. Aggiungi un altro pulsante al suo gruppo oppure rimuovilo.`;
 }
 
 /**
@@ -226,7 +227,7 @@ export function countAnswerableFields<
 }
 
 export const DROPDOWN_ENTRY_MESSAGE =
-  "Choose one of the listed options in each dropdown.";
+  "Scegli una delle opzioni elencate in ogni elenco a discesa.";
 
 /**
  * What is wrong with what a signer entered in a number or dropdown field,

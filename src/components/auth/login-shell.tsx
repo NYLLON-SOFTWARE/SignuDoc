@@ -32,7 +32,7 @@ import {
 } from "@/components/ui/dialog";
 
 const verificationRequiredMessage =
-  "Verify your email before logging in. Check your inbox for a fresh link.";
+  "Verifica la tua email prima di accedere. Controlla la tua casella di posta: ti abbiamo inviato un nuovo link.";
 
 type AuthErrorLike = {
   code?: string;
@@ -141,7 +141,7 @@ function LiveLoginShell({
   const [errors, setErrors] = useState<LoginFormErrors>({});
   const [bannerMessage, setBannerMessage] = useState<string | null>(
     resetError === "INVALID_TOKEN"
-      ? "This reset link is invalid or has expired."
+      ? "Questo link di reimpostazione non è valido o è scaduto."
       : ssoError
         ? describeSsoError(ssoError, { passwordSignIn })
         : null,
@@ -227,11 +227,11 @@ function LiveLoginShell({
         const field = issue.path[0];
 
         if (field === "email") {
-          nextErrors.email = "Enter a valid email address";
+          nextErrors.email = "Inserisci un indirizzo email valido";
         }
 
         if (field === "password") {
-          nextErrors.password = "Enter your password";
+          nextErrors.password = "Inserisci la tua password";
         }
       }
 
@@ -263,7 +263,7 @@ function LiveLoginShell({
       ) {
         setBannerMessage(
           result.error.message ??
-            "Too many wrong passwords. Try again in 15 minutes.",
+            "Troppe password errate. Riprova tra 15 minuti.",
         );
       } else if (normalizedErrorMessage.includes("email not verified")) {
         setBannerMessage(verificationRequiredMessage);
@@ -277,8 +277,8 @@ function LiveLoginShell({
       } else {
         setBannerMessage(
           normalizedErrorMessage.includes("invalid email or password")
-            ? "Invalid email or password. Please try again."
-            : "Something went wrong. Please try again.",
+            ? "Email o password non validi. Riprova."
+            : "Si è verificato un errore. Riprova.",
         );
       }
       setIsSubmitting(false);
@@ -318,7 +318,7 @@ function LiveLoginShell({
         ...currentForgotPassword,
         bannerMessage: null,
         errors: {
-          email: "Enter a valid email address",
+          email: "Inserisci un indirizzo email valido",
         },
         successMessage: null,
         values: trimmedValues,
@@ -343,13 +343,13 @@ function LiveLoginShell({
     setForgotPassword((currentForgotPassword) => ({
       ...currentForgotPassword,
       bannerMessage: result.error
-        ? "We couldn't send the reset link. Please try again."
+        ? "Non è stato possibile inviare il link di reimpostazione. Riprova."
         : null,
       errors: {},
       isSubmitting: false,
       successMessage: result.error
         ? null
-        : "Check your email for a reset link.",
+        : "Controlla la tua email: ti abbiamo inviato un link di reimpostazione.",
     }));
   }
 
@@ -375,13 +375,19 @@ function LiveLoginShell({
       });
 
       if (!response.ok) {
-        setBannerMessage("We couldn't resend the verification email.");
+        setBannerMessage(
+          "Non è stato possibile inviare di nuovo l'email di verifica.",
+        );
         return;
       }
 
-      setBannerMessage("Verification email sent. Check your inbox.");
+      setBannerMessage(
+        "Email di verifica inviata. Controlla la tua casella di posta.",
+      );
     } catch {
-      setBannerMessage("We couldn't resend the verification email.");
+      setBannerMessage(
+        "Non è stato possibile inviare di nuovo l'email di verifica.",
+      );
     } finally {
       setIsResendingVerification(false);
     }
@@ -412,9 +418,9 @@ function LiveLoginShell({
       <section className="panel w-full max-w-[460px] p-8 sm:p-10">
         <div className="space-y-7">
           <div className="space-y-2">
-            <p className="section-eyebrow">Log in</p>
+            <p className="section-eyebrow">Accedi</p>
             <h1 className="text-[clamp(1.875rem,4.5vw,2.375rem)] font-extrabold leading-[1.08] tracking-[-0.035em] text-(--fg)">
-              Welcome back
+              Bentornato
             </h1>
           </div>
 
@@ -434,7 +440,7 @@ function LiveLoginShell({
 
           {sso && showPasswordForm ? (
             <p className="text-center text-xs font-semibold uppercase tracking-[0.12em] text-(--secondary)">
-              or
+              oppure
             </p>
           ) : null}
 
@@ -470,7 +476,7 @@ function LiveLoginShell({
                   loading={isSubmitting}
                   type="submit"
                 >
-                  {isSubmitting ? "Logging in..." : "Log in"}
+                  {isSubmitting ? "Accesso in corso..." : "Accedi"}
                 </ShellButton>
                 {showResendVerification ? (
                   <ShellButton
@@ -482,8 +488,8 @@ function LiveLoginShell({
                     variant="secondary"
                   >
                     {isResendingVerification
-                      ? "Sending..."
-                      : "Resend verification email"}
+                      ? "Invio in corso..."
+                      : "Invia di nuovo l'email di verifica"}
                   </ShellButton>
                 ) : null}
               </form>
@@ -494,7 +500,7 @@ function LiveLoginShell({
               onClick={() => setShowPasswordForm(true)}
               type="button"
             >
-              Sign in with a password instead
+              Accedi invece con una password
             </button>
           ) : null}
 
@@ -505,17 +511,17 @@ function LiveLoginShell({
                 onClick={openForgotPasswordModal}
                 type="button"
               >
-                Forgot your password?
+                Hai dimenticato la password?
               </button>
             ) : null}
             {signupAvailable ? (
               <p>
-                Don&apos;t have an account?{" "}
+                Non hai un account?{" "}
                 <Link
                   className="font-bold text-(--accent-ink) underline-offset-4 hover:underline"
                   href="/signup"
                 >
-                  Sign up
+                  Registrati
                 </Link>
               </p>
             ) : null}
@@ -573,10 +579,10 @@ function ForgotPasswordDialog({
       <DialogContent className="max-w-[560px] sm:p-8" showCloseButton={false}>
         <div className="space-y-6">
           <DialogHeader className="space-y-3">
-            <DialogTitle>Reset your password</DialogTitle>
+            <DialogTitle>Reimposta la password</DialogTitle>
             <DialogDescription className="max-w-[40ch]">
-              Enter the email address associated with your account and
-              we&apos;ll send you a reset link.
+              Inserisci l&apos;indirizzo email associato al tuo account e ti
+              invieremo un link di reimpostazione.
             </DialogDescription>
           </DialogHeader>
 
@@ -613,14 +619,16 @@ function ForgotPasswordDialog({
                 type="button"
                 variant="secondary"
               >
-                Cancel
+                Annulla
               </ShellButton>
               <ShellButton
                 disabled={isSubmitting}
                 loading={isSubmitting}
                 type="submit"
               >
-                {isSubmitting ? "Sending..." : "Send reset link"}
+                {isSubmitting
+                  ? "Invio in corso..."
+                  : "Invia link di reimpostazione"}
               </ShellButton>
             </div>
           </form>
@@ -674,16 +682,16 @@ function ResetPasswordCard({ resetToken }: { resetToken: string }) {
 
       setError(
         normalizedErrorMessage.includes("invalid token")
-          ? "This reset link is invalid or has expired."
+          ? "Questo link di reimpostazione non è valido o è scaduto."
           : (describePasswordRefusal(result.error) ??
-              "Something went wrong. Please try again."),
+              "Si è verificato un errore. Riprova."),
       );
       setIsSubmitting(false);
       return;
     }
 
     setSuccessMessage(
-      "Your password has been reset. Log in with your new password.",
+      "La tua password è stata reimpostata. Accedi con la nuova password.",
     );
     setIsSubmitting(false);
   }
@@ -694,9 +702,9 @@ function ResetPasswordCard({ resetToken }: { resetToken: string }) {
     <section className="panel w-full max-w-[440px] p-8 sm:p-10">
       <div className="space-y-8">
         <div className="space-y-2">
-          <p className="section-eyebrow">Reset password</p>
+          <p className="section-eyebrow">Reimposta password</p>
           <h1 className="text-[clamp(1.875rem,4.5vw,2.375rem)] font-extrabold leading-[1.08] tracking-[-0.035em] text-(--fg)">
-            Create a new password
+            Crea una nuova password
           </h1>
         </div>
 
@@ -717,8 +725,8 @@ function ResetPasswordCard({ resetToken }: { resetToken: string }) {
             autoComplete="new-password"
             disabled={formLocked}
             error={error ?? undefined}
-            helper="Must be at least 15 characters"
-            label="New password"
+            helper="Almeno 15 caratteri"
+            label="Nuova password"
             name="reset-password"
             onChange={(event) => {
               setPassword(event.target.value);
@@ -735,7 +743,7 @@ function ResetPasswordCard({ resetToken }: { resetToken: string }) {
             loading={isSubmitting}
             type="submit"
           >
-            {isSubmitting ? "Updating password..." : "Update password"}
+            {isSubmitting ? "Aggiornamento password..." : "Aggiorna password"}
           </ShellButton>
         </form>
       </div>
@@ -765,12 +773,14 @@ function SecondStepCard({ onRestart, onSignedIn }: SecondStepCardProps) {
     const trimmed = code.replace(/\s+/g, "");
 
     if (!useBackupCode && !/^\d{6}$/.test(trimmed)) {
-      setError("Enter the 6-digit code your authenticator app shows.");
+      setError(
+        "Inserisci il codice a 6 cifre mostrato dalla tua app di autenticazione.",
+      );
       return;
     }
 
     if (useBackupCode && trimmed.length === 0) {
-      setError("Enter one of your backup codes.");
+      setError("Inserisci uno dei tuoi codici di backup.");
       return;
     }
 
@@ -802,28 +812,30 @@ function SecondStepCard({ onRestart, onSignedIn }: SecondStepCardProps) {
       switch (payload?.code) {
         case "INVALID_CODE":
           setError(
-            "That code is not right. Check the time on your phone and try the newest code.",
+            "Il codice non è corretto. Controlla l'ora del telefono e prova con il codice più recente.",
           );
           break;
         case "INVALID_BACKUP_CODE":
-          setError("That backup code is not right, or it was used before.");
+          setError("Il codice di backup non è corretto o è già stato usato.");
           break;
         case "ACCOUNT_TEMPORARILY_LOCKED":
           setError(
-            "Too many wrong codes. Two-step sign-in is locked for 15 minutes.",
+            "Troppi codici errati. L'accesso con verifica in due passaggi è bloccato per 15 minuti.",
           );
           break;
         case "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE":
-          onRestart("Too many wrong codes. Log in again to get a new try.");
+          onRestart(
+            "Troppi codici errati. Accedi di nuovo per avere un altro tentativo.",
+          );
           return;
         case "INVALID_TWO_FACTOR_COOKIE":
-          onRestart("That took too long. Log in again.");
+          onRestart("Hai impiegato troppo tempo. Accedi di nuovo.");
           return;
         default:
-          setError("Something went wrong. Please try again.");
+          setError("Si è verificato un errore. Riprova.");
       }
     } catch {
-      setError("Something went wrong. Please try again.");
+      setError("Si è verificato un errore. Riprova.");
     } finally {
       setIsSubmitting(false);
     }
@@ -833,14 +845,16 @@ function SecondStepCard({ onRestart, onSignedIn }: SecondStepCardProps) {
     <section className="panel w-full max-w-[460px] p-8 sm:p-10">
       <div className="space-y-7">
         <div className="space-y-2">
-          <p className="section-eyebrow">Two-step sign-in</p>
+          <p className="section-eyebrow">Verifica in due passaggi</p>
           <h1 className="text-[clamp(1.875rem,4.5vw,2.375rem)] font-extrabold leading-[1.08] tracking-[-0.035em] text-(--fg)">
-            {useBackupCode ? "Enter a backup code" : "Enter your code"}
+            {useBackupCode
+              ? "Inserisci un codice di backup"
+              : "Inserisci il codice"}
           </h1>
           <p className="text-sm leading-6 text-(--secondary)">
             {useBackupCode
-              ? "Each backup code works once."
-              : "Open your authenticator app and enter the 6-digit code it shows."}
+              ? "Ogni codice di backup può essere usato una sola volta."
+              : "Apri la tua app di autenticazione e inserisci il codice a 6 cifre che mostra."}
           </p>
         </div>
 
@@ -854,7 +868,7 @@ function SecondStepCard({ onRestart, onSignedIn }: SecondStepCardProps) {
           <FieldShell
             autoComplete="one-time-code"
             disabled={isSubmitting}
-            label={useBackupCode ? "Backup code" : "6-digit code"}
+            label={useBackupCode ? "Codice di backup" : "Codice a 6 cifre"}
             name="second-step-code"
             onChange={(event) => {
               setCode(event.target.value);
@@ -869,7 +883,7 @@ function SecondStepCard({ onRestart, onSignedIn }: SecondStepCardProps) {
             loading={isSubmitting}
             type="submit"
           >
-            {isSubmitting ? "Checking..." : "Continue"}
+            {isSubmitting ? "Verifica in corso..." : "Continua"}
           </ShellButton>
         </form>
 
@@ -884,8 +898,8 @@ function SecondStepCard({ onRestart, onSignedIn }: SecondStepCardProps) {
             type="button"
           >
             {useBackupCode
-              ? "Use a code from your app instead"
-              : "Lost your phone? Use a backup code"}
+              ? "Usa invece un codice dalla tua app"
+              : "Hai perso il telefono? Usa un codice di backup"}
           </button>
         </div>
       </div>

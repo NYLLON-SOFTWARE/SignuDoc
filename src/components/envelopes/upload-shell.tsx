@@ -38,7 +38,7 @@ import {
   validateEnvelopeTitle,
 } from "@/lib/upload-validation";
 
-const envelopeSteps = ["Upload", "Signers", "Place fields", "Review"];
+const envelopeSteps = ["Carica", "Firmatari", "Posiziona i campi", "Rivedi"];
 const MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024;
 
 type UploadErrorCode = "invalid-type" | "preview-unavailable" | "too-large";
@@ -50,9 +50,9 @@ type UploadSummary = {
 };
 
 const errorMessageMap: Record<UploadErrorCode, string> = {
-  "invalid-type": "Only PDF files are supported. Please upload a valid PDF.",
+  "invalid-type": "Sono supportati solo file PDF. Carica un PDF valido.",
   "preview-unavailable": PREVIEW_UNAVAILABLE_MESSAGE,
-  "too-large": "This file exceeds the 20 MB limit.",
+  "too-large": "Il file supera il limite di 20 MB.",
 };
 
 function formatFileSize(sizeInBytes: number) {
@@ -120,11 +120,11 @@ function UploadShellLayout({
       <PageHeader
         action={
           <Link className="btn-quiet min-h-11 px-4" href="/templates">
-            Start from a template
+            Parti da un modello
           </Link>
         }
-        description="Step 1 of 4 - Upload document"
-        title="New envelope"
+        description="Passaggio 1 di 4 - Carica il documento"
+        title="Nuova busta"
       />
 
       <StepIndicator current={1} steps={envelopeSteps} />
@@ -139,18 +139,18 @@ function UploadShellLayout({
             disabled={isBusy}
             error={titleError ?? undefined}
             helper={titleHelper ?? undefined}
-            label="Envelope title"
+            label="Titolo della busta"
             maxLength={ENVELOPE_TITLE_MAX_LENGTH}
             name="envelope-title"
             onChange={onTitleChange}
-            placeholder="e.g., NDA - Client Bravo"
+            placeholder="es. NDA - Client Bravo"
             readOnly={false}
             value={title}
           />
 
           <div
             aria-busy={isBusy}
-            aria-label="Document upload dropzone"
+            aria-label="Area di caricamento del documento"
             className={cn(
               "cursor-pointer rounded-[1.25rem] border-2 border-dashed px-6 py-10 text-center transition sm:px-10 sm:py-12",
               dropzoneClasses,
@@ -167,7 +167,7 @@ function UploadShellLayout({
               {isBusy ? (
                 <>
                   <div
-                    aria-label="Upload progress"
+                    aria-label="Avanzamento del caricamento"
                     className="h-2 w-full max-w-sm overflow-hidden rounded-full bg-white"
                     role="progressbar"
                   >
@@ -175,10 +175,11 @@ function UploadShellLayout({
                   </div>
                   <div className="space-y-1.5">
                     <p className="text-lg font-bold tracking-[-0.02em] text-(--fg)">
-                      Uploading...
+                      Caricamento in corso...
                     </p>
                     <p className="text-sm leading-6 text-(--secondary)">
-                      Validating the PDF before you continue to signer setup.
+                      Verifica del PDF prima di passare alla configurazione dei
+                      firmatari.
                     </p>
                   </div>
                 </>
@@ -193,17 +194,17 @@ function UploadShellLayout({
                   </span>
                   <div className="space-y-1.5">
                     <p className="text-lg font-bold tracking-[-0.02em] text-(--fg)">
-                      Drag and drop your PDF here
+                      Trascina qui il tuo PDF
                     </p>
                     <p className="text-sm text-(--secondary)">
-                      or{" "}
+                      oppure{" "}
                       <span className="font-bold text-(--accent-ink) underline decoration-[rgb(var(--accent-rgb)/0.35)] underline-offset-4">
-                        click to browse
+                        clicca per sfogliare
                       </span>
                     </p>
                   </div>
                   <p className="text-[0.8125rem] font-medium text-(--tertiary)">
-                    PDF only - 20 MB max
+                    Solo PDF - max 20 MB
                   </p>
                 </>
               )}
@@ -252,7 +253,7 @@ function UploadShellLayout({
                 type="button"
                 variant="outline"
               >
-                Remove
+                Rimuovi
               </Button>
             </section>
           ) : null}
@@ -263,7 +264,7 @@ function UploadShellLayout({
               loading={isSubmitting}
               onClick={onContinue}
             >
-              Next -&gt;
+              Avanti -&gt;
             </ShellButton>
           </div>
         </div>
@@ -390,8 +391,8 @@ export function UploadShell({ directUploadPrefix = null }: UploadShellProps) {
         data: null,
         error:
           payload && typeof payload === "object" && "error" in payload
-            ? (payload.error ?? "Something went wrong. Please try again.")
-            : "Something went wrong. Please try again.",
+            ? (payload.error ?? "Si è verificato un errore. Riprova.")
+            : "Si è verificato un errore. Riprova.",
       };
     }
 
@@ -567,7 +568,7 @@ export function UploadShell({ directUploadPrefix = null }: UploadShellProps) {
         router.push(redirectPath);
       });
     } catch {
-      setErrorMessage("Something went wrong. Please try again.");
+      setErrorMessage("Si è verificato un errore. Riprova.");
       setIsCreatingDraft(false);
     }
   }
@@ -603,7 +604,7 @@ export function UploadShell({ directUploadPrefix = null }: UploadShellProps) {
     >
       <input
         accept=".pdf,application/pdf"
-        aria-label="Upload PDF"
+        aria-label="Carica PDF"
         className="sr-only"
         onChange={handleInputChange}
         ref={fileInputRef}

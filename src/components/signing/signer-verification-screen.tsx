@@ -12,17 +12,19 @@ type Method = SigningVerificationState["required"][number];
 
 const METHOD_COPY: Record<Method, { helper: string; label: string }> = {
   access_code: {
-    helper: "The sender gave you this code separately, for example by phone.",
-    label: "Access code",
+    helper:
+      "Il mittente ti ha comunicato questo codice separatamente, ad esempio per telefono.",
+    label: "Codice di accesso",
   },
   account: {
     helper:
-      "This document is signed with your own account here. Enter the password you sign in with.",
+      "Questo documento si firma con il tuo account su questo sito. Inserisci la password che usi per accedere.",
     label: "Password",
   },
   email_code: {
-    helper: "We email a 6-digit code to the address this document was sent to.",
-    label: "Code from your email",
+    helper:
+      "Inviamo un codice di 6 cifre all'indirizzo email a cui è stato inviato questo documento.",
+    label: "Codice ricevuto via email",
   },
 };
 
@@ -39,7 +41,7 @@ export function SignerVerificationScreen({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(
     state.emailCodeSentAt && method === "email_code"
-      ? `A code was sent to ${state.maskedEmail}.`
+      ? `È stato inviato un codice a ${state.maskedEmail}.`
       : null,
   );
   const [isChecking, setIsChecking] = useState(false);
@@ -68,7 +70,10 @@ export function SignerVerificationScreen({
       } | null;
 
       if (!response.ok) {
-        setError(payload?.error ?? "The code could not be sent right now.");
+        setError(
+          payload?.error ??
+            "Al momento non è stato possibile inviare il codice.",
+        );
         return;
       }
 
@@ -76,7 +81,7 @@ export function SignerVerificationScreen({
 
       if (payload?.sent === false) {
         setNotice(
-          `A code was already sent to ${maskedEmail} less than a minute ago, so no new email went out. Use that code, or send a new one when the countdown on the button ends.`,
+          `Meno di un minuto fa è già stato inviato un codice a ${maskedEmail}, quindi non è partita una nuova email. Usa quel codice oppure richiedine uno nuovo al termine del conto alla rovescia sul pulsante.`,
         );
         const seconds = Math.max(1, Math.ceil(payload.retryAfterSeconds ?? 60));
 
@@ -87,11 +92,11 @@ export function SignerVerificationScreen({
 
       setNotice(
         notice
-          ? `A new code was sent to ${maskedEmail}.`
-          : `A code was sent to ${maskedEmail}.`,
+          ? `È stato inviato un nuovo codice a ${maskedEmail}.`
+          : `È stato inviato un codice a ${maskedEmail}.`,
       );
     } catch {
-      setError("The code could not be sent right now.");
+      setError("Al momento non è stato possibile inviare il codice.");
     } finally {
       setIsSending(false);
     }
@@ -117,7 +122,10 @@ export function SignerVerificationScreen({
       } | null;
 
       if (!response.ok) {
-        setError(payload?.error ?? "The code could not be checked right now.");
+        setError(
+          payload?.error ??
+            "Al momento non è stato possibile verificare il codice.",
+        );
         return;
       }
 
@@ -125,7 +133,7 @@ export function SignerVerificationScreen({
       // document.
       window.location.reload();
     } catch {
-      setError("The code could not be checked right now.");
+      setError("Al momento non è stato possibile verificare il codice.");
     } finally {
       setIsChecking(false);
     }
@@ -149,7 +157,7 @@ export function SignerVerificationScreen({
       setResendAt(null);
       setResendWait(0);
       setNotice(
-        `A code was sent to ${state.maskedEmail}. If it has not arrived, you can send a new one now.`,
+        `È stato inviato un codice a ${state.maskedEmail}. Se non è arrivato, ora puoi richiederne uno nuovo.`,
       );
     }
 
@@ -185,21 +193,21 @@ export function SignerVerificationScreen({
             <ShieldCheckIcon className="size-6" strokeWidth={2.2} />
           </span>
           <h1 className="mt-6 text-[clamp(1.625rem,4vw,2rem)] font-extrabold leading-tight tracking-[-0.03em] text-(--fg)">
-            Confirm it&apos;s you
+            Conferma la tua identità
           </h1>
           <p className="mt-3 text-base leading-7 text-(--secondary)">
-            {state.senderName} asked for a check before you open &ldquo;
-            {state.envelopeTitle}&rdquo;.
+            {state.senderName} ha richiesto una verifica prima che tu apra
+            &ldquo;{state.envelopeTitle}&rdquo;.
             {state.required.length > 1
-              ? ` Step ${String(step)} of ${String(state.required.length)}.`
+              ? ` Passaggio ${String(step)} di ${String(state.required.length)}.`
               : ""}
           </p>
           <form className="mt-8 grid gap-5" onSubmit={handleSubmit}>
             {method === "account" ? (
               <FieldShell
                 autoComplete="username"
-                helper={`The address this document was sent to (${state.maskedEmail}).`}
-                label="Email address"
+                helper={`L'indirizzo a cui è stato inviato questo documento (${state.maskedEmail}).`}
+                label="Indirizzo email"
                 name="signer-email"
                 onChange={(event) => setEmail(event.target.value)}
                 readOnly={false}
@@ -240,7 +248,7 @@ export function SignerVerificationScreen({
                 loading={isChecking}
                 type="submit"
               >
-                Continue
+                Continua
               </ShellButton>
               {method === "email_code" ? (
                 <ShellButton
@@ -250,10 +258,10 @@ export function SignerVerificationScreen({
                   variant="secondary"
                 >
                   {!notice
-                    ? "Email me a code"
+                    ? "Inviami un codice via email"
                     : resendWait > 0
-                      ? `Send a new code in ${String(resendWait)}s`
-                      : "Send a new code"}
+                      ? `Invia un nuovo codice tra ${String(resendWait)} s`
+                      : "Invia un nuovo codice"}
                 </ShellButton>
               ) : null}
             </div>

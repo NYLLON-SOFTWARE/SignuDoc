@@ -195,7 +195,7 @@ function parseEmail(email: unknown): string {
   const parsed = emailSchema.safeParse(email);
 
   if (!parsed.success) {
-    throw new SignerDataError("Enter the signer's email address.");
+    throw new SignerDataError("Inserisci l'indirizzo email del firmatario.");
   }
 
   return parsed.data.toLowerCase();
@@ -476,7 +476,7 @@ export async function exportSignerData(
     envelopes,
     exportedAt: new Date().toISOString(),
     fields,
-    note: "Signed PDFs and audit certificates are not included here. Download them from each envelope, or ask the sender.",
+    note: "I PDF firmati e i certificati di controllo non sono inclusi qui. Scaricali da ciascuna busta oppure chiedili al mittente.",
     webhookDeliveries,
   };
 }
@@ -509,7 +509,7 @@ export async function eraseSignerData(
     confirmation.trim().toLowerCase() !== email
   ) {
     throw new SignerDataError(
-      "Type the signer's email address again to confirm.",
+      "Digita di nuovo l'indirizzo email del firmatario per confermare.",
     );
   }
 

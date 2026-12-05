@@ -55,7 +55,10 @@ export async function POST(request: Request, context: UseTemplateRouteContext) {
   } catch (error) {
     if (error instanceof ZodError) {
       return NextResponse.json(
-        { error: error.issues[0]?.message ?? "Invalid template request." },
+        {
+          error:
+            error.issues[0]?.message ?? "Richiesta non valida per il modello.",
+        },
         { status: 400 },
       );
     }
@@ -83,7 +86,7 @@ export async function POST(request: Request, context: UseTemplateRouteContext) {
     });
 
     return NextResponse.json(
-      { error: "Unable to start an envelope from this template." },
+      { error: "Impossibile creare una busta da questo modello." },
       { status: 500 },
     );
   }

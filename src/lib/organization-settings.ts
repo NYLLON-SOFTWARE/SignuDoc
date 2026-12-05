@@ -35,7 +35,7 @@ export class OrganizationSettingsError extends Error {
   readonly fieldErrors: Partial<Record<OrganizationSettingsField, string>>;
 
   constructor(fieldErrors: Partial<Record<OrganizationSettingsField, string>>) {
-    super("Check the highlighted fields.");
+    super("Controlla i campi evidenziati.");
     this.name = "OrganizationSettingsError";
     this.fieldErrors = fieldErrors;
   }
@@ -136,7 +136,7 @@ const optionalBrandColor = z.preprocess(
       const color = normalizeBrandColor(value);
 
       if (!color) {
-        context.addIssue({ code: "custom", message: "Not a color" });
+        context.addIssue({ code: "custom", message: "Colore non valido" });
 
         return z.NEVER;
       }
@@ -171,16 +171,20 @@ const organizationSettingsSchema = z.object({
 });
 
 const FIELD_MESSAGES: Record<OrganizationSettingsField, string> = {
-  allowedEmailDomains: "Enter one or more domains, such as yourcompany.com",
-  brandColor: "Enter a color as six letters and digits, such as #1a73e8",
-  consentDisclosure: "Enter the words signers should read, or leave this empty",
-  organizationName: "Enter the name of your organization",
-  privacyUrl: "Enter a full web address starting with https://",
-  retentionDays: "Enter a number of days, 30 or more, or leave this empty",
-  senderAddress: "Enter a valid email address, or leave this empty",
-  signupMode: "Choose who can create an account",
-  supportAddress: "Enter an email address people can write to for help",
-  termsUrl: "Enter a full web address starting with https://",
+  allowedEmailDomains: "Inserisci uno o più domini, ad esempio yourcompany.com",
+  brandColor:
+    "Inserisci un colore con sei caratteri tra lettere e cifre, ad esempio #1a73e8",
+  consentDisclosure:
+    "Inserisci il testo che i firmatari devono leggere, oppure lascia vuoto",
+  organizationName: "Inserisci il nome della tua organizzazione",
+  privacyUrl: "Inserisci un indirizzo web completo che inizi con https://",
+  retentionDays:
+    "Inserisci un numero di giorni pari o superiore a 30, oppure lascia vuoto",
+  senderAddress: "Inserisci un indirizzo email valido, oppure lascia vuoto",
+  signupMode: "Scegli chi può creare un account",
+  supportAddress:
+    "Inserisci un indirizzo email a cui scrivere per ricevere assistenza",
+  termsUrl: "Inserisci un indirizzo web completo che inizi con https://",
 };
 
 /**
@@ -218,7 +222,7 @@ function withoutLockedFields(
 }
 
 export const CONSENT_DISCLOSURE_NOTICE_REQUIRED =
-  'Read the notice about changing what signers agree to, and press "I agree", before saving your own words.';
+  "Prima di salvare il tuo testo, leggi l'avviso sulla modifica di ciò che accettano i firmatari e confermalo.";
 
 /**
  * Whether a save puts the administrator's own words in place of what
@@ -279,7 +283,7 @@ export async function updateOrganizationSettings(
   );
 
   if (invalid.length > 0) {
-    fieldErrors.allowedEmailDomains = `Not a domain: ${invalid.slice(0, 3).join(", ")}`;
+    fieldErrors.allowedEmailDomains = `Dominio non valido: ${invalid.slice(0, 3).join(", ")}`;
   } else if (domainRule && domains.length === 0) {
     fieldErrors.allowedEmailDomains = FIELD_MESSAGES.allowedEmailDomains;
   }
@@ -305,7 +309,7 @@ export async function updateOrganizationSettings(
   // Part 11 records are never deleted on a timer.
   if (current.part11Mode && input.retentionDays !== null) {
     fieldErrors.retentionDays =
-      "Part 11 mode is on, so finished envelopes are kept until you delete them. Leave this empty.";
+      "La modalità Part 11 è attiva, quindi le buste completate vengono conservate finché non le elimini. Lascia vuoto questo campo.";
   }
 
   if (Object.keys(fieldErrors).length > 0) {

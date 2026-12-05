@@ -24,5 +24,7 @@ export function getMaxSignersPerEnvelope(env: EnvSource = process.env): number {
 }
 
 export function describeSignerLimit(limit: number): string {
-  return `An envelope can have at most ${String(limit)} ${limit === 1 ? "signer" : "signers"}.`;
+  return limit === 1
+    ? "Una busta può avere al massimo 1 firmatario."
+    : `Una busta può avere al massimo ${String(limit)} firmatari.`;
 }

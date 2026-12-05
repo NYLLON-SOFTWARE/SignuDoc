@@ -23,14 +23,17 @@ test("a drawn signature of ordinary size is accepted", () => {
 });
 
 test("a drawn signature that declares a huge canvas is refused", () => {
-  assert.throws(() => parsePngDataUrl(pngDataUrl(60000, 60000)), /too large/);
-  assert.throws(() => parsePngDataUrl(pngDataUrl(4000, 4000)), /too large/);
-  assert.throws(() => parsePngDataUrl(pngDataUrl(0, 10)), /too large/);
+  assert.throws(
+    () => parsePngDataUrl(pngDataUrl(60000, 60000)),
+    /troppo grandi/,
+  );
+  assert.throws(() => parsePngDataUrl(pngDataUrl(4000, 4000)), /troppo grandi/);
+  assert.throws(() => parsePngDataUrl(pngDataUrl(0, 10)), /troppo grandi/);
 });
 
 test("a drawn signature that is not a real PNG is refused", () => {
   assert.throws(
     () => parsePngDataUrl(pngDataUrl(100, 100, false)),
-    /PNG images/,
+    /immagini PNG/,
   );
 });

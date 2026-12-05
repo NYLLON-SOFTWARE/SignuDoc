@@ -11,7 +11,8 @@ import {
   unixTimestampSchema,
 } from "./common.ts";
 
-export const accountClosureConfirmationPhrase = "close my account" as const;
+export const accountClosureConfirmationPhrase =
+  "chiudi il mio account" as const;
 
 // Passwords are never trimmed: leading and trailing spaces are valid
 // characters and must reach Better Auth verbatim on sign-up, sign-in,

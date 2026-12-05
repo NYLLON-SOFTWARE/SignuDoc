@@ -255,7 +255,7 @@ test("a PNG that would inflate past the pixel limit is refused", () => {
         }),
       ),
     (error: unknown) =>
-      error instanceof BrandLogoError && /too many pixels/.test(error.message),
+      error instanceof BrandLogoError && /troppi pixel/.test(error.message),
   );
 });
 

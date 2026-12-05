@@ -33,7 +33,7 @@ function failure(request: Request, error: unknown, userId: string) {
   });
 
   return NextResponse.json(
-    { error: "Email setup could not be checked. Please try again." },
+    { error: "Impossibile verificare la configurazione email. Riprova." },
     { status: 500 },
   );
 }
@@ -76,7 +76,7 @@ export async function POST(request: Request) {
   const parsed = actionSchema.safeParse(await request.json().catch(() => null));
 
   if (!parsed.success) {
-    return NextResponse.json({ error: "Unknown action." }, { status: 400 });
+    return NextResponse.json({ error: "Azione sconosciuta." }, { status: 400 });
   }
 
   try {

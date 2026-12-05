@@ -411,7 +411,10 @@ test("someone with an unconfirmed password account stays signed out on SSO until
 
   assert.equal(errorCode, "account_not_linked");
   assert.equal(await sessionUser(auth, refused.cookies), null);
-  assert.match(describeSsoError(errorCode), /email address must be confirmed/i);
+  assert.match(
+    describeSsoError(errorCode),
+    /indirizzo email deve essere confermato/i,
+  );
   assert.notEqual(
     describeSsoError(errorCode),
     "Single sign-on did not finish. Please try again.",

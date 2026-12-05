@@ -28,21 +28,21 @@ test("the hosted service links to its own terms, privacy and contact pages", () 
     [
       "Hello",
       "",
-      "Terms of Service:",
+      "Termini di servizio:",
       "https://sign.acme.com/terms",
       "",
-      "Privacy Policy:",
+      "Informativa sulla privacy:",
       "https://sign.acme.com/privacy",
       "",
-      "Contact:",
+      "Contatti:",
       "https://sign.acme.com/contact",
     ].join("\n"),
   );
   assert.match(
     result.htmlBody,
-    /<a href="https:\/\/sign\.acme\.com\/terms">Terms of Service<\/a>/,
+    /<a href="https:\/\/sign\.acme\.com\/terms">Termini di servizio<\/a>/,
   );
-  assert.doesNotMatch(result.textBody, /Sent by|Sent using/);
+  assert.doesNotMatch(result.textBody, /Inviato da|Inviato con/);
 });
 
 test("a neutral install with nothing else set links its signer privacy notice and says who sent the message", () => {
@@ -53,10 +53,10 @@ test("a neutral install with nothing else set links its signer privacy notice an
     [
       "Hello",
       "",
-      "Privacy notice:",
+      "Avviso sulla privacy:",
       "https://sign.acme.com/signer-privacy",
       "",
-      "Sent by Acme Corp using SignuDoc.",
+      "Inviato da Acme Corp con SignuDoc.",
     ].join("\n"),
   );
 });
@@ -78,15 +78,15 @@ test("a neutral install links to the organization's own pages and support addres
     [
       "Hello",
       "",
-      "Terms of Service:",
+      "Termini di servizio:",
       "https://acme.com/terms",
       "",
-      "Privacy Policy:",
+      "Informativa sulla privacy:",
       "https://acme.com/privacy",
       "",
-      "Questions? Contact help@acme.com.",
+      "Domande? Scrivi a help@acme.com.",
       "",
-      "Sent by Acme Corp using SignuDoc.",
+      "Inviato da Acme Corp con SignuDoc.",
     ].join("\n"),
   );
   assert.match(
@@ -102,7 +102,7 @@ test("an install that has not been named yet does not invent a name", () => {
     env,
   );
 
-  assert.match(result.textBody, /\n\nSent using SignuDoc\.$/);
+  assert.match(result.textBody, /\n\nInviato con SignuDoc\.$/);
   assert.doesNotMatch(result.textBody, /Acme/);
 });
 
@@ -117,11 +117,11 @@ test("the organization's name and links are escaped in the HTML part", () => {
     env,
   );
 
-  assert.match(result.htmlBody, /Sent by Harbour &amp; &lt;Finch&gt; using/);
+  assert.match(result.htmlBody, /Inviato da Harbour &amp; &lt;Finch&gt; con/);
   assert.doesNotMatch(result.htmlBody, /<Finch>/);
   assert.doesNotMatch(result.htmlBody, /b="2"/);
   // The plain-text part is not HTML and carries the name as it is.
-  assert.match(result.textBody, /Sent by Harbour & <Finch> using SignuDoc\./);
+  assert.match(result.textBody, /Inviato da Harbour & <Finch> con SignuDoc\./);
 });
 
 test("a neutral install with no links does not need to know its own URL", () => {

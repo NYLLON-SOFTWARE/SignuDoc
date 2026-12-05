@@ -2,10 +2,10 @@
 // Kept apart from the upload page so it can be tested without a browser.
 
 export const LOCKED_PDF_MESSAGE =
-  "This PDF is password-protected or encrypted. Please upload an unlocked PDF.";
+  "Questo PDF è protetto da password o crittografato. Carica un PDF non protetto.";
 
 export const PREVIEW_UNAVAILABLE_MESSAGE =
-  "We couldn't render this PDF in the editor. Please export it as a standard PDF and try again.";
+  "Non è stato possibile visualizzare questo PDF nell'editor. Esportalo come PDF standard e riprova.";
 
 /**
  * PDF.js refuses a file that needs a password to open with a

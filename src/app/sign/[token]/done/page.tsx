@@ -20,8 +20,8 @@ export default async function SignDonePage({
   if (status === "voided") {
     return (
       <SigningStateScreen
-        description="The sender cancelled this document. No further action is needed."
-        title="This envelope has been voided"
+        description="Il mittente ha annullato questo documento. Non devi fare altro."
+        title="Questa busta è stata annullata"
       />
     );
   }
@@ -29,8 +29,8 @@ export default async function SignDonePage({
   if (status === "declined") {
     return (
       <SigningStateScreen
-        description="A signer declined, or an approver rejected, this document. No further action is needed."
-        title="This envelope has been declined"
+        description="Un firmatario ha rifiutato oppure un approvatore ha respinto questo documento. Non devi fare altro."
+        title="Questa busta è stata rifiutata"
       />
     );
   }

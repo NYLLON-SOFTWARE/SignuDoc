@@ -50,7 +50,7 @@ function errorResponse(error: unknown, request: Request) {
   });
 
   return NextResponse.json(
-    { error: "That request could not be completed." },
+    { error: "Impossibile completare la richiesta." },
     { status: 500 },
   );
 }

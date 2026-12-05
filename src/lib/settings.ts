@@ -639,7 +639,7 @@ export async function evaluateSignupRequest(
     return {
       allowed: false,
       code: "setup_required",
-      message: "This site has not been set up yet.",
+      message: "Questo sito non è ancora stato configurato.",
     };
   }
 

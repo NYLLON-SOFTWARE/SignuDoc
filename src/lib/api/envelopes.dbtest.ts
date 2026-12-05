@@ -285,7 +285,7 @@ test("signers given one step are invited together, and each signer shows its ste
     (error: unknown) =>
       error instanceof EnvelopeMutationError &&
       error.statusCode === 400 &&
-      /every signer a step/.test(error.message),
+      /a ogni firmatario, oppure a nessuno/.test(error.message),
   );
 });
 
@@ -353,7 +353,7 @@ test("a create that cannot be finished leaves no draft behind", async () => {
     ),
     (error: unknown) =>
       error instanceof EnvelopeMutationError &&
-      /Signature field/.test(error.message),
+      /almeno un campo Firma/.test(error.message),
   );
 
   assert.equal(await countDrafts(), 0);

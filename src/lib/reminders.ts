@@ -270,14 +270,14 @@ function buildReminderEmail(input: {
   const action = describeRequestedAction(input.signerRole);
   const subject = subjectForSigner(
     automatic
-      ? `Reminder: ${input.senderName} is waiting for your ${action.noun} on "${input.envelopeTitle}"`
-      : `${input.senderName} sent you a reminder to ${action.verb} "${input.envelopeTitle}"`,
+      ? `Promemoria: ${input.senderName} è in attesa della tua ${action.noun} per "${input.envelopeTitle}"`
+      : `${input.senderName} ti ha inviato un promemoria per ${action.verb} "${input.envelopeTitle}"`,
     input.signerName,
     input.sharedAddress,
   );
   const introLine = automatic
-    ? `${input.senderName} is still waiting for your ${action.noun} on "${input.envelopeTitle}", sent through ${input.branding.productName}.`
-    : `${input.senderName} sent you a reminder to ${action.verb} "${input.envelopeTitle}" through ${input.branding.productName}.`;
+    ? `${input.senderName} è ancora in attesa della tua ${action.noun} per "${input.envelopeTitle}", inviato tramite ${input.branding.productName}.`
+    : `${input.senderName} ti ha inviato tramite ${input.branding.productName} un promemoria per ${action.verb} "${input.envelopeTitle}".`;
   const sharedAddressLine = buildSharedAddressLine(
     input.signerName,
     input.sharedAddress,
@@ -289,26 +289,26 @@ function buildReminderEmail(input: {
     input.part11,
   );
   const textBody = [
-    `Hi ${input.signerName},`,
+    `Ciao ${input.signerName},`,
     "",
     introLine,
     "",
-    `${action.linkText} here:`,
+    `${action.linkText} qui:`,
     input.signingUrl,
     ...(sharedAddressLine ? ["", sharedAddressLine] : []),
     ...(deadlineLine ? ["", deadlineLine] : []),
     "",
     accountLine,
-    "If you receive a newer invitation or reminder link, use the newest one.",
+    "Se ricevi un invito o un promemoria con un link più recente, usa quello più recente.",
   ].join("\n");
   const htmlBody = [
-    `<p>Hi ${escapeHtml(input.signerName)},</p>`,
+    `<p>Ciao ${escapeHtml(input.signerName)},</p>`,
     `<p>${escapeHtml(introLine)}</p>`,
     `<p><a href="${escapeHtml(input.signingUrl)}">${escapeHtml(action.linkText)}</a></p>`,
     sharedAddressLine ? `<p>${escapeHtml(sharedAddressLine)}</p>` : "",
     deadlineLine ? `<p>${escapeHtml(deadlineLine)}</p>` : "",
     `<p>${escapeHtml(accountLine)}</p>`,
-    "<p>If you receive a newer invitation or reminder link, use the newest one.</p>",
+    "<p>Se ricevi un invito o un promemoria con un link più recente, usa quello più recente.</p>",
   ].join("");
   const legalFooter = withUserEmailLegalFooter(
     {
@@ -336,11 +336,11 @@ function getAutomaticReminderObstacle(
   now: number,
 ): string | null {
   if (envelope.delivery === "embedded") {
-    return "This envelope is signed in another app, so SignuDoc does not send automatic reminders for it.";
+    return "Questa busta viene firmata in un'altra app, quindi SignuDoc non invia promemoria automatici.";
   }
 
   if (envelope.reminderIntervalDays === null) {
-    return "Automatic reminders are off for this envelope.";
+    return "I promemoria automatici sono disattivati per questa busta.";
   }
 
   return isAutomaticReminderDue(
@@ -352,7 +352,7 @@ function getAutomaticReminderObstacle(
     now,
   )
     ? null
-    : "This envelope's next reminder is not due yet.";
+    : "Il prossimo promemoria per questa busta non è ancora previsto.";
 }
 
 async function persistReminder(
@@ -366,12 +366,12 @@ async function persistReminder(
   const envelope = await getReminderEnvelope(envelopeId, userId, database);
 
   if (!envelope) {
-    throw new ReminderMutationError("This envelope is unavailable.", 404);
+    throw new ReminderMutationError("Questa busta non è disponibile.", 404);
   }
 
   if (envelope.status !== "sent") {
     throw new ReminderMutationError(
-      "Only sent envelopes can receive reminders.",
+      "Solo le buste inviate possono ricevere promemoria.",
       409,
     );
   }
@@ -384,14 +384,14 @@ async function persistReminder(
 
   if (!signer) {
     throw new ReminderMutationError(
-      "This envelope is no longer waiting on a signer.",
+      "Questa busta non è più in attesa di un firmatario.",
       409,
     );
   }
 
   if (isEnvelopeExpired(envelope, dispatchedAt)) {
     throw new ReminderMutationError(
-      `This request expired on ${formatDeadline(envelope.expiresAt!)}. Set a new deadline before sending a reminder.`,
+      `Questa richiesta è scaduta il ${formatDeadline(envelope.expiresAt!)}. Imposta una nuova scadenza prima di inviare un promemoria.`,
       409,
     );
   }
@@ -413,12 +413,12 @@ async function persistReminder(
     );
 
     if (!persistedEnvelope) {
-      throw new ReminderMutationError("This envelope is unavailable.", 404);
+      throw new ReminderMutationError("Questa busta non è disponibile.", 404);
     }
 
     if (persistedEnvelope.status !== "sent") {
       throw new ReminderMutationError(
-        "Only sent envelopes can receive reminders.",
+        "Solo le buste inviate possono ricevere promemoria.",
         409,
       );
     }
@@ -428,7 +428,7 @@ async function persistReminder(
     // retire the link that app holds.
     if (persistedEnvelope.delivery === "embedded") {
       throw new ReminderMutationError(
-        "This envelope is signed in another app, so SignuDoc does not email its signers.",
+        "Questa busta viene firmata in un'altra app, quindi SignuDoc non invia email ai suoi firmatari.",
         409,
       );
     }
@@ -437,7 +437,7 @@ async function persistReminder(
     // here on it cannot be: the envelope's row is locked.
     if (persistedEnvelope.expiresAt !== envelope.expiresAt) {
       throw new ReminderMutationError(
-        "This envelope's deadline just changed. Try again.",
+        "La scadenza di questa busta è appena cambiata. Riprova.",
         409,
       );
     }
@@ -452,7 +452,7 @@ async function persistReminder(
 
     if (!persistedSigner) {
       throw new ReminderMutationError(
-        "This envelope is no longer waiting on a signer.",
+        "Questa busta non è più in attesa di un firmatario.",
         409,
       );
     }
@@ -476,7 +476,7 @@ async function persistReminder(
         const nextAvailableAtLabel = formatReminderAvailableAt(nextAvailableAt);
 
         throw new ReminderMutationError(
-          `You can send another reminder after ${nextAvailableAtLabel}.`,
+          `Puoi inviare un altro promemoria dopo il ${nextAvailableAtLabel}.`,
           429,
           {
             nextAvailableAt,
@@ -522,7 +522,7 @@ async function persistReminder(
 
     if (signerUpdate.rowCount !== 1) {
       throw new ReminderMutationError(
-        "This envelope is no longer waiting on a signer.",
+        "Questa busta non è più in attesa di un firmatario.",
         409,
       );
     }
@@ -730,7 +730,7 @@ export async function sendManualEnvelopeNudge(
   // would also retire the link that app holds.
   if (await isEmbeddedEnvelope(envelopeId, database, userId)) {
     throw new ReminderMutationError(
-      "This envelope is signed in another app, so SignuDoc does not email its signers.",
+      "Questa busta viene firmata in un'altra app, quindi SignuDoc non invia email ai suoi firmatari.",
       409,
     );
   }
@@ -809,7 +809,7 @@ export async function sendManualEnvelopeNudge(
       deliveryError ??
       refusal ??
       new ReminderMutationError(
-        "This envelope is no longer waiting on a signer.",
+        "Questa busta non è più in attesa di un firmatario.",
         409,
       )
     );

@@ -63,7 +63,7 @@ export async function POST(request: Request, context: ConsentRouteContext) {
   } catch (error) {
     if (error instanceof ZodError) {
       return NextResponse.json(
-        { error: "Invalid request." },
+        { error: "Richiesta non valida." },
         { headers: NO_STORE, status: 400 },
       );
     }
@@ -94,7 +94,7 @@ export async function POST(request: Request, context: ConsentRouteContext) {
     });
 
     return NextResponse.json(
-      { error: "Your agreement could not be saved right now." },
+      { error: "Al momento non è stato possibile salvare il tuo consenso." },
       { headers: NO_STORE, status: 500 },
     );
   }

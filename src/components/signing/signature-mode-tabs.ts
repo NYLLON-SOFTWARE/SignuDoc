@@ -62,12 +62,12 @@ export function SignatureModeTabs({
       createElement(
         primitives.Trigger,
         { className: triggerClassName, value: "typed" },
-        "Type",
+        "Digita",
       ),
       createElement(
         primitives.Trigger,
         { className: triggerClassName, value: "drawn" },
-        "Draw",
+        "Disegna",
       ),
     ),
     // Both tabpanels stay mounted in the DOM so every tab's aria-controls

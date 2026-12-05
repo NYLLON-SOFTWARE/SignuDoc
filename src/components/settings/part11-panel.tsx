@@ -5,7 +5,7 @@ import { useState } from "react";
 // Part 11 mode. Administrators only. The install's audit trail is in the
 // security panel.
 
-const GENERIC_ERROR_MESSAGE = "Something went wrong. Please try again.";
+const GENERIC_ERROR_MESSAGE = "Si è verificato un errore. Riprova.";
 
 export function Part11Panel({ initialEnabled }: { initialEnabled: boolean }) {
   const enabled = initialEnabled;
@@ -45,23 +45,25 @@ export function Part11Panel({ initialEnabled }: { initialEnabled: boolean }) {
     <div className="space-y-5 border-t border-(--border) pt-8" id="part11">
       <div className="space-y-2">
         <h3 className="text-lg font-extrabold tracking-[-0.02em] text-(--fg)">
-          FDA 21 CFR Part 11 mode
+          Modalità FDA 21 CFR Part 11
         </h3>
         <p className="max-w-2xl text-sm leading-6 text-(--secondary)">
-          For regulated records. While it is on, envelopes are sent only to
-          people with an account here whose identity an administrator has
-          confirmed under People. Each signer gives their email address and
-          password to open the document and again to sign, and confirms what the
-          signature means, which is printed beside it with their name and the
-          time. Five wrong passwords lock the account for signing and email the
-          administrators. Finished envelopes are never deleted by the retention
-          period or a data request, and a void needs a reason.
+          Per i documenti regolamentati. Quando è attiva, le buste vengono
+          inviate solo a persone con un account qui, la cui identità è stata
+          confermata da un amministratore in Persone. Ogni firmatario inserisce
+          indirizzo email e password per aprire il documento e di nuovo per
+          firmare, e conferma il significato della firma, che viene stampato
+          accanto a essa con il suo nome e l&apos;ora. Cinque password errate
+          bloccano l&apos;account per la firma e avvisano via email gli
+          amministratori. Le buste completate non vengono mai eliminate dal
+          periodo di conservazione o da una richiesta sui dati, e per annullare
+          una busta serve un motivo.
         </p>
         <p className="max-w-2xl text-sm leading-6 text-(--secondary)">
-          Turning it on does not by itself make this site compliant. Your
-          organization still validates the system, writes and follows its own
-          procedures, trains its people and certifies its electronic signatures
-          to the FDA.
+          Attivarla non rende da sola conforme questo sito. La tua
+          organizzazione deve comunque convalidare il sistema, redigere e
+          seguire le proprie procedure, formare il personale e certificare le
+          proprie firme elettroniche presso la FDA.
         </p>
       </div>
 
@@ -73,7 +75,7 @@ export function Part11Panel({ initialEnabled }: { initialEnabled: boolean }) {
 
       <div className="flex flex-wrap items-center gap-3">
         <span className={`pill ${enabled ? "pill-success" : "pill-neutral"}`}>
-          {enabled ? "On" : "Off"}
+          {enabled ? "Attiva" : "Disattivata"}
         </span>
         <button
           className={enabled ? "btn-quiet btn-quiet-danger" : "btn-quiet"}
@@ -82,10 +84,10 @@ export function Part11Panel({ initialEnabled }: { initialEnabled: boolean }) {
           type="button"
         >
           {isSaving
-            ? "Saving..."
+            ? "Salvataggio..."
             : enabled
-              ? "Turn off Part 11 mode"
-              : "Turn on Part 11 mode"}
+              ? "Disattiva la modalità Part 11"
+              : "Attiva la modalità Part 11"}
         </button>
       </div>
     </div>

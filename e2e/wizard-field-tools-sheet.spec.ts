@@ -14,30 +14,32 @@ test("on a short phone the Field tools sheet keeps Done in view, and Escape clos
   const pdfPath = await writeSamplePdf(testInfo.outputPath("tools.pdf"));
 
   await page.goto("/envelopes/new");
-  await page.getByLabel("Envelope title").fill("Field tools on a phone");
-  await page.getByLabel("Upload PDF").setInputFiles(pdfPath);
-  await page.getByRole("button", { name: "Next ->" }).click();
+  await page.getByLabel("Titolo della busta").fill("Field tools on a phone");
+  await page.getByLabel("Carica PDF").setInputFiles(pdfPath);
+  await page.getByRole("button", { name: "Avanti ->" }).click();
   await expect(page).toHaveURL(/\/envelopes\/[^/]+\/signers$/);
 
-  await page.getByLabel("Signer 1 name").fill("Robin Phone");
-  await page.getByLabel("Signer 1 email").fill("robin.phone@example.com");
-  await page.getByRole("button", { name: "Next →" }).click();
+  await page.getByLabel("Nome del firmatario 1").fill("Robin Phone");
+  await page
+    .getByLabel("Email del firmatario 1")
+    .fill("robin.phone@example.com");
+  await page.getByRole("button", { name: "Avanti →" }).click();
   await expect(page).toHaveURL(/\/prepare$/);
   await expect(
-    page.getByRole("img", { name: "Rendered PDF page 1" }),
+    page.getByRole("img", { name: "Pagina 1 del PDF" }),
   ).toBeVisible();
 
   // A short, narrow phone screen, as in the report.
   await page.setViewportSize({ height: 500, width: 390 });
 
-  const openTools = page.getByRole("button", { name: "Open field tools" });
-  const sheet = page.getByRole("dialog", { name: "Field tools" });
-  const done = sheet.getByRole("button", { exact: true, name: "Done" });
+  const openTools = page.getByRole("button", { name: "Apri strumenti campo" });
+  const sheet = page.getByRole("dialog", { name: "Strumenti campo" });
+  const done = sheet.getByRole("button", { exact: true, name: "Fine" });
 
   // Choose a tool first, so the test can see that closing the sheet
   // keeps it chosen.
   await openTools.click();
-  await sheet.getByRole("button", { exact: true, name: "Signature" }).click();
+  await sheet.getByRole("button", { exact: true, name: "Firma" }).click();
   await expect(sheet).toBeHidden();
 
   await openTools.click();
@@ -61,10 +63,10 @@ test("on a short phone the Field tools sheet keeps Done in view, and Escape clos
 
   // The tools below the fold can still be reached, by scrolling the sheet.
   await sheet
-    .getByRole("button", { exact: true, name: "Dropdown" })
+    .getByRole("button", { exact: true, name: "Elenco a discesa" })
     .scrollIntoViewIfNeeded();
   await expect(
-    sheet.getByRole("button", { exact: true, name: "Dropdown" }),
+    sheet.getByRole("button", { exact: true, name: "Elenco a discesa" }),
   ).toBeInViewport();
   await expect(done).toBeInViewport();
 
@@ -76,7 +78,7 @@ test("on a short phone the Field tools sheet keeps Done in view, and Escape clos
   await expect(sheet).toBeVisible();
   // Done and Escape close the sheet without changing the chosen tool.
   await expect(
-    sheet.getByRole("button", { exact: true, name: "Signature" }),
+    sheet.getByRole("button", { exact: true, name: "Firma" }),
   ).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("Escape");
   await expect(sheet).toBeHidden();
@@ -86,16 +88,16 @@ test("on a short phone the Field tools sheet keeps Done in view, and Escape clos
   await page.setViewportSize({ height: 844, width: 390 });
   await openTools.click();
   await expect(
-    sheet.getByRole("button", { exact: true, name: "Signature" }),
+    sheet.getByRole("button", { exact: true, name: "Firma" }),
   ).toHaveAttribute("aria-pressed", "true");
-  await sheet.getByRole("button", { exact: true, name: "Date" }).click();
+  await sheet.getByRole("button", { exact: true, name: "Data" }).click();
   await expect(sheet).toBeHidden();
   await openTools.click();
   await expect(
-    sheet.getByRole("button", { exact: true, name: "Date" }),
+    sheet.getByRole("button", { exact: true, name: "Data" }),
   ).toHaveAttribute("aria-pressed", "true");
   await expect(
-    sheet.getByRole("button", { exact: true, name: "Signature" }),
+    sheet.getByRole("button", { exact: true, name: "Firma" }),
   ).toHaveAttribute("aria-pressed", "false");
   await done.click();
   await expect(openTools).toBeFocused();

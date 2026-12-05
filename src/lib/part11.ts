@@ -42,10 +42,10 @@ export const MAX_SIGNING_PASSWORD_ATTEMPTS = 5;
  * Part 11 validation (docs/part11) covers signers only.
  */
 export const PART11_APPROVER_MESSAGE =
-  "Part 11 mode has no approvers. Make each approver a signer with the meaning Approval, so they sign with their account and password.";
+  "La modalità Part 11 non prevede approvatori. Rendi ogni approvatore un firmatario con il significato Approvazione, così firmerà con il proprio account e la propria password.";
 
 export const PART11_SHARED_STEP_MESSAGE =
-  "Part 11 mode signs one signer after another. Give each signer their own step in the signing order.";
+  "In modalità Part 11 i firmatari firmano uno dopo l'altro. Assegna a ogni firmatario un proprio passaggio nell'ordine di firma.";
 
 /**
  * Outside Part 11 mode two signers may share an email address, such as a
@@ -53,7 +53,7 @@ export const PART11_SHARED_STEP_MESSAGE =
  * found by that address, so each needs an address of their own.
  */
 export const PART11_SHARED_EMAIL_MESSAGE =
-  "Part 11 mode signs with each signer's own account, found by their email address. Give each signer their own email address.";
+  "In modalità Part 11 ogni firmatario firma con il proprio account, individuato tramite il suo indirizzo email. Assegna a ogni firmatario un indirizzo email diverso.";
 
 /**
  * Why a template's roles can't go out in Part 11 mode, or null. A template
@@ -160,29 +160,29 @@ export function describePart11SignerProblem(
   account: Part11SignerAccount | undefined,
 ): string | null {
   if (!account) {
-    return `${signer.name} (${signer.email}) needs an account on this site before they can sign. Part 11 mode only lets people sign with their own account.`;
+    return `${signer.name} (${signer.email}) deve avere un account su questo sito prima di poter firmare. La modalità Part 11 consente di firmare solo con il proprio account.`;
   }
 
   if (!account.emailVerified) {
-    return `${signer.name} has not confirmed their email address yet.`;
+    return `${signer.name} non ha ancora confermato il proprio indirizzo email.`;
   }
 
   if (account.identityVerifiedAt === null) {
-    return `An administrator has to confirm ${signer.name}'s identity under Settings, People before they can sign.`;
+    return `Un amministratore deve confermare l'identità di ${signer.name} in Impostazioni, Persone prima che possa firmare.`;
   }
 
   // The signature is shown and recorded under the confirmed person's name,
   // so the envelope has to be sent to that person, not under another name.
   if (!namesMatch(signer.name, account.name)) {
-    return `The account for ${signer.email} is confirmed as ${account.name}. Part 11 signatures are made in the confirmed name, so use that name for this signer.`;
+    return `L'account di ${signer.email} è confermato come ${account.name}. Le firme Part 11 vengono apposte con il nome confermato, quindi usa quel nome per questo firmatario.`;
   }
 
   if (account.signingLockedAt !== null) {
-    return `${signer.name}'s account is locked for signing after too many wrong passwords. An administrator can unlock it under Settings, People.`;
+    return `L'account di ${signer.name} è bloccato per la firma dopo troppe password errate. Un amministratore può sbloccarlo in Impostazioni, Persone.`;
   }
 
   if (!signer.signatureMeaning) {
-    return `Choose what ${signer.name}'s signature means (approval, review, responsibility or authorship).`;
+    return `Scegli il significato della firma di ${signer.name} (approvazione, revisione, responsabilità o paternità).`;
   }
 
   return null;
@@ -203,7 +203,10 @@ async function assertActorIsAdmin(actor: Actor, tx: DbExecutor) {
   );
 
   if (row?.role !== "admin") {
-    throw new Part11Error("Only an administrator can do this.", 403);
+    throw new Part11Error(
+      "Solo un amministratore può eseguire questa operazione.",
+      403,
+    );
   }
 }
 
@@ -236,7 +239,7 @@ async function lockTarget(
   );
 
   if (!target) {
-    throw new Part11Error("That account no longer exists.", 404);
+    throw new Part11Error("Questo account non esiste più.", 404);
   }
 
   return target;
@@ -257,7 +260,7 @@ export async function setIdentityVerification(
 
   if (input.verified && !note) {
     throw new Part11Error(
-      "Say how you checked this person's identity, for example the document you saw.",
+      "Indica come hai verificato l'identità di questa persona, ad esempio il documento che hai visto.",
       400,
     );
   }
@@ -269,7 +272,7 @@ export async function setIdentityVerification(
 
     if (input.verified && !target.emailVerified) {
       throw new Part11Error(
-        "This person has not confirmed their email address yet.",
+        "Questa persona non ha ancora confermato il proprio indirizzo email.",
         409,
       );
     }
@@ -402,18 +405,18 @@ export function describeSigningCredentialFailure(
   result: Omit<SigningPasswordFailure, "ok">,
 ): string {
   if (result.identityNotConfirmed) {
-    return "Your account cannot sign this document right now: an administrator has to confirm your identity, and your email address must be confirmed. Ask the sender or an administrator.";
+    return "Al momento il tuo account non può firmare questo documento: un amministratore deve confermare la tua identità e il tuo indirizzo email deve essere confermato. Rivolgiti al mittente o a un amministratore.";
   }
 
   if (result.signerNameMismatch) {
-    return "This signing link was sent under a different name than your account's confirmed name. Part 11 signatures are made in the confirmed name, so this invitation cannot be signed. Ask the sender to void this envelope with a reason and send a new one in your confirmed name.";
+    return "Questo link di firma è stato inviato con un nome diverso da quello confermato del tuo account. Le firme Part 11 vengono apposte con il nome confermato, quindi questo invito non può essere firmato. Chiedi al mittente di annullare questa busta indicando un motivo e di inviarne una nuova con il tuo nome confermato.";
   }
 
   if (result.locked) {
-    return `This account is locked for signing after ${MAX_SIGNING_PASSWORD_ATTEMPTS} wrong passwords. Ask an administrator to unlock it.`;
+    return `Questo account è bloccato per la firma dopo ${MAX_SIGNING_PASSWORD_ATTEMPTS} password errate. Chiedi a un amministratore di sbloccarlo.`;
   }
 
-  return `That email address or password is not right. ${result.attemptsLeft} ${result.attemptsLeft === 1 ? "try is" : "tries are"} left before the account is locked for signing.`;
+  return `Indirizzo email o password non corretti. ${result.attemptsLeft === 1 ? "Resta 1 tentativo" : `Restano ${result.attemptsLeft} tentativi`} prima che l'account venga bloccato per la firma.`;
 }
 
 /**
@@ -614,17 +617,17 @@ async function alertAdministrators(
       .catch(() => SIGNUDOC_NAME);
     const service = emailService ?? createEmailService();
     const textBody = [
-      `${person.name} <${person.email}> gave the wrong password ${MAX_SIGNING_PASSWORD_ATTEMPTS} times in a row while signing on ${productName}.`,
+      `${person.name} <${person.email}> ha inserito una password errata ${MAX_SIGNING_PASSWORD_ATTEMPTS} volte di seguito durante la firma su ${productName}.`,
       "",
-      "Their account can no longer sign until an administrator unlocks it under Settings, People.",
-      "If this was not them, someone may be trying to sign in their name. Check with them before unlocking.",
+      "Il suo account non può più firmare finché un amministratore non lo sblocca in Impostazioni, Persone.",
+      "Se non è stata questa persona, qualcuno potrebbe tentare di firmare a suo nome. Verifica con lei prima di sbloccare.",
     ].join("\n");
 
     // One failed delivery must not keep the alert from the others.
     for (const admin of admins) {
       try {
         await service.send({
-          subject: `Signing locked for ${person.name}`,
+          subject: `Firma bloccata per ${person.name}`,
           template: "signing_lock_alert",
           textBody,
           to: admin.email,
@@ -665,7 +668,7 @@ export async function setPart11Mode(
 
     if (enabled && current?.retentionDays != null) {
       throw new Part11Error(
-        "Turn off the retention period under Organization first. Part 11 records are kept for as long as the rules that apply to them require.",
+        "Prima disattiva il periodo di conservazione in Organizzazione. I documenti Part 11 vengono conservati per tutto il tempo richiesto dalle norme applicabili.",
         409,
       );
     }

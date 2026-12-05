@@ -8,8 +8,8 @@ import { findPublicSupportAddress } from "@/lib/public-contact";
 
 export const metadata: Metadata = {
   description:
-    "Read how SignuDoc collects, uses, shares, retains, and protects information for its public U.S. e-signature service.",
-  title: "Privacy Policy | SignuDoc",
+    "Scopri come SignuDoc raccoglie, utilizza, condivide, conserva e protegge le informazioni per il suo servizio pubblico di firma elettronica destinato agli Stati Uniti.",
+  title: "Informativa sulla privacy | SignuDoc",
 };
 
 export default async function PrivacyPage() {
@@ -19,203 +19,240 @@ export default async function PrivacyPage() {
 
   return (
     <PublicDocumentShell
-      description="This Privacy Policy describes the categories of information SignuDoc collects, how we use and share that information, the rights available to users, and how to contact us with privacy requests."
-      lastUpdated="March 25, 2026"
-      title="Privacy Policy"
+      description="La presente Informativa sulla privacy descrive le categorie di informazioni che SignuDoc raccoglie, come utilizziamo e condividiamo tali informazioni, i diritti a disposizione degli utenti e come contattarci per richieste relative alla privacy."
+      lastUpdated="25 marzo 2026"
+      title="Informativa sulla privacy"
     >
       <section className="space-y-3">
         <h2 className="text-xl font-extrabold tracking-[-0.02em] text-(--fg)">
-          1. Scope and service design
+          1. Ambito e struttura del servizio
         </h2>
         <p>
-          SignuDoc is a U.S.-focused electronic-signature service designed for
-          ordinary business agreements and similar commercial workflows. This
-          Privacy Policy applies to account holders, signers, website visitors,
-          and support contacts who interact with SignuDoc.
+          SignuDoc è un servizio di firma elettronica orientato agli Stati
+          Uniti, pensato per normali accordi commerciali e flussi di lavoro
+          commerciali analoghi. La presente Informativa sulla privacy si applica
+          ai titolari di account, ai firmatari, ai visitatori del sito web e
+          alle persone che contattano l&apos;assistenza e che interagiscono con
+          SignuDoc.
         </p>
         <p>
-          SignuDoc is not intended for legally required consumer disclosure
-          workflows that need a separate E-SIGN consumer-consent process. If a
-          sender uses SignuDoc outside that scope, the sender remains
-          responsible for making sure the workflow is legally appropriate.
+          SignuDoc non è destinato a flussi di informativa ai consumatori
+          richiesti per legge che necessitano di una procedura separata di
+          consenso del consumatore ai sensi dell&apos;E-SIGN Act. Se un mittente
+          utilizza SignuDoc al di fuori di tale ambito, resta responsabile di
+          verificare che il flusso di lavoro sia legalmente appropriato.
         </p>
       </section>
 
       <section className="space-y-4">
         <h2 className="text-xl font-extrabold tracking-[-0.02em] text-(--fg)">
-          2. Information we collect
+          2. Informazioni che raccogliamo
         </h2>
-        <p>We may collect the following categories of information:</p>
+        <p>Possiamo raccogliere le seguenti categorie di informazioni:</p>
         <ul className="list-disc space-y-2 pl-6">
           <li>
-            <strong>Account information</strong>, such as name, email address,
-            password credentials, email-verification status, session data, and
-            profile updates.
+            <strong>Informazioni sull&apos;account</strong>, come nome,
+            indirizzo email, credenziali della password, stato di verifica
+            dell&apos;email, dati di sessione e aggiornamenti del profilo.
           </li>
           <li>
-            <strong>Document and workflow data</strong>, such as uploaded PDFs,
-            document titles, page counts, placed fields, signer routing order,
-            envelope status, and related metadata.
+            <strong>Dati dei documenti e dei flussi di lavoro</strong>, come PDF
+            caricati, titoli dei documenti, numero di pagine, campi posizionati,
+            ordine di instradamento dei firmatari, stato delle buste e relativi
+            metadati.
           </li>
           <li>
-            <strong>Signer and signature data</strong>, such as signer names and
-            email addresses, typed signature values, drawn signature images,
-            dates, text entries, checkbox selections, and decline reasons.
+            <strong>Dati dei firmatari e delle firme</strong>, come nomi e
+            indirizzi email dei firmatari, firme digitate, immagini di firme
+            disegnate, date, testi inseriti, selezioni delle caselle di
+            controllo e motivi di rifiuto.
           </li>
           <li>
-            <strong>Audit and security data</strong>, such as IP address,
-            browser or device information, timestamps, token identifiers, record
-            access events, sending events, reminder events, signing events, and
-            system-generated audit trails.
+            <strong>Dati di controllo e di sicurezza</strong>, come indirizzo
+            IP, informazioni sul browser o sul dispositivo, marche temporali,
+            identificativi dei token, eventi di accesso ai documenti, eventi di
+            invio, eventi di promemoria, eventi di firma e registri di controllo
+            generati dal sistema.
           </li>
           <li>
-            <strong>Support and communications data</strong>, such as emails you
-            send to SignuDoc, account-closure requests, privacy requests, and
-            feedback about accessibility or product issues.
+            <strong>Dati di assistenza e comunicazione</strong>, come le email
+            che invii a SignuDoc, le richieste di chiusura dell&apos;account, le
+            richieste relative alla privacy e le segnalazioni su accessibilità o
+            problemi del prodotto.
           </li>
           <li>
-            <strong>Cookies and local state</strong>, such as authentication
-            cookies, session information, and limited browser-side data needed
-            to operate the application securely.
+            <strong>Cookie e stato locale</strong>, come cookie di
+            autenticazione, informazioni di sessione e dati limitati lato
+            browser necessari per far funzionare l&apos;applicazione in modo
+            sicuro.
           </li>
         </ul>
       </section>
 
       <section className="space-y-4">
         <h2 className="text-xl font-extrabold tracking-[-0.02em] text-(--fg)">
-          3. Where the information comes from
+          3. Da dove provengono le informazioni
         </h2>
-        <p>We collect information directly from you when you:</p>
+        <p>Raccogliamo informazioni direttamente da te quando:</p>
         <ul className="list-disc space-y-2 pl-6">
-          <li>create or use an account;</li>
-          <li>upload or send a document;</li>
-          <li>complete, decline, or download a signing package;</li>
-          <li>communicate with us by email or through support channels; or</li>
-          <li>browse or interact with the website.</li>
+          <li>crei o utilizzi un account;</li>
+          <li>carichi o invii un documento;</li>
+          <li>completi, rifiuti o scarichi un pacchetto di firma;</li>
+          <li>
+            comunichi con noi via email o attraverso i canali di assistenza;
+            oppure
+          </li>
+          <li>navighi o interagisci con il sito web.</li>
         </ul>
         <p>
-          We also generate information automatically when SignuDoc records audit
-          events, sends transactional emails, secures sessions, enforces rate
-          limits, or stores completed records.
+          Generiamo inoltre informazioni automaticamente quando SignuDoc
+          registra eventi di controllo, invia email transazionali, protegge le
+          sessioni, applica limiti di frequenza delle richieste o archivia i
+          documenti completati.
         </p>
       </section>
 
       <section className="space-y-4">
         <h2 className="text-xl font-extrabold tracking-[-0.02em] text-(--fg)">
-          4. How we use information
+          4. Come utilizziamo le informazioni
         </h2>
-        <p>We may use information to:</p>
+        <p>Possiamo utilizzare le informazioni per:</p>
         <ul className="list-disc space-y-2 pl-6">
-          <li>create and manage accounts;</li>
-          <li>deliver signing workflows and completed document packages;</li>
-          <li>verify email addresses and send transactional messages;</li>
-          <li>maintain envelope history, audit trails, and security logs;</li>
-          <li>prevent fraud, abuse, and unauthorized access;</li>
-          <li>respond to support, privacy, and accessibility requests;</li>
+          <li>creare e gestire gli account;</li>
           <li>
-            comply with legal obligations, enforce agreements, and resolve
-            disputes; and
+            fornire i flussi di firma e i pacchetti di documenti completati;
           </li>
           <li>
-            improve the reliability, security, and usability of the service.
+            verificare gli indirizzi email e inviare messaggi transazionali;
+          </li>
+          <li>
+            conservare la cronologia delle buste, i registri di controllo e i
+            log di sicurezza;
+          </li>
+          <li>prevenire frodi, abusi e accessi non autorizzati;</li>
+          <li>
+            rispondere a richieste di assistenza, relative alla privacy e
+            all&apos;accessibilità;
+          </li>
+          <li>
+            adempiere agli obblighi di legge, far rispettare gli accordi e
+            risolvere le controversie; e
+          </li>
+          <li>
+            migliorare l&apos;affidabilità, la sicurezza e la facilità
+            d&apos;uso del servizio.
           </li>
         </ul>
       </section>
 
       <section className="space-y-4">
         <h2 className="text-xl font-extrabold tracking-[-0.02em] text-(--fg)">
-          5. How we share information
+          5. Come condividiamo le informazioni
         </h2>
         <p>
-          We may share information with service providers that help us operate
-          SignuDoc, such as providers for authentication, cloud storage, email
-          delivery, hosting, infrastructure, logging, security, and customer
-          support.
+          Possiamo condividere informazioni con fornitori di servizi che ci
+          aiutano a gestire SignuDoc, come fornitori di servizi di
+          autenticazione, archiviazione cloud, recapito delle email, hosting,
+          infrastruttura, logging, sicurezza e assistenza clienti.
         </p>
         <p>
-          We may also disclose information when reasonably necessary to comply
-          with law, respond to legal process, protect the rights or safety of
-          SignuDoc, users, or the public, or in connection with a merger,
-          acquisition, financing, or asset sale.
+          Possiamo inoltre divulgare informazioni quando ragionevolmente
+          necessario per rispettare la legge, rispondere a procedimenti legali,
+          tutelare i diritti o la sicurezza di SignuDoc, degli utenti o del
+          pubblico, oppure in relazione a una fusione, acquisizione,
+          finanziamento o cessione di beni.
         </p>
         <p>
-          SignuDoc is not built as an advertising-supported service. If that
-          changes, we will update this Privacy Policy before using personal
-          information in a materially different way.
+          SignuDoc non è concepito come un servizio finanziato dalla pubblicità.
+          Se ciò dovesse cambiare, aggiorneremo la presente Informativa sulla
+          privacy prima di utilizzare le informazioni personali in modo
+          sostanzialmente diverso.
         </p>
       </section>
 
       <section className="space-y-3">
         <h2 className="text-xl font-extrabold tracking-[-0.02em] text-(--fg)">
-          6. Retention
+          6. Conservazione
         </h2>
         <p>
-          Unsent draft envelopes and their uploaded source documents may be
-          deleted after a period of inactivity, such as 30 days without sender
-          activity.
+          Le buste in bozza non inviate e i relativi documenti di origine
+          caricati possono essere eliminati dopo un periodo di inattività, ad
+          esempio 30 giorni senza attività del mittente.
         </p>
         <p>
-          Completed, declined, and voided envelopes remain available while your
-          account is active so you can access signed documents and audit
-          history. We also keep related audit and security records for as long
-          as reasonably necessary to operate the service, prevent abuse, comply
-          with legal obligations, resolve disputes, and enforce agreements.
+          Le buste completate, rifiutate e annullate restano disponibili finché
+          il tuo account è attivo, così puoi accedere ai documenti firmati e
+          alla cronologia di controllo. Conserviamo inoltre i relativi registri
+          di controllo e di sicurezza per il tempo ragionevolmente necessario a
+          gestire il servizio, prevenire abusi, adempiere agli obblighi di
+          legge, risolvere controversie e far rispettare gli accordi.
         </p>
         <p>
-          If you close your account, we may provide a limited export window and
-          then delete stored document files and related envelope records, except
-          limited information we need for security, fraud prevention, legal
-          compliance, or dispute resolution.
+          Se chiudi il tuo account, possiamo offrirti un periodo limitato per
+          esportare i dati e quindi eliminare i file dei documenti archiviati e
+          i relativi dati delle buste, ad eccezione di informazioni limitate di
+          cui abbiamo bisogno per la sicurezza, la prevenzione delle frodi, la
+          conformità legale o la risoluzione delle controversie.
         </p>
       </section>
 
       <section className="space-y-3">
         <h2 className="text-xl font-extrabold tracking-[-0.02em] text-(--fg)">
-          7. Security
+          7. Sicurezza
         </h2>
         <p>
-          SignuDoc uses administrative, technical, and physical safeguards that
-          are designed to protect personal information, including authenticated
-          access controls, audit logging, rate limiting, security headers, and
-          cloud-storage controls. No system is perfectly secure, and we cannot
-          guarantee absolute security.
+          SignuDoc adotta misure di protezione amministrative, tecniche e
+          fisiche volte a proteggere le informazioni personali, tra cui
+          controlli di accesso autenticato, registrazione degli eventi di
+          controllo, limiti di frequenza delle richieste, intestazioni di
+          sicurezza e controlli sull&apos;archiviazione cloud. Nessun sistema è
+          perfettamente sicuro e non possiamo garantire una sicurezza assoluta.
         </p>
       </section>
 
       <section className="space-y-4">
         <h2 className="text-xl font-extrabold tracking-[-0.02em] text-(--fg)">
-          8. Your privacy rights
+          8. I tuoi diritti in materia di privacy
         </h2>
         <p>
-          Depending on where you live and the nature of your relationship with
-          SignuDoc, you may have rights to:
+          A seconda del luogo in cui vivi e della natura del tuo rapporto con
+          SignuDoc, potresti avere il diritto di:
         </p>
         <ul className="list-disc space-y-2 pl-6">
-          <li>know or access the personal information we hold about you;</li>
-          <li>request correction of inaccurate information;</li>
-          <li>request deletion of information, subject to legal exceptions;</li>
           <li>
-            receive a copy of certain information we can provide manually;
+            conoscere le informazioni personali che deteniamo su di te o
+            accedervi;
+          </li>
+          <li>richiedere la rettifica di informazioni inesatte;</li>
+          <li>
+            richiedere la cancellazione delle informazioni, fatte salve le
+            eccezioni previste dalla legge;
           </li>
           <li>
-            withdraw consent where a processing activity depends on consent; and
+            ricevere una copia di determinate informazioni che possiamo fornire
+            manualmente;
           </li>
           <li>
-            be free from discrimination for exercising applicable privacy
-            rights.
+            revocare il consenso quando un&apos;attività di trattamento si basa
+            sul consenso; e
+          </li>
+          <li>
+            non subire discriminazioni per aver esercitato i diritti in materia
+            di privacy applicabili.
           </li>
         </ul>
         <p>
-          California residents may also have rights to request the categories
-          and specific pieces of personal information we collected about them,
-          request correction of inaccurate personal information, and request
-          deletion, subject to applicable exemptions.
+          I residenti in California possono inoltre avere il diritto di
+          richiedere le categorie e gli elementi specifici di informazioni
+          personali che abbiamo raccolto su di loro, di richiedere la rettifica
+          di informazioni personali inesatte e di richiederne la cancellazione,
+          fatte salve le esenzioni applicabili.
         </p>
       </section>
 
       <section className="space-y-4">
         <h2 className="text-xl font-extrabold tracking-[-0.02em] text-(--fg)">
-          9. How to exercise your rights
+          9. Come esercitare i tuoi diritti
         </h2>
         <p>
           <LegalInlineText
@@ -223,61 +260,67 @@ export default async function PrivacyPage() {
           />
         </p>
         <p>
-          We may ask you to verify your identity before we act on a request. For
-          example, we may ask you to confirm control of the relevant email
-          address, identify recent account activity, or provide envelope details
-          sufficient to locate the records you want us to review.
+          Prima di dare seguito a una richiesta potremmo chiederti di verificare
+          la tua identità. Ad esempio, potremmo chiederti di confermare di avere
+          il controllo dell&apos;indirizzo email interessato, di indicare
+          attività recenti sull&apos;account o di fornire dettagli sulle buste
+          sufficienti a individuare i dati che vuoi farci esaminare.
         </p>
         <p>
-          Where California law applies, we aim to respond within 45 calendar
-          days of a verifiable request and may extend once by another 45 days
-          where permitted by law. Where GDPR or similar laws apply, we aim to
-          respond within one month, subject to lawful extensions for complex or
-          numerous requests.
-        </p>
-      </section>
-
-      <section className="space-y-3">
-        <h2 className="text-xl font-extrabold tracking-[-0.02em] text-(--fg)">
-          10. Cookies and local storage
-        </h2>
-        <p>
-          SignuDoc uses cookies and similar technologies primarily for
-          authentication, session continuity, security, and basic application
-          state. We may also store limited local settings needed to make the app
-          usable, such as interface preferences and page state for active
-          workflows. For sender workflows, draft PDF previews may be cached
-          locally in the browser (IndexedDB) for up to 24 hours to improve
-          document preparation performance.
+          Quando si applica la legge della California, ci impegniamo a
+          rispondere entro 45 giorni di calendario da una richiesta verificabile
+          e possiamo prorogare il termine una volta di altri 45 giorni ove
+          consentito dalla legge. Quando si applicano il GDPR o leggi analoghe,
+          ci impegniamo a rispondere entro un mese, fatte salve le proroghe
+          consentite per richieste complesse o numerose.
         </p>
       </section>
 
       <section className="space-y-3">
         <h2 className="text-xl font-extrabold tracking-[-0.02em] text-(--fg)">
-          11. Children and international use
+          10. Cookie e archiviazione locale
         </h2>
         <p>
-          SignuDoc is not directed to children under 13, and we do not knowingly
-          collect personal information from children through the service. If you
-          believe a child provided personal information to us, contact us so we
-          can review and address the issue.
-        </p>
-        <p>
-          SignuDoc is operated for U.S.-focused business use. If you access the
-          service from outside the United States, you understand that
-          information may be processed and stored in the United States or other
-          locations where our service providers operate.
+          SignuDoc utilizza cookie e tecnologie simili principalmente per
+          l&apos;autenticazione, la continuità della sessione, la sicurezza e lo
+          stato di base dell&apos;applicazione. Possiamo inoltre memorizzare
+          impostazioni locali limitate necessarie a rendere utilizzabile
+          l&apos;app, come le preferenze dell&apos;interfaccia e lo stato delle
+          pagine per i flussi di lavoro attivi. Per i flussi di lavoro dei
+          mittenti, le anteprime PDF delle bozze possono essere memorizzate
+          localmente nel browser (IndexedDB) per un massimo di 24 ore, per
+          migliorare le prestazioni di preparazione dei documenti.
         </p>
       </section>
 
       <section className="space-y-3">
         <h2 className="text-xl font-extrabold tracking-[-0.02em] text-(--fg)">
-          12. Changes and contact
+          11. Minori e utilizzo internazionale
         </h2>
         <p>
-          We may update this Privacy Policy from time to time by posting a
-          revised version on this page. Material changes will apply when posted
-          unless a later date is stated.
+          SignuDoc non è rivolto a minori di 13 anni e non raccogliamo
+          consapevolmente informazioni personali di minori tramite il servizio.
+          Se ritieni che un minore ci abbia fornito informazioni personali,
+          contattaci affinché possiamo esaminare e risolvere il problema.
+        </p>
+        <p>
+          SignuDoc è gestito per un utilizzo aziendale orientato agli Stati
+          Uniti. Se accedi al servizio dall&apos;esterno degli Stati Uniti,
+          prendi atto che le informazioni possono essere trattate e archiviate
+          negli Stati Uniti o in altri luoghi in cui operano i nostri fornitori
+          di servizi.
+        </p>
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="text-xl font-extrabold tracking-[-0.02em] text-(--fg)">
+          12. Modifiche e contatti
+        </h2>
+        <p>
+          Possiamo aggiornare periodicamente la presente Informativa sulla
+          privacy pubblicandone una versione rivista su questa pagina. Le
+          modifiche sostanziali si applicano dal momento della pubblicazione,
+          salvo che sia indicata una data successiva.
         </p>
         <p>
           <LegalInlineText

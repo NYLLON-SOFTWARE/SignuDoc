@@ -69,23 +69,23 @@ function buildContactValidationError(input: unknown): ContactFormInput {
     const field = issue.path[0];
 
     if (field === "name") {
-      fieldErrors.name = "Enter your name";
+      fieldErrors.name = "Inserisci il tuo nome";
     }
 
     if (field === "email") {
-      fieldErrors.email = "Enter a valid email address";
+      fieldErrors.email = "Inserisci un indirizzo email valido";
     }
 
     if (field === "message") {
       fieldErrors.message =
         issue.code === "too_big"
-          ? "Message must be 5000 characters or fewer"
-          : "Enter a message";
+          ? "Il messaggio può contenere al massimo 5000 caratteri"
+          : "Inserisci un messaggio";
     }
   }
 
   throw new ContactSubmissionError(
-    "Please review the highlighted fields.",
+    "Controlla i campi evidenziati.",
     400,
     fieldErrors,
   );
@@ -114,21 +114,21 @@ export async function submitPublicContactMessage(
     const emailService = createEmailService({ env });
     const deliveryResult = await emailService.send({
       htmlBody: [
-        "<p>A new public contact request was submitted through SignuDoc.</p>",
-        `<p><strong>Name:</strong> ${escapeHtml(parsedInput.name)}<br /><strong>Email:</strong> ${escapeHtml(parsedInput.email)}<br /><strong>Submitted at:</strong> ${escapeHtml(submittedAt)}</p>`,
-        `<p><strong>Message:</strong><br />${escapedMessageHtml}</p>`,
+        "<p>È arrivata una nuova richiesta di contatto pubblica tramite SignuDoc.</p>",
+        `<p><strong>Nome:</strong> ${escapeHtml(parsedInput.name)}<br /><strong>Email:</strong> ${escapeHtml(parsedInput.email)}<br /><strong>Inviata il:</strong> ${escapeHtml(submittedAt)}</p>`,
+        `<p><strong>Messaggio:</strong><br />${escapedMessageHtml}</p>`,
       ].join(""),
       replyTo: parsedInput.email,
-      subject: `[Contact] ${parsedInput.name}`,
+      subject: `[Contatto] ${parsedInput.name}`,
       template: "contact_form",
       textBody: [
-        "A new public contact request was submitted through SignuDoc.",
+        "È arrivata una nuova richiesta di contatto pubblica tramite SignuDoc.",
         "",
-        `Name: ${parsedInput.name}`,
+        `Nome: ${parsedInput.name}`,
         `Email: ${parsedInput.email}`,
-        `Submitted at: ${submittedAt}`,
+        `Inviata il: ${submittedAt}`,
         "",
-        "Message:",
+        "Messaggio:",
         parsedInput.message,
       ].join("\n"),
       to: supportAddress,
@@ -141,7 +141,7 @@ export async function submitPublicContactMessage(
   } catch (error) {
     if (isEmailServiceConfigurationError(error)) {
       throw new ContactSubmissionError(
-        "Contact form is temporarily unavailable.",
+        "Il modulo di contatto non è al momento disponibile.",
         503,
       );
     }

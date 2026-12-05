@@ -100,7 +100,7 @@ export async function POST(
     });
 
     return NextResponse.json(
-      { error: "Unable to send a reminder." },
+      { error: "Impossibile inviare un promemoria." },
       {
         headers: {
           "cache-control": "private, no-store",

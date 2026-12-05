@@ -753,7 +753,7 @@ test("after a rotation both secrets sign, and an unreadable secret says so", asy
   assert.equal(received.length, 1);
   assert.match(
     rows.find((row) => row.status !== "delivered")?.lastError ?? "",
-    /Rotate/,
+    /Rigenera/,
   );
 });
 
@@ -767,7 +767,9 @@ test("a second new secret waits until the old one's day is over", async () => {
     (error: unknown) =>
       error instanceof WebhookEndpointError &&
       error.statusCode === 409 &&
-      /old secret still signs until/.test(error.message),
+      /vecchio segreto di questo endpoint firma ancora fino al/.test(
+        error.message,
+      ),
   );
 
   // The secret from before the switch-over still signs.

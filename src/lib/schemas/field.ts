@@ -40,7 +40,10 @@ const fieldOptionSchema = z
   .trim()
   .min(1)
   .max(MAX_FIELD_OPTION_LENGTH)
-  .refine(isWellFormedUnicode, "Each choice must contain valid Unicode text");
+  .refine(
+    isWellFormedUnicode,
+    "Ogni opzione deve contenere testo Unicode valido",
+  );
 
 export const MAX_DRAWN_SIGNATURE_BYTES = 256 * 1024;
 const MAX_DRAWN_SIGNATURE_DATA_URL_LENGTH =
@@ -72,7 +75,7 @@ export const fieldPlacementSchema = z
     if (field.label !== undefined && !isWellFormedUnicode(field.label)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "Field label must contain valid Unicode text",
+        message: "L'etichetta del campo deve contenere testo Unicode valido",
         path: ["label"],
       });
     }
@@ -80,7 +83,7 @@ export const fieldPlacementSchema = z
     if (field.dateFormat !== undefined && field.type !== "date") {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "Only date fields have a date format",
+        message: "Solo i campi data hanno un formato data",
         path: ["dateFormat"],
       });
     }
@@ -88,7 +91,7 @@ export const fieldPlacementSchema = z
     if (field.options !== undefined && field.type !== "dropdown") {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "Only dropdown fields have choices",
+        message: "Solo gli elenchi a discesa hanno opzioni",
         path: ["options"],
       });
     }
@@ -99,7 +102,8 @@ export const fieldPlacementSchema = z
     ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "Each choice in a dropdown must be different",
+        message:
+          "Le opzioni di un elenco a discesa devono essere tutte diverse",
         path: ["options"],
       });
     }
@@ -109,8 +113,8 @@ export const fieldPlacementSchema = z
         code: z.ZodIssueCode.custom,
         message:
           field.type === "radio"
-            ? "A radio button must belong to a group"
-            : "Only radio buttons belong to a group",
+            ? "Un pulsante di opzione deve appartenere a un gruppo"
+            : "Solo i pulsanti di opzione appartengono a un gruppo",
         path: ["groupId"],
       });
     }
@@ -118,7 +122,7 @@ export const fieldPlacementSchema = z
     if (field.x + field.width > 1.000001) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "Field width extends beyond the page bounds",
+        message: "La larghezza del campo supera i bordi della pagina",
         path: ["width"],
       });
     }
@@ -126,7 +130,7 @@ export const fieldPlacementSchema = z
     if (field.y + field.height > 1.000001) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "Field height extends beyond the page bounds",
+        message: "L'altezza del campo supera i bordi della pagina",
         path: ["height"],
       });
     }
@@ -134,7 +138,7 @@ export const fieldPlacementSchema = z
     if (alwaysRequiredFieldTypeSet.has(field.type) && !field.required) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: `${field.type} fields are always required`,
+        message: `I campi di tipo ${field.type} sono sempre obbligatori`,
         path: ["required"],
       });
     }
@@ -175,7 +179,7 @@ export const fieldPlacementListSchema = z
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           message:
-            "The buttons in a radio group must have the same signer and be required or optional together",
+            "I pulsanti di un gruppo di opzioni devono avere lo stesso firmatario ed essere tutti obbligatori o tutti facoltativi",
           path: [index, "groupId"],
         });
       }
@@ -183,7 +187,7 @@ export const fieldPlacementListSchema = z
       if (group.count === MAX_RADIO_GROUP_BUTTONS + 1) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message: `A radio group can have at most ${String(MAX_RADIO_GROUP_BUTTONS)} buttons`,
+          message: `Un gruppo di opzioni può avere al massimo ${String(MAX_RADIO_GROUP_BUTTONS)} pulsanti`,
           path: [index, "groupId"],
         });
       }
@@ -240,7 +244,7 @@ const drawnSignatureSubmissionSchema = z.object({
     .min(1)
     .max(
       MAX_DRAWN_SIGNATURE_DATA_URL_LENGTH,
-      "Drawn signature image data is too large.",
+      "L'immagine della firma disegnata è troppo grande.",
     ),
 });
 

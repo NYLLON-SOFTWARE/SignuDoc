@@ -14,8 +14,8 @@ import { getBranding, resolveSettings } from "@/lib/settings";
 
 export const metadata: Metadata = {
   description:
-    "Which documents can be signed here, and what kind of electronic signature this is.",
-  title: "Electronic signatures: what this is for",
+    "Quali documenti si possono firmare qui e di che tipo di firma elettronica si tratta.",
+  title: "Firme elettroniche: a cosa serve",
 };
 
 function List({ items }: { items: string[] }) {
@@ -45,9 +45,9 @@ export default async function ElectronicSignaturesPage() {
 
   return (
     <PublicDocumentShell
-      description={`${productName} uses SignuDoc to collect electronic signatures. This page says which documents that is meant for, and which it is not.`}
+      description={`${productName} utilizza SignuDoc per raccogliere firme elettroniche. Questa pagina indica per quali documenti è pensato e per quali no.`}
       lastUpdated={PERMITTED_USE_VERSION}
-      title="What this is for"
+      title="A cosa serve"
     >
       <section className="space-y-3">
         <h2 className="text-xl font-extrabold tracking-[-0.02em] text-(--fg)">
@@ -65,35 +65,37 @@ export default async function ElectronicSignaturesPage() {
 
       <section className="space-y-3">
         <h2 className="text-xl font-extrabold tracking-[-0.02em] text-(--fg)">
-          Do not send these documents (United States)
+          Non inviare questi documenti (Stati Uniti)
         </h2>
         <p>
-          The federal ESIGN Act (15 U.S.C. 7003) and the Uniform Electronic
-          Transactions Act adopted by the states leave these out, so an
-          electronic signature may not make them valid:
+          L&apos;ESIGN Act federale (15 U.S.C. 7003) e l&apos;Uniform Electronic
+          Transactions Act adottato dagli stati li escludono, quindi una firma
+          elettronica potrebbe non renderli validi:
         </p>
         <List items={US_EXCLUDED_DOCUMENTS} />
       </section>
 
       <section className="space-y-3">
         <h2 className="text-xl font-extrabold tracking-[-0.02em] text-(--fg)">
-          Take care with these (European Union)
+          Attenzione a questi (Unione Europea)
         </h2>
         <p>
-          eIDAS lets member states decide which documents need a stronger form.
-          Commonly these do:
+          Il regolamento eIDAS consente agli stati membri di decidere quali
+          documenti richiedono una forma più forte. Di solito è il caso di
+          questi:
         </p>
         <List items={EU_LIMITS} />
       </section>
 
       <section className="space-y-3">
         <h2 className="text-xl font-extrabold tracking-[-0.02em] text-(--fg)">
-          Who decides
+          Chi decide
         </h2>
         <p>
-          {productName} runs this site and decides what it may be used for.
-          Before each send, the sender confirms the document is not one of the
-          kinds listed here. This page is general information, not legal advice.
+          {productName} gestisce questo sito e decide per cosa può essere
+          utilizzato. Prima di ogni invio, il mittente conferma che il documento
+          non rientra in nessuno dei tipi elencati qui. Questa pagina contiene
+          informazioni generali e non costituisce consulenza legale.
         </p>
       </section>
     </PublicDocumentShell>

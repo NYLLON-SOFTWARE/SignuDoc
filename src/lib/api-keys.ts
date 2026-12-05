@@ -200,7 +200,10 @@ export async function createApiKey(
     );
 
     if (!isAdminRow(owner)) {
-      throw new ApiKeyError("Only an administrator can do this.", 403);
+      throw new ApiKeyError(
+        "Solo un amministratore può eseguire questa operazione.",
+        403,
+      );
     }
 
     const active = await queryOne<{ count: number }>(
@@ -217,7 +220,7 @@ export async function createApiKey(
 
     if ((active?.count ?? 0) >= MAX_API_KEYS_PER_USER) {
       throw new ApiKeyError(
-        `You can have up to ${String(MAX_API_KEYS_PER_USER)} keys. Revoke one you no longer use first.`,
+        `Puoi avere al massimo ${String(MAX_API_KEYS_PER_USER)} chiavi. Prima revocane una che non usi più.`,
         409,
       );
     }
@@ -346,7 +349,10 @@ export async function revokeApiKey(
     );
 
     if (!isAdminRow(owner)) {
-      throw new ApiKeyError("Only an administrator can do this.", 403);
+      throw new ApiKeyError(
+        "Solo un amministratore può eseguire questa operazione.",
+        403,
+      );
     }
 
     const key = await queryOne<{
@@ -366,7 +372,7 @@ export async function revokeApiKey(
     );
 
     if (!key) {
-      throw new ApiKeyError("That key no longer exists.", 404);
+      throw new ApiKeyError("Questa chiave non esiste più.", 404);
     }
 
     if (key.revokedAt !== null) {
@@ -400,7 +406,7 @@ export async function revokeApiKey(
   const summary = await getApiKeySummary(keyId, database);
 
   if (!summary) {
-    throw new ApiKeyError("That key no longer exists.", 404);
+    throw new ApiKeyError("Questa chiave non esiste più.", 404);
   }
 
   return summary;

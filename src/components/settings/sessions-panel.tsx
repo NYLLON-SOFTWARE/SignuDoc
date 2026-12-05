@@ -21,13 +21,13 @@ export function SessionsPanel() {
       });
 
       if (!response.ok) {
-        setError("Something went wrong. Please try again.");
+        setError("Si è verificato un errore. Riprova.");
         return;
       }
 
       window.location.assign("/login");
     } catch {
-      setError("Something went wrong. Please try again.");
+      setError("Si è verificato un errore. Riprova.");
     } finally {
       setIsBusy(false);
     }
@@ -37,12 +37,12 @@ export function SessionsPanel() {
     <div className="panel p-6 sm:p-8">
       <div className="space-y-5">
         <h2 className="text-xl font-extrabold tracking-[-0.02em] text-(--fg)">
-          Signed-in devices
+          Dispositivi connessi
         </h2>
         <p className="max-w-2xl text-sm leading-6 text-(--secondary)">
-          If you signed in on a computer that is not yours, or lost a device,
-          sign out everywhere. Every browser signed in to your account,
-          including this one, has to sign in again.
+          Se hai effettuato l&apos;accesso da un computer non tuo o hai perso un
+          dispositivo, esci ovunque. Ogni browser connesso al tuo account,
+          compreso questo, dovrà accedere di nuovo.
         </p>
         {error ? (
           <p className="notice notice-danger" role="alert">
@@ -55,7 +55,7 @@ export function SessionsPanel() {
           onClick={() => void signOutEverywhere()}
           variant="secondary"
         >
-          {isBusy ? "Signing out..." : "Sign out everywhere"}
+          {isBusy ? "Disconnessione..." : "Esci ovunque"}
         </ShellButton>
       </div>
     </div>

@@ -59,7 +59,7 @@ export async function POST(
     return NextResponse.json(
       {
         error:
-          "Choose reminders between 1 and 30 days apart, or turn them off.",
+          "Scegli promemoria a distanza di 1-30 giorni oppure disattivali.",
       },
       { headers: noStore, status: 400 },
     );
@@ -91,7 +91,7 @@ export async function POST(
     });
 
     return NextResponse.json(
-      { error: "Unable to change the reminders." },
+      { error: "Impossibile modificare i promemoria." },
       { headers: noStore, status: 500 },
     );
   }

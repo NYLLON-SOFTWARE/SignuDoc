@@ -18,7 +18,7 @@ import { LOGO_CONTENT_TYPES, MAX_LOGO_BYTES } from "@/lib/branding";
 // The logo is saved as soon as it is chosen. The color is part of the form
 // around this panel and is saved with it.
 
-const GENERIC_ERROR_MESSAGE = "Something went wrong. Please try again.";
+const GENERIC_ERROR_MESSAGE = "Si è verificato un errore. Riprova.";
 
 type BrandingPanelProps = {
   brandColor: string;
@@ -90,12 +90,12 @@ export function BrandingPanel({
     }
 
     if (!(LOGO_CONTENT_TYPES as readonly string[]).includes(file.type)) {
-      setLogoError("The logo must be a PNG, JPEG or WebP image.");
+      setLogoError("Il logo deve essere un'immagine PNG, JPEG o WebP.");
       return;
     }
 
     if (file.size > MAX_LOGO_BYTES) {
-      setLogoError("The logo must be 512 KB or smaller.");
+      setLogoError("Il logo non deve superare i 512 KB.");
       return;
     }
 
@@ -108,12 +108,12 @@ export function BrandingPanel({
     <div className="space-y-5 border-t border-(--border) pt-8">
       <div className="space-y-2">
         <h3 className="text-lg font-extrabold tracking-[-0.02em] text-(--fg)">
-          Logo and color
+          Logo e colore
         </h3>
         <p className="max-w-2xl text-sm leading-6 text-(--secondary)">
-          Optional. Your logo goes in the header of this site, on the pages
-          signers see and at the top of emails. Your color is used for buttons
-          and links.
+          Facoltativo. Il tuo logo compare nell&apos;intestazione di questo
+          sito, nelle pagine viste dai firmatari e in cima alle email. Il tuo
+          colore viene usato per pulsanti e link.
         </p>
       </div>
 
@@ -127,14 +127,15 @@ export function BrandingPanel({
               <BrandLogo src={logoUrl} />
             ) : (
               <span className="text-sm leading-6 text-(--tertiary)">
-                No logo yet. The header shows your organization&rsquo;s name.
+                Nessun logo ancora. L&rsquo;intestazione mostra il nome della
+                tua organizzazione.
               </span>
             )}
           </div>
           <div className="flex flex-wrap gap-2">
             <input
               accept={LOGO_CONTENT_TYPES.join(",")}
-              aria-label="Logo image"
+              aria-label="Immagine del logo"
               className="hidden"
               disabled={busy}
               onChange={handleFileChosen}
@@ -149,10 +150,10 @@ export function BrandingPanel({
               type="button"
             >
               {logoBusy === "uploading"
-                ? "Uploading..."
+                ? "Caricamento..."
                 : logoUrl
-                  ? "Replace logo"
-                  : "Upload a logo"}
+                  ? "Sostituisci logo"
+                  : "Carica un logo"}
             </button>
             {logoUrl ? (
               <button
@@ -161,7 +162,7 @@ export function BrandingPanel({
                 onClick={() => void sendLogo(null)}
                 type="button"
               >
-                {logoBusy === "removing" ? "Removing..." : "Remove logo"}
+                {logoBusy === "removing" ? "Rimozione..." : "Rimuovi logo"}
               </button>
             ) : null}
           </div>
@@ -171,8 +172,8 @@ export function BrandingPanel({
             </p>
           ) : (
             <p className="text-xs leading-5 text-(--tertiary)">
-              PNG, JPEG or WebP, up to 512 KB. A wide logo on a transparent
-              background works best. It is saved as soon as you choose it.
+              PNG, JPEG o WebP, fino a 512 KB. Un logo orizzontale su sfondo
+              trasparente rende al meglio. Viene salvato appena lo scegli.
             </p>
           )}
         </div>
@@ -182,11 +183,11 @@ export function BrandingPanel({
             className="block text-[0.8125rem] font-semibold text-(--secondary)"
             htmlFor="brand-color"
           >
-            Brand color
+            Colore del marchio
           </label>
           <div className="flex flex-wrap items-center gap-2">
             <input
-              aria-label="Color picker"
+              aria-label="Selettore colore"
               className="size-12 shrink-0 cursor-pointer rounded-xl border-[1.5px] border-(--border-strong) bg-(--paper) p-1 disabled:cursor-not-allowed"
               disabled={disabled}
               onChange={(event) => onBrandColorChange(event.target.value)}
@@ -215,7 +216,7 @@ export function BrandingPanel({
                 onClick={() => onBrandColorChange("")}
                 type="button"
               >
-                Use the default
+                Usa il predefinito
               </button>
             ) : null}
           </div>
@@ -226,9 +227,9 @@ export function BrandingPanel({
             style={brandPaletteVariables(palette) as CSSProperties}
           >
             <span className="inline-flex min-h-9 items-center rounded-[0.75rem] bg-(--accent) px-3.5 text-[0.8125rem] font-bold text-white">
-              Button
+              Pulsante
             </span>
-            <span className="pill pill-accent">Status</span>
+            <span className="pill pill-accent">Stato</span>
             <span className="text-[0.8125rem] font-semibold text-(--accent-ink) underline decoration-[rgb(var(--accent-rgb)/0.35)] underline-offset-4">
               Link
             </span>
@@ -247,8 +248,8 @@ export function BrandingPanel({
               id="brand-color-description"
             >
               {darkened
-                ? "This color is too light for white text to be read on it, so a darker shade of it is used."
-                : "Six letters and digits, such as #1a73e8. Leave empty for the default. Saved with the button below."}
+                ? "Questo colore è troppo chiaro per leggervi sopra un testo bianco, quindi ne viene usata una tonalità più scura."
+                : "Sei caratteri tra lettere e cifre, ad esempio #1a73e8. Lascia vuoto per usare il predefinito. Viene salvato con il pulsante qui sotto."}
             </p>
           )}
         </div>

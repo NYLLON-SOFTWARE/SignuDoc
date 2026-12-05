@@ -124,12 +124,12 @@ test("self-hosted local-storage notice describes the organization's own host and
   assert.doesNotMatch(notice.processors, /Vercel|Neon/);
   assert.match(
     notice.processors,
-    /Acme Documents hosts this site and stores documents on its own storage alongside its database/,
+    /Acme Documents ospita questo sito e conserva i documenti su un proprio spazio di archiviazione insieme al relativo database/,
   );
-  assert.match(notice.processors, /email provider \(Resend\)/);
+  assert.match(notice.processors, /provider email \(Resend\)/);
   assert.match(
     notice.processors,
-    /process your information for Acme Documents/,
+    /trattano i tuoi dati per conto di Acme Documents/,
   );
   assert.match(notice.processors, /EU-US Data Privacy Framework/);
 
@@ -151,16 +151,16 @@ test("self-hosted notice with Vercel Blob names Vercel Blob for storage but not 
     hosting: "self-hosted",
     storage: "blob",
   });
-  assert.doesNotMatch(notice.processors, /hosting provider \(Vercel\)|Neon/);
+  assert.doesNotMatch(notice.processors, /provider di hosting \(Vercel\)|Neon/);
   assert.match(
     notice.processors,
-    /Acme Documents hosts this site alongside its database/,
+    /Acme Documents ospita questo sito insieme al relativo database/,
   );
-  assert.match(notice.processors, /file storage \(Vercel Blob\)/);
-  assert.match(notice.processors, /email provider \(Resend\)/);
+  assert.match(notice.processors, /archiviazione dei file \(Vercel Blob\)/);
+  assert.match(notice.processors, /provider email \(Resend\)/);
   assert.match(
     notice.processors,
-    /process your information for Acme Documents/,
+    /trattano i tuoi dati per conto di Acme Documents/,
   );
 });
 
@@ -171,11 +171,14 @@ test("Vercel + Vercel Blob notice names Vercel, Neon, Vercel Blob and Resend", (
     hosting: "vercel",
     storage: "blob",
   });
-  assert.match(notice.processors, /process it for Acme Documents:/);
-  assert.match(notice.processors, /hosting provider \(Vercel\)/);
-  assert.match(notice.processors, /database provider \(such as Neon\)/);
-  assert.match(notice.processors, /file storage \(Vercel Blob\)/);
-  assert.match(notice.processors, /email provider \(Resend\)/);
+  assert.match(
+    notice.processors,
+    /trattano i tuoi dati per conto di Acme Documents:/,
+  );
+  assert.match(notice.processors, /provider di hosting \(Vercel\)/);
+  assert.match(notice.processors, /provider del database \(ad esempio Neon\)/);
+  assert.match(notice.processors, /archiviazione dei file \(Vercel Blob\)/);
+  assert.match(notice.processors, /provider email \(Resend\)/);
 });
 
 test("Vercel deployment with explicit STORAGE_DRIVER=local does not attribute storage to Vercel Blob", () => {
@@ -184,9 +187,9 @@ test("Vercel deployment with explicit STORAGE_DRIVER=local does not attribute st
     storage: "local",
   });
 
-  assert.match(text, /hosting provider \(Vercel\)/);
+  assert.match(text, /provider di hosting \(Vercel\)/);
   assert.doesNotMatch(text, /Vercel Blob/);
-  assert.match(text, /configured file storage/);
+  assert.match(text, /archiviazione dei file configurata/);
 });
 
 test("blank or unset organization name reads grammatically across all deployment combinations", () => {
@@ -202,22 +205,25 @@ test("blank or unset organization name reads grammatically across all deployment
 
     assert.equal(
       notice.organizationSubject,
-      "The organization that runs this site",
+      "L'organizzazione che gestisce questo sito",
     );
     assert.equal(
       notice.organizationObject,
-      "the organization that runs this site",
+      "l'organizzazione che gestisce questo sito",
     );
     assert.match(
       notice.description,
-      /^The organization that runs this site uses this site/,
+      /^L'organizzazione che gestisce questo sito usa questo sito/,
     );
     assert.match(
       notice.rights,
-      /^You can ask the organization that runs this site for a copy/,
+      /^Puoi chiedere all'organizzazione che gestisce questo sito una copia/,
     );
-    assert.doesNotMatch(notice.processors, /runs this site hosts this site/);
-    assert.doesNotMatch(notice.processors, /for The organization/);
+    assert.doesNotMatch(
+      notice.processors,
+      /gestisce questo sito ospita questo sito/,
+    );
+    assert.doesNotMatch(notice.processors, /per conto di l'organizzazione/i);
   }
 
   const localUnnamed = buildSignerPrivacyNotice(
@@ -227,21 +233,24 @@ test("blank or unset organization name reads grammatically across all deployment
   assert.doesNotMatch(localUnnamed.processors, /Vercel|Neon/);
   assert.match(
     localUnnamed.processors,
-    /The organization that runs this site hosts it and stores documents on its own storage alongside its database/,
+    /L'organizzazione che gestisce questo sito lo ospita e conserva i documenti su un proprio spazio di archiviazione insieme al relativo database/,
   );
-  assert.match(localUnnamed.processors, /process your information for it\./);
+  assert.match(localUnnamed.processors, /trattano i tuoi dati per suo conto\./);
 
   const blobUnnamed = buildSignerPrivacyNotice(
     { ...baseSettings, organizationName: null },
     { BLOB_READ_WRITE_TOKEN: "vercel_blob_rw_secret" },
   );
-  assert.doesNotMatch(blobUnnamed.processors, /hosting provider \(Vercel\)/);
+  assert.doesNotMatch(blobUnnamed.processors, /provider di hosting \(Vercel\)/);
   assert.match(
     blobUnnamed.processors,
-    /The organization that runs this site hosts it alongside its database/,
+    /L'organizzazione che gestisce questo sito lo ospita insieme al relativo database/,
   );
-  assert.match(blobUnnamed.processors, /file storage \(Vercel Blob\)/);
-  assert.match(blobUnnamed.processors, /process your information for it\./);
+  assert.match(
+    blobUnnamed.processors,
+    /archiviazione dei file \(Vercel Blob\)/,
+  );
+  assert.match(blobUnnamed.processors, /trattano i tuoi dati per suo conto\./);
 });
 
 test("resolveSignerPrivacyPage redirects in hosted mode and when a custom privacy URL is set", () => {
@@ -288,7 +297,7 @@ test("buildSignerPrivacyNotice formats retention and support contact from settin
 
   assert.equal(
     timed.retention,
-    "Finished documents and their audit trails are deleted 90 days after they are finished.",
+    "I documenti completati e i relativi registri di controllo vengono eliminati 90 giorni dopo il completamento.",
   );
   assert.deepEqual(timed.contact, {
     address: "support@acme.example",
@@ -302,7 +311,7 @@ test("buildSignerPrivacyNotice formats retention and support contact from settin
 
   assert.match(
     indefinite.retention,
-    /kept until the organization deletes them/,
+    /conservati finché l'organizzazione non li elimina/,
   );
   assert.equal(indefinite.contact, null);
 });

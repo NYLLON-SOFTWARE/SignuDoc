@@ -17,7 +17,7 @@ import { listSystemAuditEvents } from "./services/system-audit.ts";
 // even when two administrators close at once. Run with `npm run test:db`.
 
 const env = { BETTER_AUTH_SECRET: "a".repeat(40), EMAIL_DRIVER: "capture" };
-const confirmation = { confirmation: "close my account" };
+const confirmation = { confirmation: "chiudi il mio account" };
 
 let database: pg.Pool;
 const createdUsers: string[] = [];

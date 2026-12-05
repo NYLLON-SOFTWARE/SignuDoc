@@ -10,14 +10,14 @@ import type { EnvelopeStatus } from "./types/domain.ts";
 export function describeCopyRecipientDelivery(status: EnvelopeStatus): string {
   switch (status) {
     case "completed":
-      return "Sent the finished document and its certificate.";
+      return "Ha ricevuto il documento finale e il relativo certificato.";
     case "voided":
-      return "No copy was sent because this envelope was voided.";
+      return "Nessuna copia inviata perché questa busta è stata annullata.";
     case "declined":
-      return "No copy was sent because this envelope was declined.";
+      return "Nessuna copia inviata perché questa busta è stata rifiutata.";
     case "draft":
     case "sent":
-      return "Gets the finished document once everyone has signed.";
+      return "Riceverà il documento finale quando tutti avranno firmato.";
   }
 }
 
@@ -30,12 +30,12 @@ export function describeAutomaticReminders(input: {
   reminderIntervalDays: number | null;
 }): string {
   if (input.delivery === "embedded") {
-    return "SignuDoc does not send automatic reminders for embedded envelopes.";
+    return "SignuDoc non invia promemoria automatici per le buste incorporate.";
   }
 
   return input.reminderIntervalDays === null
-    ? "Automatic reminders are off."
-    : `Automatic reminders: ${formatReminderInterval(input.reminderIntervalDays).toLowerCase()}.`;
+    ? "I promemoria automatici sono disattivati."
+    : `Promemoria automatici: ${formatReminderInterval(input.reminderIntervalDays).toLowerCase()}.`;
 }
 
 /** Whether the sender can open and save an automatic reminder schedule. */
@@ -58,20 +58,20 @@ export function describeEnvelopeDeadline<Time>(input: {
   expiresAt: Time | null;
 }): Array<string | Time> {
   if (input.expiresAt === null) {
-    return ["No deadline. Each signing link lasts seven days."];
+    return ["Nessuna scadenza. Ogni link di firma è valido sette giorni."];
   }
 
   if (input.expired) {
     return [
-      "Expired ",
+      "Scaduta il ",
       input.expiresAt,
       input.delivery === "embedded"
-        ? ". Nobody can sign until you set a new deadline and your app requests a fresh signing link."
-        : ". Nobody can sign until you set a new deadline.",
+        ? ". Nessuno può firmare finché non imposti una nuova scadenza e la tua app non richiede un nuovo link di firma."
+        : ". Nessuno può firmare finché non imposti una nuova scadenza.",
     ];
   }
 
-  return ["Expires ", input.expiresAt, "."];
+  return ["Scade il ", input.expiresAt, "."];
 }
 
 /**
@@ -84,11 +84,11 @@ export function describeDeadlineDialogNote(input: {
 }): string {
   if (input.delivery === "embedded") {
     return input.expired
-      ? "The new deadline counts from now. Previous embedded signing links stay expired, so your app will need to request a fresh signing link."
-      : "The new deadline counts from now. Existing embedded signing links keep their own expiry; your app can request a fresh signing link until the new deadline.";
+      ? "La nuova scadenza decorre da adesso. I link di firma incorporati precedenti restano scaduti, quindi la tua app dovrà richiedere un nuovo link di firma."
+      : "La nuova scadenza decorre da adesso. I link di firma incorporati esistenti mantengono la propria scadenza; la tua app può richiedere un nuovo link di firma fino alla nuova scadenza.";
   }
 
   return input.expired
-    ? "The new deadline counts from now. The signing link that was already sent will work again."
-    : "The new deadline counts from now. The signing link that was already sent keeps working until then.";
+    ? "La nuova scadenza decorre da adesso. Il link di firma già inviato tornerà a funzionare."
+    : "La nuova scadenza decorre da adesso. Il link di firma già inviato resta valido fino ad allora.";
 }

@@ -53,7 +53,7 @@ export function normalizeSigningSteps(
 
   if (given.length !== requested.length) {
     throw new SigningStepError(
-      "Give every signer a step in the signing order, or none of them.",
+      "Assegna un passaggio dell'ordine di firma a ogni firmatario, oppure a nessuno.",
     );
   }
 
@@ -63,12 +63,14 @@ export function normalizeSigningSteps(
 
   for (const step of given) {
     if (!Number.isInteger(step) || step < 1) {
-      throw new SigningStepError("Steps in the signing order start at 1.");
+      throw new SigningStepError(
+        "I passaggi dell'ordine di firma partono da 1.",
+      );
     }
 
     if (previous !== null && step < previous) {
       throw new SigningStepError(
-        "List the signers in signing order: a later step cannot come before an earlier one.",
+        "Elenca i firmatari nell'ordine di firma: un passaggio successivo non può precedere uno precedente.",
       );
     }
 
@@ -156,13 +158,13 @@ export function isEarlierStep(
   return signingStepOf(signer) < signingStepOf(than);
 }
 
-/** "Alex", "Alex and Sam", "Alex, Sam and Kim". */
+/** "Alex", "Alex e Sam", "Alex, Sam e Kim". */
 export function joinNames(names: readonly string[]): string {
   if (names.length <= 1) {
     return names[0] ?? "";
   }
 
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  return `${names.slice(0, -1).join(", ")} e ${names[names.length - 1]}`;
 }
 
 /**
@@ -267,9 +269,9 @@ export function describeSigningOrderCount(
     (person) => person.role === "approver",
   ).length;
   const signerCount = people.length - approverCount;
-  const signers = `${String(signerCount)} ${signerCount === 1 ? "signer" : "signers"}`;
+  const signers = `${String(signerCount)} ${signerCount === 1 ? "firmatario" : "firmatari"}`;
 
   return approverCount > 0
-    ? `${signers} · ${String(approverCount)} ${approverCount === 1 ? "approver" : "approvers"}`
+    ? `${signers} · ${String(approverCount)} ${approverCount === 1 ? "approvatore" : "approvatori"}`
     : signers;
 }

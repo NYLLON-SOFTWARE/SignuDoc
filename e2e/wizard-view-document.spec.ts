@@ -60,40 +60,40 @@ test("a sender opens the document while it is out for signature, and after voidi
     const pdfPath = await writeSamplePdf(testInfo.outputPath("view.pdf"));
 
     await page.goto("/envelopes/new");
-    await page.getByLabel("Envelope title").fill(TITLE);
-    await page.getByLabel("Upload PDF").setInputFiles(pdfPath);
-    await page.getByRole("button", { name: "Next ->" }).click();
+    await page.getByLabel("Titolo della busta").fill(TITLE);
+    await page.getByLabel("Carica PDF").setInputFiles(pdfPath);
+    await page.getByRole("button", { name: "Avanti ->" }).click();
     await expect(page).toHaveURL(/\/envelopes\/[^/]+\/signers$/);
     envelopeId = /\/envelopes\/([^/]+)\/signers$/.exec(page.url())?.[1] ?? "";
 
-    await page.getByLabel("Signer 1 name").fill("Valentina View");
-    await page.getByLabel("Signer 1 email").fill(SIGNER_EMAIL);
-    await page.getByRole("button", { name: "Next →" }).click();
+    await page.getByLabel("Nome del firmatario 1").fill("Valentina View");
+    await page.getByLabel("Email del firmatario 1").fill(SIGNER_EMAIL);
+    await page.getByRole("button", { name: "Avanti →" }).click();
     await expect(page).toHaveURL(/\/prepare$/);
-    await page.getByRole("button", { exact: true, name: "Signature" }).click();
+    await page.getByRole("button", { exact: true, name: "Firma" }).click();
 
-    const placementTarget = page.getByLabel("Place Signature on page 1");
+    const placementTarget = page.getByLabel("Posiziona Firma a pagina 1");
     const box = await placementTarget.boundingBox();
 
     await placementTarget.click({
       position: { x: box!.width * 0.3, y: box!.height * 0.6 },
     });
-    await expect(page.getByRole("status")).toHaveText("Saved");
-    await page.getByRole("button", { name: "Next →" }).click();
+    await expect(page.getByRole("status")).toHaveText("Salvato");
+    await page.getByRole("button", { name: "Avanti →" }).click();
     await expect(page).toHaveURL(/\/review$/);
-    await page.getByRole("button", { name: "Send envelope" }).click();
+    await page.getByRole("button", { name: "Invia busta" }).click();
 
     const confirmation = page.getByRole("dialog", {
-      name: "Send this envelope?",
+      name: "Inviare questa busta?",
     });
 
     await confirmation.getByRole("checkbox").check();
-    await confirmation.getByRole("button", { name: "Send now" }).click();
+    await confirmation.getByRole("button", { name: "Invia ora" }).click();
     await expect(page).toHaveURL(new RegExp(`/envelopes/${envelopeId}$`));
   });
 
   await test.step("while it is out, View document and the thumbnail open it in a new tab", async () => {
-    const viewButton = page.getByRole("link", { name: "View document" });
+    const viewButton = page.getByRole("link", { name: "Visualizza documento" });
 
     await expect(viewButton).toBeVisible();
     await expect(viewButton).toHaveAttribute("href", documentUrl());
@@ -101,7 +101,7 @@ test("a sender opens the document while it is out for signature, and after voidi
     await expect(viewButton).toHaveAttribute("rel", /noopener/);
 
     const thumbnailLink = page.getByRole("link", {
-      name: `View ${TITLE} (opens in a new tab)`,
+      name: `Visualizza ${TITLE} (si apre in una nuova scheda)`,
     });
 
     await expect(thumbnailLink).toBeVisible();
@@ -137,19 +137,19 @@ test("a sender opens the document while it is out for signature, and after voidi
   });
 
   await test.step("once voided, it can still be opened", async () => {
-    await page.getByRole("button", { name: "Void envelope" }).click();
+    await page.getByRole("button", { name: "Annulla busta" }).click();
 
     const voidDialog = page.getByRole("dialog", {
-      name: "Void this envelope?",
+      name: "Annullare questa busta?",
     });
 
     await voidDialog.getByRole("textbox").fill("Wrong supplier name.");
-    await voidDialog.getByRole("button", { name: "Void envelope" }).click();
+    await voidDialog.getByRole("button", { name: "Annulla busta" }).click();
     await expect(
-      page.getByText("Voided", { exact: true }).first(),
+      page.getByText("Annullata", { exact: true }).first(),
     ).toBeVisible();
     await expect(
-      page.getByRole("link", { name: "View document" }),
+      page.getByRole("link", { name: "Visualizza documento" }),
     ).toHaveAttribute("href", documentUrl());
     await expectTheDocumentAsSent(page, documentUrl());
   });
@@ -177,9 +177,9 @@ test("a sender opens the document while it is out for signature, and after voidi
     }
 
     await page.goto(`/envelopes/${envelopeId}`);
-    await expect(page.getByText(/Sent by Morgan Member/)).toBeVisible();
+    await expect(page.getByText(/Inviata da Morgan Member/)).toBeVisible();
     await expect(
-      page.getByRole("link", { name: "View document" }),
+      page.getByRole("link", { name: "Visualizza documento" }),
     ).toHaveAttribute("href", documentUrl());
 
     const before = await countOriginalViews(envelopeId);

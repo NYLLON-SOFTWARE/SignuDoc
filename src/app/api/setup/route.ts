@@ -45,11 +45,12 @@ async function createAdminAccount(input: {
     if (error instanceof APIError) {
       const code = String(error.body?.code ?? "");
       const message =
-        error.body?.message ?? "The account could not be created.";
+        error.body?.message ?? "Non è stato possibile creare l'account.";
 
       if (code === "PASSWORD_COMPROMISED") {
-        throw new SetupError("Choose a different password.", 400, {
-          password: "This password has appeared in a breach. Choose another.",
+        throw new SetupError("Scegli una password diversa.", 400, {
+          password:
+            "Questa password è comparsa in una violazione di dati. Scegline un'altra.",
         });
       }
 
@@ -117,7 +118,7 @@ export async function POST(request: Request) {
   // JSON keeps a stranger's page from running setup in a visitor's browser.
   if (!isJsonRequest(request)) {
     return NextResponse.json(
-      { error: "Send this request as JSON." },
+      { error: "Invia questa richiesta in formato JSON." },
       { status: 415 },
     );
   }
@@ -203,7 +204,7 @@ export async function POST(request: Request) {
     });
 
     return NextResponse.json(
-      { error: "Setup could not be completed. Please try again." },
+      { error: "Non è stato possibile completare la configurazione. Riprova." },
       { status: 500 },
     );
   }

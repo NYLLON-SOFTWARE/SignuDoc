@@ -121,7 +121,7 @@ test("a draft keeps half-finished choices, and sending waits until they can be a
   assert.equal(reviewed?.canSend, false);
   assert.match(
     reviewed?.disabledReason ?? "",
-    /dropdown for Riley Recipient needs at least two choices/,
+    /elenco a discesa di Riley Recipient richiede almeno due opzioni/,
   );
   await assert.rejects(
     sendDraftEnvelope(
@@ -133,7 +133,7 @@ test("a draft keeps half-finished choices, and sending waits until they can be a
     (error: unknown) =>
       error instanceof EnvelopeMutationError &&
       error.statusCode === 400 &&
-      /dropdown/.test(error.message),
+      /elenco a discesa/.test(error.message),
   );
 
   // With the dropdown filled in, the lone radio button is what is left.
@@ -147,7 +147,7 @@ test("a draft keeps half-finished choices, and sending waits until they can be a
   assert.equal(reviewed?.canSend, false);
   assert.match(
     reviewed?.disabledReason ?? "",
-    /radio button for Casey Second is on its own/,
+    /pulsante di opzione di Casey Second è da solo/,
   );
 
   await save([
@@ -180,7 +180,7 @@ test("a draft keeps half-finished choices, and sending waits until they can be a
 
   assert.deepEqual(
     detail?.signers.map((signer) => signer.metaLabel),
-    ["3 fields assigned", "2 fields assigned"],
+    ["3 campi assegnati", "2 campi assegnati"],
   );
 
   // What was saved comes back to the editor as it was.
@@ -322,7 +322,9 @@ test("a dropdown too small to show its choices readably is not sent", async () =
     (error: unknown) =>
       error instanceof EnvelopeMutationError &&
       error.statusCode === 400 &&
-      /dropdown for Riley Recipient on page 1 is too small/.test(error.message),
+      /elenco a discesa per Riley Recipient a pagina 1 è troppo piccolo/.test(
+        error.message,
+      ),
   );
 
   // Wide enough, the dropdown is no reason not to send.
@@ -330,7 +332,7 @@ test("a dropdown too small to show its choices readably is not sent", async () =
   await send().catch((error: unknown) => {
     assert.doesNotMatch(
       error instanceof Error ? error.message : String(error),
-      /too small to show its choices/,
+      /troppo piccolo per mostrare le opzioni/,
     );
   });
 });

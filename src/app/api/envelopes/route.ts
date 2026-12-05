@@ -92,7 +92,7 @@ export async function POST(request: Request) {
     });
 
     return NextResponse.json(
-      { error: "Unable to create the draft envelope." },
+      { error: "Impossibile creare la bozza della busta." },
       { status: 500 },
     );
   } finally {
@@ -112,7 +112,7 @@ type DraftRequest = {
   title: string;
 };
 
-function invalidRequest(message = "Invalid envelope request.") {
+function invalidRequest(message = "Richiesta non valida per la busta.") {
   return NextResponse.json({ error: message }, { status: 400 });
 }
 
@@ -127,7 +127,7 @@ async function readFormRequest(
 
   if (declaredLength > MAX_REQUEST_BODY_BYTES) {
     return NextResponse.json(
-      { error: "This file exceeds the 20 MB limit." },
+      { error: "Il file supera il limite di 20 MB." },
       { status: 413 },
     );
   }
@@ -136,7 +136,7 @@ async function readFormRequest(
 
   if (!formData) {
     return invalidRequest(
-      "The upload could not be read. Choose the PDF again and retry.",
+      "Non è stato possibile leggere il file caricato. Scegli di nuovo il PDF e riprova.",
     );
   }
 
@@ -148,7 +148,7 @@ async function readFormRequest(
   }
 
   if (!(uploadedFile instanceof File)) {
-    return invalidRequest("A PDF file is required.");
+    return invalidRequest("È necessario un file PDF.");
   }
 
   return {
@@ -176,7 +176,9 @@ async function readDirectUploadRequest(
   userId: string,
 ): Promise<DraftRequest | Response> {
   if (!supportsDirectUploads()) {
-    return invalidRequest("Direct uploads are not available on this install.");
+    return invalidRequest(
+      "I caricamenti diretti non sono disponibili su questa installazione.",
+    );
   }
 
   const parsedRequest = directUploadRequestSchema.safeParse(
@@ -196,7 +198,7 @@ async function readDirectUploadRequest(
   // Checked here as well as on read, so that nothing outside the user's
   // own pending folder can ever be handed to cleanUp.
   if (!isPendingUploadKey(uploadKey, userId)) {
-    return invalidRequest("Invalid upload reference.");
+    return invalidRequest("Riferimento al caricamento non valido.");
   }
 
   // Created on first use, inside the caller's error handling.

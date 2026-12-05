@@ -19,7 +19,7 @@ export type TwoFactorPanelView =
       canManage: false;
       description: string;
       mode: "sso-only";
-      statusLabel: "Managed by identity provider";
+      statusLabel: "Gestita dal provider di identità";
       statusTone: "neutral";
     }
   | {
@@ -27,7 +27,7 @@ export type TwoFactorPanelView =
       canManage: true;
       description: string;
       mode: "password";
-      statusLabel: "Off" | "On";
+      statusLabel: "Attiva" | "Disattivata";
       statusTone: "neutral" | "success";
     };
 
@@ -62,15 +62,15 @@ export function describeTwoFactorPanel({
   if (!hasPassword) {
     const providerQualifier = formatSsoProviderQualifier(ssoProviderName);
     const requirementNote = required
-      ? " The organization's two-step sign-in requirement applies only to accounts with a password, so it does not apply to this account."
+      ? " L'obbligo di verifica in due passaggi dell'organizzazione vale solo per gli account con password, quindi non si applica a questo account."
       : "";
 
     return {
       canDisable: false,
       canManage: false,
-      description: `This account signs in with single sign-on${providerQualifier} and has no ${productName} password. Two-step sign-in is managed by your identity provider instead of here.${requirementNote}`,
+      description: `Questo account accede con single sign-on${providerQualifier} e non ha una password di ${productName}. La verifica in due passaggi è gestita dal tuo provider di identità anziché qui.${requirementNote}`,
       mode: "sso-only",
-      statusLabel: "Managed by identity provider",
+      statusLabel: "Gestita dal provider di identità",
       statusTone: "neutral",
     };
   }
@@ -78,9 +78,9 @@ export function describeTwoFactorPanel({
   return {
     canDisable: enabled && !required,
     canManage: true,
-    description: `After your password, ${productName} asks for a 6-digit code from an authenticator app on your phone, such as 1Password, Google Authenticator or Microsoft Authenticator. Someone who learns your password still cannot sign in.${required ? " Your organization requires it." : ""}`,
+    description: `Dopo la password, ${productName} chiede un codice di 6 cifre generato da un'app di autenticazione sul tuo telefono, come 1Password, Google Authenticator o Microsoft Authenticator. Chi scopre la tua password non può comunque accedere.${required ? " La tua organizzazione la richiede." : ""}`,
     mode: "password",
-    statusLabel: enabled ? "On" : "Off",
+    statusLabel: enabled ? "Attiva" : "Disattivata",
     statusTone: enabled ? "success" : "neutral",
   };
 }

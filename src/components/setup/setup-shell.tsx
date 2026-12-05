@@ -56,7 +56,8 @@ type SetupResponse = {
   redirectTo?: string;
 } | null;
 
-const GENERIC_ERROR_MESSAGE = "Setup could not be completed. Please try again.";
+const GENERIC_ERROR_MESSAGE =
+  "Non è stato possibile completare la configurazione. Riprova.";
 
 const emptyValues: SetupValues = {
   email: "",
@@ -81,7 +82,7 @@ export function SetupShell({
       <header>
         <div className="page-width flex items-center justify-between gap-4 py-4">
           <Brand href="/setup" />
-          <span className="pill pill-accent">Setup</span>
+          <span className="pill pill-accent">Configurazione</span>
         </div>
       </header>
 
@@ -115,22 +116,22 @@ function SetupContent({
 }: SetupShellProps) {
   if (view.view === "no_database") {
     return (
-      <SetupNotice title="Connect a database">
+      <SetupNotice title="Collega un database">
         <p>
-          This site does not have a database yet, so there is nowhere to keep
-          accounts or documents.
+          Questo sito non ha ancora un database, quindi non c&apos;è un posto in
+          cui conservare account o documenti.
         </p>
         {onVercel ? (
           <p>
-            In Vercel, open this project&apos;s Storage tab, add a Neon Postgres
-            database and connect it to the project. Then deploy again and reload
-            this page.
+            In Vercel, apri la scheda Storage di questo progetto, aggiungi un
+            database Neon Postgres e collegalo al progetto. Poi esegui di nuovo
+            il deploy e ricarica questa pagina.
           </p>
         ) : (
           <p>
-            Set the DATABASE_URL environment variable to a Postgres database,
-            run <code>npm run db:migrate</code>, restart the app and reload this
-            page.
+            Imposta la variabile d&apos;ambiente DATABASE_URL su un database
+            Postgres, esegui <code>npm run db:migrate</code>, riavvia l&apos;app
+            e ricarica questa pagina.
           </p>
         )}
       </SetupNotice>
@@ -139,20 +140,20 @@ function SetupContent({
 
   if (view.view === "unmigrated") {
     return (
-      <SetupNotice title="The database is not ready">
+      <SetupNotice title="Il database non è pronto">
         <p>
-          The database is connected, but its tables have not been created or are
-          from an older version.
+          Il database è collegato, ma le sue tabelle non sono state create o
+          provengono da una versione precedente.
         </p>
         {onVercel ? (
           <p>
-            Deploy this project again. Tables are created during a production
-            deployment. Then reload this page.
+            Esegui di nuovo il deploy di questo progetto. Le tabelle vengono
+            create durante un deploy di produzione. Poi ricarica questa pagina.
           </p>
         ) : (
           <p>
-            Run <code>npm run db:migrate</code>, restart the app and reload this
-            page.
+            Esegui <code>npm run db:migrate</code>, riavvia l&apos;app e
+            ricarica questa pagina.
           </p>
         )}
       </SetupNotice>
@@ -162,15 +163,16 @@ function SetupContent({
   if (view.view === "claim") {
     if (!view.tokenConfigured) {
       return (
-        <SetupNotice title="Choose an administrator">
+        <SetupNotice title="Scegli un amministratore">
           <p>
-            This site already has accounts but no administrator. To choose one,
-            set the SETUP_TOKEN environment variable to a secret of your own,
-            deploy again, and come back to this page.
+            Questo sito ha già degli account ma nessun amministratore. Per
+            sceglierne uno, imposta la variabile d&apos;ambiente SETUP_TOKEN su
+            un valore segreto a tua scelta, esegui di nuovo il deploy e torna su
+            questa pagina.
           </p>
           <p>
-            The token is asked for here, so that only someone who controls the
-            deployment can become the administrator.
+            Il token viene richiesto qui, così solo chi controlla il deploy può
+            diventare amministratore.
           </p>
         </SetupNotice>
       );
@@ -178,14 +180,14 @@ function SetupContent({
 
     if (!view.signedInEmail) {
       return (
-        <SetupNotice title="Choose an administrator">
+        <SetupNotice title="Scegli un amministratore">
           <p>
-            This site already has accounts but no administrator. Sign in with
-            the account that should become the administrator, then open this
-            page again.
+            Questo sito ha già degli account ma nessun amministratore. Accedi
+            con l&apos;account che deve diventare amministratore, poi apri di
+            nuovo questa pagina.
           </p>
           <ShellButton className="w-full" href="/login" variant="primary">
-            Go to log in
+            Vai all&apos;accesso
           </ShellButton>
         </SetupNotice>
       );
@@ -240,10 +242,10 @@ function describeSignupStart(email: string, hosted: boolean): string | null {
   const policy = suggestSignupPolicy(email);
 
   if (policy.signupMode === "domains") {
-    return `Other people with an @${policy.allowedEmailDomains[0]} address will be able to create accounts. You can change this in Settings.`;
+    return `Anche altre persone con un indirizzo @${policy.allowedEmailDomains[0]} potranno creare un account. Puoi modificarlo in Impostazioni.`;
   }
 
-  return "Only you will have an account to begin with. You can let other people in from Settings.";
+  return "All'inizio avrai un account solo tu. Puoi consentire l'accesso ad altre persone da Impostazioni.";
 }
 
 type SenderErrors = Partial<Record<keyof SenderAddressParts, string>>;
@@ -357,7 +359,9 @@ function SetupForm({
 
     if (builtSender.error) {
       setSenderErrors({ [builtSender.error.field]: builtSender.error.message });
-      setBannerMessage("Check the address this site sends email from.");
+      setBannerMessage(
+        "Controlla l'indirizzo da cui questo sito invia le email.",
+      );
       return;
     }
 
@@ -409,12 +413,12 @@ function SetupForm({
     <div className="space-y-7">
       <div className="space-y-2">
         <h1 className="text-[clamp(1.875rem,4.5vw,2.375rem)] font-extrabold leading-[1.08] tracking-[-0.035em] text-(--fg)">
-          {isCreate ? "Set up your site" : "Choose an administrator"}
+          {isCreate ? "Configura il tuo sito" : "Scegli un amministratore"}
         </h1>
         <p className="pt-1 text-sm leading-6 text-muted-foreground">
           {isCreate
-            ? "You are the first person here. The account you create now is the administrator: it can change these settings later and decide who else may sign up."
-            : `You are signed in as ${view.signedInEmail ?? ""}. This account will become the administrator, who decides who may sign up and how email is sent.`}
+            ? "Sei la prima persona qui. L'account che crei ora è l'amministratore: potrà modificare queste impostazioni in seguito e decidere chi altro può registrarsi."
+            : `Hai eseguito l'accesso come ${view.signedInEmail ?? ""}. Questo account diventerà l'amministratore, che decide chi può registrarsi e come vengono inviate le email.`}
         </p>
       </div>
 
@@ -429,8 +433,8 @@ function SetupForm({
           autoComplete="organization"
           disabled={isSubmitting}
           error={errors.organizationName}
-          helper="Shown in the header and in every email this site sends."
-          label="Organization name"
+          helper="Mostrato nell'intestazione e in ogni email inviata da questo sito."
+          label="Nome dell'organizzazione"
           name="setup-organization-name"
           onChange={handleChange("organizationName")}
           placeholder="Acme Corp"
@@ -443,9 +447,9 @@ function SetupForm({
             autoComplete="off"
             disabled={isSubmitting}
             error={errors.supportAddress}
-            helper="Signers and people with an account are told to write here for help, and replies to this site's emails come here. You can change it in Settings."
+            helper="I firmatari e chi ha un account scrivono qui per ricevere assistenza, e qui arrivano le risposte alle email di questo sito. Puoi modificarlo in Impostazioni."
             ignorePasswordManagers
-            label="Support email"
+            label="Email di assistenza"
             name="setup-support-address"
             onChange={handleChange("supportAddress")}
             placeholder="help@acmecorp.com"
@@ -461,10 +465,10 @@ function SetupForm({
               autoComplete="name"
               disabled={isSubmitting}
               error={errors.fullName}
-              label="Your name"
+              label="Il tuo nome"
               name="setup-full-name"
               onChange={handleChange("fullName")}
-              placeholder="Jane Smith"
+              placeholder="Maria Rossi"
               readOnly={false}
               value={values.fullName}
             />
@@ -475,7 +479,7 @@ function SetupForm({
               disabled={isSubmitting}
               error={errors.email}
               helper={signupStart ?? undefined}
-              label="Your email"
+              label="La tua email"
               name="setup-email"
               onChange={handleChange("email")}
               placeholder="jane@acmecorp.com"
@@ -487,7 +491,7 @@ function SetupForm({
               autoComplete="new-password"
               disabled={isSubmitting}
               error={errors.password}
-              helper="15 to 128 characters. Let your password manager make one."
+              helper="Da 15 a 128 caratteri. Lascia che sia il tuo gestore di password a crearne una."
               label="Password"
               // No maxLength: the browser would cut a longer password short
               // without a word, and the account would get a password other
@@ -496,7 +500,7 @@ function SetupForm({
               name="setup-password"
               passwordRules="minlength: 20; maxlength: 64; required: lower; required: upper; required: digit; allowed: [-_.!@#$%^&*];"
               onChange={handleChange("password")}
-              placeholder="Enter a password"
+              placeholder="Inserisci una password"
               readOnly={false}
               type="password"
               value={values.password}
@@ -527,11 +531,11 @@ function SetupForm({
             autoComplete="off"
             disabled={isSubmitting}
             error={errors.setupToken}
-            helper="The value of the SETUP_TOKEN environment variable on this deployment."
+            helper="Il valore della variabile d'ambiente SETUP_TOKEN di questo deploy."
             // Not a password of the account being made, so a password
             // manager should neither fill nor save it.
             ignorePasswordManagers
-            label="Setup token"
+            label="Token di configurazione"
             name="setup-token"
             onChange={handleChange("setupToken")}
             readOnly={false}
@@ -548,23 +552,23 @@ function SetupForm({
           variant="primary"
         >
           {isSubmitting
-            ? "Setting up..."
+            ? "Configurazione in corso..."
             : isCreate
-              ? "Finish setup"
-              : "Become the administrator"}
+              ? "Completa la configurazione"
+              : "Diventa amministratore"}
         </ShellButton>
       </form>
 
       {!isCreate ? (
         <p className="border-t border-(--border) pt-5 text-sm text-(--secondary)">
-          Not the right account?{" "}
+          Non è l&apos;account giusto?{" "}
           <button
             className="cursor-pointer font-bold text-(--accent-ink) underline-offset-4 hover:underline disabled:cursor-default disabled:opacity-60"
             disabled={isSwitchingAccount}
             onClick={handleSwitchAccount}
             type="button"
           >
-            Log in as someone else
+            Accedi con un altro account
           </button>
         </p>
       ) : null}
@@ -614,16 +618,17 @@ function SenderFields({
   return (
     <fieldset className="space-y-4 rounded-2xl border border-(--border) p-4 sm:p-5">
       <legend className="px-1 text-sm font-bold text-(--fg)">
-        Send email from
+        Invia email da
       </legend>
       <p className={senderHelperClass}>
-        Optional. Email is sent through Resend from a domain your organization
-        owns. Leave the domain empty to decide later in Settings.
+        Facoltativo. Le email vengono inviate tramite Resend da un dominio di
+        proprietà della tua organizzazione. Lascia vuoto il dominio per decidere
+        più tardi in Impostazioni.
       </p>
 
       <div className="space-y-2 text-sm">
         <label className={senderLabelClass} htmlFor="setup-sender-domain">
-          Your domain
+          Il tuo dominio
         </label>
         <Input
           aria-describedby="setup-sender-domain-description"
@@ -646,16 +651,16 @@ function SenderFields({
         >
           {rootError ??
             (source === "integration"
-              ? "The domain the Resend integration was set up with on Vercel."
+              ? "Il dominio con cui è stata configurata l'integrazione Resend su Vercel."
               : source === "guess"
-                ? "Filled in from this site's address and the emails above. Change it if your organization uses another domain."
-                : "The domain your organization's email uses, such as acmecorp.com.")}
+                ? "Compilato in base all'indirizzo di questo sito e alle email inserite sopra. Modificalo se la tua organizzazione usa un altro dominio."
+                : "Il dominio usato dall'email della tua organizzazione, ad esempio acmecorp.com.")}
         </p>
       </div>
 
       <div className="space-y-2 text-sm">
         <label className={senderLabelClass} htmlFor="setup-sender-subdomain">
-          Subdomain
+          Sottodominio
         </label>
         <div className="flex items-center gap-2">
           <Input
@@ -670,7 +675,7 @@ function SenderFields({
             id="setup-sender-subdomain"
             name="setup-sender-subdomain"
             onChange={onChange("subdomain")}
-            placeholder="none"
+            placeholder="nessuno"
             spellCheck={false}
             value={parts.subdomain}
             {...passwordManagerIgnore}
@@ -685,14 +690,14 @@ function SenderFields({
         >
           {errors.subdomain ??
             (subdomain
-              ? `Recommended. Mail comes from ${sendingDomain ?? `${subdomain}.acmecorp.com`}, so its DNS records and sending reputation stay apart from your everyday email. Clear it to send from ${rootDomain || "the domain"} itself.`
-              : `Mail will come from ${rootDomain || "the domain"} itself. A subdomain such as ${DEFAULT_SENDING_SUBDOMAIN} keeps it apart from your everyday email.`)}
+              ? `Consigliato. Le email partono da ${sendingDomain ?? `${subdomain}.acmecorp.com`}, così i record DNS e la reputazione di invio restano separati dalla tua email di tutti i giorni. Svuota il campo per inviare direttamente da ${rootDomain || "il dominio"}.`
+              : `Le email partiranno direttamente da ${rootDomain || "il dominio"}. Un sottodominio come ${DEFAULT_SENDING_SUBDOMAIN} le tiene separate dalla tua email di tutti i giorni.`)}
         </p>
       </div>
 
       <div className="space-y-2 text-sm">
         <label className={senderLabelClass} htmlFor="setup-sender-local-part">
-          Address
+          Indirizzo
         </label>
         <div className="flex items-center gap-2">
           <Input
@@ -720,17 +725,17 @@ function SenderFields({
           id="setup-sender-local-part-description"
         >
           {errors.localPart ??
-            "Nobody needs to read this mailbox: replies go to the support email."}
+            "Nessuno deve leggere questa casella: le risposte vanno all'email di assistenza."}
         </p>
       </div>
 
       {built.address ? (
         <p className="rounded-xl bg-(--surface) px-4 py-3 text-xs leading-5 text-(--secondary)">
-          Emails will come from{" "}
+          Le email partiranno da{" "}
           <strong className="font-semibold text-(--fg)">{built.address}</strong>
-          . If Resend is connected, setup adds {built.sendingDomain} to it, and
-          the next screen lists the DNS records to add where your domain is
-          managed.
+          . Se Resend è collegato, la configurazione vi aggiunge
+          {built.sendingDomain} e la schermata successiva elenca i record DNS da
+          aggiungere dove gestisci il tuo dominio.
         </p>
       ) : null}
     </fieldset>

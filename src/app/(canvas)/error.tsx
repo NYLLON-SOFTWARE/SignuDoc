@@ -11,17 +11,17 @@ export default function CanvasError({
   return (
     <div className="p-4 sm:p-6 lg:p-8">
       <StatusPanel
-        description="Something went wrong while opening this document. Please try again."
+        description="Si è verificato un errore durante l'apertura di questo documento. Riprova."
         footer={
           <button
             className="btn-quiet min-h-11 px-5"
             onClick={reset}
             type="button"
           >
-            Reload canvas
+            Ricarica l&apos;editor
           </button>
         }
-        title="We couldn't open this document."
+        title="Non è stato possibile aprire questo documento."
         tone="error"
       />
     </div>

@@ -60,19 +60,19 @@ import { type SignatureMeaning } from "./types/domain.ts";
 // envelopes again.
 
 export const missingBulkSendBatchKeyMessage =
-  "This send is missing its batch key.";
+  "In questo invio manca la chiave del gruppo.";
 
 export const bulkSendBatchMismatchMessage =
-  "This batch key was used with a different list.";
+  "Questa chiave del gruppo è stata usata con un elenco diverso.";
 
 export const bulkSendBatchBusyMessage =
-  "This batch is still sending. Wait a moment, then confirm again to see its results.";
+  "L'invio di questo gruppo è ancora in corso. Attendi un momento, poi conferma di nuovo per vederne i risultati.";
 
 export const bulkSendInvitationUnconfirmedMessage =
-  "This envelope was marked sent but the invitation was not recorded. Check your documents before sending this row again.";
+  "Questa busta risulta inviata, ma l'invito non è stato registrato. Controlla i tuoi documenti prima di inviare di nuovo questa riga.";
 
 export const bulkSendSkippedRowMessage =
-  "This row was skipped when this batch was first confirmed. Preview the list again and send it as a new batch to include it.";
+  "Questa riga è stata saltata quando il gruppo è stato confermato la prima volta. Visualizza di nuovo l'anteprima dell'elenco e invialo come nuovo gruppo per includerla.";
 
 export class BulkSendError extends Error {
   readonly statusCode: number;
@@ -154,7 +154,7 @@ export const BULK_SEND_CLAIM_STALE_SECONDS = 5 * 60;
 
 function describeSendFailure(error: unknown): string {
   if (error instanceof ZodError) {
-    return error.issues[0]?.message ?? "Invalid signer details.";
+    return error.issues[0]?.message ?? "Dati del firmatario non validi.";
   }
 
   if (
@@ -166,7 +166,7 @@ function describeSendFailure(error: unknown): string {
     return error.message;
   }
 
-  return "Unable to send this envelope.";
+  return "Impossibile inviare questa busta.";
 }
 
 function isExpectedSendFailure(error: unknown): boolean {
@@ -569,7 +569,7 @@ function restoreStoredRow(
     ...row,
     envelopeId: stored.envelopeId,
     envelopePath: stored.envelopeId ? envelopePath(stored.envelopeId) : null,
-    reason: stored.reason ?? "Unable to send this envelope.",
+    reason: stored.reason ?? "Impossibile inviare questa busta.",
     status: "failed",
   };
 }
@@ -687,7 +687,7 @@ async function sendOneRow(
     });
 
     if (!prepared) {
-      throw new EnvelopeMutationError("Envelope not found.", 404);
+      throw new EnvelopeMutationError("Busta non trovata.", 404);
     }
 
     if (prepared.status === "draft") {
@@ -738,8 +738,8 @@ async function sendOneRow(
   } catch (error) {
     if (
       error instanceof EnvelopeMutationError &&
-      (error.message === "Only draft envelopes can be sent." ||
-        error.message === "This envelope has already been sent.") &&
+      (error.message === "Solo le bozze possono essere inviate." ||
+        error.message === "Questa busta è già stata inviata.") &&
       (await invitationWasRecorded(envelopeId, database))
     ) {
       return sentRow(row, envelopeId);
@@ -773,7 +773,7 @@ export async function bulkSendFromTemplate(
   });
 
   if (!template) {
-    throw new TemplateError("Template not found.", 404);
+    throw new TemplateError("Modello non trovato.", 404);
   }
 
   const part11 = (await readStoredSettings(database))?.part11Mode ?? false;
@@ -796,7 +796,7 @@ export async function bulkSendFromTemplate(
 
   if (parsedInput.confirm && parsedInput.permittedUseConfirmed !== true) {
     throw new BulkSendError(
-      "Confirm that these envelopes are ordinary business agreements before sending.",
+      "Prima di inviare, conferma che queste buste sono normali accordi commerciali.",
       400,
     );
   }
@@ -806,7 +806,7 @@ export async function bulkSendFromTemplate(
   }
 
   if (parsedInput.confirm && !sender) {
-    throw new BulkSendError("Unable to send this envelope.", 500);
+    throw new BulkSendError("Impossibile inviare questa busta.", 500);
   }
 
   const parsedCsv = parseBulkSendCsv(

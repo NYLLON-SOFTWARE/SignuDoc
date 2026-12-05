@@ -41,30 +41,32 @@ export function SignerDataPanel() {
 
       if (!response.ok || !payload) {
         setMessage({
-          text: payload?.error ?? "That request could not be completed.",
+          text: payload?.error ?? "Impossibile completare la richiesta.",
           tone: "error",
         });
         return;
       }
 
       const webhookDeliveries = payload.deletedWebhookDeliveries
-        ? ` Deleted ${String(payload.deletedWebhookDeliveries)} stored webhook ${payload.deletedWebhookDeliveries === 1 ? "delivery" : "deliveries"}.`
+        ? payload.deletedWebhookDeliveries === 1
+          ? " Eliminata 1 consegna webhook archiviata."
+          : ` Eliminate ${String(payload.deletedWebhookDeliveries)} consegne webhook archiviate.`
         : "";
       const skipped = payload.skippedInProgress.length
-        ? ` ${String(payload.skippedInProgress.length)} envelope(s) still out for signature were left alone: void them first, then erase again.`
+        ? ` Buste ancora in attesa di firma lasciate invariate: ${String(payload.skippedInProgress.length)}. Annullale prima, poi ripeti la cancellazione.`
         : "";
       const kept = payload.keptPart11?.length
-        ? ` ${String(payload.keptPart11.length)} Part 11 record(s) were kept: they are deleted by hand only, once the rules that apply to them allow it.`
+        ? ` Documenti Part 11 conservati: ${String(payload.keptPart11.length)}. Si eliminano solo manualmente, quando le norme applicabili lo consentono.`
         : "";
 
       setMessage({
-        text: `Deleted ${String(payload.deletedEnvelopes)} finished envelope(s) and removed the signer from ${String(payload.removedFromDrafts)} draft(s).${webhookDeliveries}${skipped}${kept}`,
+        text: `Buste completate eliminate: ${String(payload.deletedEnvelopes)}. Bozze da cui è stato rimosso il firmatario: ${String(payload.removedFromDrafts)}.${webhookDeliveries}${skipped}${kept}`,
         tone: "success",
       });
       setConfirmation("");
     } catch {
       setMessage({
-        text: "That request could not be completed.",
+        text: "Impossibile completare la richiesta.",
         tone: "error",
       });
     } finally {
@@ -76,19 +78,20 @@ export function SignerDataPanel() {
     <div className="space-y-5 border-t border-(--border) pt-8">
       <div className="space-y-2">
         <h3 className="text-lg font-extrabold tracking-[-0.02em] text-(--fg)">
-          Signer data requests
+          Richieste sui dati dei firmatari
         </h3>
         <p className="max-w-2xl text-sm leading-6 text-(--secondary)">
-          When a signer asks what you hold about them, download it here. When
-          they ask for it to be erased, you can delete every finished envelope
-          they signed, with its files, audit trail and stored webhook
-          deliveries. Signed records are often ones you must keep, so erase only
-          when no law or open dispute requires them.
+          Quando un firmatario chiede quali dati conservi su di lui, scaricali
+          qui. Quando ne chiede la cancellazione, puoi eliminare ogni busta
+          completata che ha firmato, con i relativi file, il registro di
+          controllo e le consegne webhook archiviate. Spesso i documenti firmati
+          vanno conservati: cancellali solo se nessuna legge o controversia
+          aperta li richiede.
         </p>
       </div>
       <div className="grid max-w-xl gap-4">
         <FieldShell
-          label="Signer's email"
+          label="Email del firmatario"
           name="signer-data-email"
           onChange={(event) => setEmail(event.target.value)}
           placeholder="jane@company.com"
@@ -104,11 +107,11 @@ export function SignerDataPanel() {
           download
           href={exportHref}
         >
-          Download their data (JSON)
+          Scarica i suoi dati (JSON)
         </a>
         <FieldShell
-          helper="Type the email again to confirm erasure. This cannot be undone."
-          label="Confirm erasure"
+          helper="Digita di nuovo l'email per confermare la cancellazione. L'operazione è irreversibile."
+          label="Conferma cancellazione"
           name="signer-data-confirm"
           onChange={(event) => setConfirmation(event.target.value)}
           readOnly={false}
@@ -124,7 +127,7 @@ export function SignerDataPanel() {
           onClick={erase}
           variant="secondary"
         >
-          Erase this signer&apos;s records
+          Cancella i dati di questo firmatario
         </ShellButton>
         {message ? (
           <p

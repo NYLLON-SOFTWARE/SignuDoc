@@ -16,14 +16,15 @@ const PDF_MAGIC_HEADER = "%PDF-";
 
 const PDF_IMPORT_ERROR_MESSAGES = {
   encrypted_pdf:
-    "This PDF is password-protected or encrypted. Please upload an unlocked PDF.",
-  invalid_type: "Only PDF files are supported. Please upload a valid PDF.",
-  too_large: "This file exceeds the 20 MB limit.",
-  too_many_pages: `This PDF has more than ${String(MAX_PDF_PAGES)} pages. Split it into smaller documents.`,
-  unreadable_pdf: "We couldn't read this PDF. Please upload a valid file.",
+    "Questo PDF è protetto da password o crittografato. Carica un PDF non protetto.",
+  invalid_type: "Sono supportati solo file PDF. Carica un PDF valido.",
+  too_large: "Il file supera il limite di 20 MB.",
+  too_many_pages: `Questo PDF ha più di ${String(MAX_PDF_PAGES)} pagine. Dividilo in documenti più piccoli.`,
+  unreadable_pdf:
+    "Non è stato possibile leggere questo PDF. Carica un file valido.",
   unsupported_variant:
-    "This PDF uses an unsupported format. Please export it as a standard PDF.",
-  upload_failed: "Upload failed. Please try again.",
+    "Questo PDF usa un formato non supportato. Esportalo come PDF standard.",
+  upload_failed: "Caricamento non riuscito. Riprova.",
 } as const;
 
 export const pdfImportFailureCodes = [

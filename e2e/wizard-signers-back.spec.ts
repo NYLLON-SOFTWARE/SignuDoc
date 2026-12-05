@@ -36,21 +36,21 @@ test("Back from Add signers stays in the same draft", async ({
   const pdfPath = await writeSamplePdf(testInfo.outputPath("back.pdf"));
 
   await page.goto("/envelopes/new");
-  await page.getByLabel("Envelope title").fill(TITLE);
-  await page.getByLabel("Upload PDF").setInputFiles(pdfPath);
-  await page.getByRole("button", { name: "Next ->" }).click();
+  await page.getByLabel("Titolo della busta").fill(TITLE);
+  await page.getByLabel("Carica PDF").setInputFiles(pdfPath);
+  await page.getByRole("button", { name: "Avanti ->" }).click();
   await expect(page).toHaveURL(/\/envelopes\/[^/]+\/signers$/);
 
   const envelopeId =
     /\/envelopes\/([^/]+)\/signers$/.exec(page.url())?.[1] ?? "";
 
-  await page.getByRole("link", { name: "← Back" }).click();
+  await page.getByRole("link", { name: "← Indietro" }).click();
 
   // The draft's own page, not a blank upload form that would make another.
   await expect(page).toHaveURL(new RegExp(`/envelopes/${envelopeId}$`));
   await expect(page.getByRole("heading", { name: TITLE })).toBeVisible();
   await expect(
-    page.getByRole("link", { name: "Continue editing" }),
+    page.getByRole("link", { name: "Continua a modificare" }),
   ).toBeVisible();
   expect(await countDrafts(TITLE)).toBe(1);
 });
