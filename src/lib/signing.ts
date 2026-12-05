@@ -1862,6 +1862,9 @@ async function readSignerDisclosure(
   );
 
   return {
+    // Where this install asks for the agreement: before the document opens,
+    // or in the Finish dialog. Read with the words, so both are current.
+    atFinish: settings.consentAtFinish,
     customDisclosure,
     sections,
     // A custom disclosure is named by the words as this signer reads them,
@@ -2195,6 +2198,7 @@ export async function getSigningPayloadForToken(
     consentedAt: checkState.consentedAt,
     currentSignerFields,
     disclosure: {
+      atFinish: disclosure.atFinish,
       sections: disclosure.sections,
       statement: CONSENT_STATEMENT,
       version: disclosure.version,

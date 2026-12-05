@@ -548,6 +548,12 @@ export function SigningLiveShell({
   // An approver reviews the document and approves or rejects it. They have
   // no fields, and Finish and Decline become Approve and Reject.
   const isApprover = record.signer.role === "approver";
+  const needsConsent = consentedAt === null;
+  // The install chose to ask in the Finish dialog. Approvers, Part 11 and
+  // certificate signatures still agree before the document opens.
+  const consentAtFinish =
+    record.disclosure.atFinish && !isApprover && !part11 && !providerSignature;
+  const needsConsentAtFinish = needsConsent && consentAtFinish;
   const isReauthReady =
     part11 === null ||
     (isMeaningConfirmed &&
@@ -843,7 +849,12 @@ export function SigningLiveShell({
   }
 
   async function handleFinishSigning() {
-    if (!canFinish || isSubmitting || !isReauthReady) {
+    if (
+      !canFinish ||
+      isSubmitting ||
+      !isReauthReady ||
+      (needsConsentAtFinish && !isConsentChecked)
+    ) {
       return;
     }
 
@@ -851,6 +862,11 @@ export function SigningLiveShell({
     setSubmitError(null);
 
     try {
+      if (needsConsentAtFinish && !(await handleConsent())) {
+        setIsSubmitting(false);
+        return;
+      }
+
       const response = await fetch(
         isApprover && record.approveUrl
           ? record.approveUrl
@@ -949,12 +965,14 @@ export function SigningLiveShell({
         setConsentError(
           payload?.error ?? "Your agreement could not be saved right now.",
         );
-        return;
+        return false;
       }
 
       setConsentedAt(payload.consentedAt);
+      return true;
     } catch {
       setConsentError("Your agreement could not be saved right now.");
+      return false;
     } finally {
       setIsSavingConsent(false);
     }
@@ -1058,6 +1076,49 @@ export function SigningLiveShell({
       />
     );
   }
+
+  const disclosureConsent = needsConsent ? (
+    <>
+      <div
+        aria-label="Electronic records and signatures disclosure"
+        className="well max-h-[45vh] space-y-4 overflow-y-auto px-4 py-4 text-sm leading-6 text-(--secondary) sm:px-5"
+        role="region"
+        tabIndex={0}
+      >
+        {record.disclosure.sections.map((section, index) => (
+          <section key={`${index}-${section.heading}`}>
+            {section.heading ? (
+              <h3 className="font-bold text-(--fg)">{section.heading}</h3>
+            ) : null}
+            <p
+              className={
+                section.heading
+                  ? "mt-1 whitespace-pre-line"
+                  : "whitespace-pre-line"
+              }
+            >
+              {section.text}
+            </p>
+          </section>
+        ))}
+      </div>
+      <label className="flex items-start gap-3 text-sm leading-6 text-(--fg)">
+        <Checkbox
+          aria-label="I agree to use electronic records and signatures"
+          checked={isConsentChecked}
+          className="mt-1"
+          disabled={isSavingConsent}
+          onCheckedChange={(checked) => setIsConsentChecked(checked === true)}
+        />
+        <span>{record.disclosure.statement}</span>
+      </label>
+      {consentError ? (
+        <div className="notice notice-danger" role="alert">
+          {consentError}
+        </div>
+      ) : null}
+    </>
+  ) : null;
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -1495,6 +1556,7 @@ export function SigningLiveShell({
               intended to be binding for this document.
             </p>
           )}
+          {needsConsentAtFinish ? disclosureConsent : null}
           {part11 ? (
             <div className="grid gap-4">
               <div className="well rounded-xl px-3.5 py-3">
@@ -1562,7 +1624,9 @@ export function SigningLiveShell({
               Back
             </ShellButton>
             <ShellButton
-              disabled={!isReauthReady}
+              disabled={
+                !isReauthReady || (needsConsentAtFinish && !isConsentChecked)
+              }
               loading={isSubmitting}
               onClick={handleFinishSigning}
             >
@@ -1582,47 +1646,13 @@ export function SigningLiveShell({
         </DialogFrame>
       ) : null}
 
-      {consentedAt === null && !isDeclineDialogOpen ? (
+      {needsConsent && !consentAtFinish && !isDeclineDialogOpen ? (
         <DialogFrame
           description={`${record.senderName} sent you "${record.envelopeTitle}" to ${isApprover ? "review and approve" : "sign"} electronically.`}
           onClose={() => undefined}
           title={isApprover ? "Before you approve" : "Before you sign"}
         >
-          <div className="well max-h-[45vh] space-y-4 overflow-y-auto px-4 py-4 text-sm leading-6 text-(--secondary) sm:px-5">
-            {record.disclosure.sections.map((section, index) => (
-              <section key={`${index}-${section.heading}`}>
-                {section.heading ? (
-                  <h3 className="font-bold text-(--fg)">{section.heading}</h3>
-                ) : null}
-                <p
-                  className={
-                    section.heading
-                      ? "mt-1 whitespace-pre-line"
-                      : "whitespace-pre-line"
-                  }
-                >
-                  {section.text}
-                </p>
-              </section>
-            ))}
-          </div>
-          <label className="flex items-start gap-3 text-sm leading-6 text-(--fg)">
-            <Checkbox
-              aria-label="I agree to use electronic records and signatures"
-              checked={isConsentChecked}
-              className="mt-1"
-              disabled={isSavingConsent}
-              onCheckedChange={(checked) =>
-                setIsConsentChecked(checked === true)
-              }
-            />
-            <span>{record.disclosure.statement}</span>
-          </label>
-          {consentError ? (
-            <div className="notice notice-danger" role="alert">
-              {consentError}
-            </div>
-          ) : null}
+          {disclosureConsent}
           <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
             <ShellButton
               disabled={isSavingConsent}

@@ -8,6 +8,16 @@ release says when it does.
 
 ## [Unreleased]
 
+### Sending and signing
+
+- An administrator can choose when signers agree to use electronic records
+  and signatures: before the document opens (the default, as before), or in
+  the Finish dialog after reading it. The Finish choice covers simple
+  signatures only; approvers, Part 11 envelopes and certificate signatures
+  still agree first. The signature is still refused until the agreement is
+  recorded. Under Settings, Organization, "When signers agree". Contributed
+  by @fortytwode (#310).
+
 ### Fixed
 
 - A PDF that was digitally signed before it was uploaded (by a bank, or by
@@ -21,6 +31,12 @@ release says when it does.
   seal's signature field takes a name no other field has (Signature2 where
   Signature1 is taken). A signed file whose end cannot be read is finished
   the old way, with a warning in the log.
+
+### Upgrading
+
+- One database migration, `20261205120000_consent_at_finish.sql`, adds
+  `app_settings.consent_at_finish` (default false, so nothing changes until
+  an administrator chooses it).
 
 ## [0.9.7] - 2026-12-04
 
