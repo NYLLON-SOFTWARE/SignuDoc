@@ -44,7 +44,11 @@ export async function PUT(
       const issue = error.issues[0];
 
       return NextResponse.json(
-        { error: issue?.message ?? "Invalid field update request." },
+        {
+          error:
+            issue?.message ??
+            "Richiesta di aggiornamento dei campi non valida.",
+        },
         { status: 400 },
       );
     }
@@ -65,7 +69,7 @@ export async function PUT(
     });
 
     return NextResponse.json(
-      { error: "Unable to update this draft field list." },
+      { error: "Impossibile aggiornare i campi di questa bozza." },
       { status: 500 },
     );
   }

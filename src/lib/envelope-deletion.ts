@@ -94,21 +94,21 @@ function formatDay(timestamp: number): string {
 
 function parseReason(reason: unknown, part11: boolean): string | null {
   if (reason !== undefined && reason !== null && typeof reason !== "string") {
-    throw new EnvelopeMutationError("The reason must be text.", 400);
+    throw new EnvelopeMutationError("Il motivo deve essere un testo.", 400);
   }
 
   const trimmed = typeof reason === "string" ? reason.trim() : "";
 
   if (trimmed.length > ENVELOPE_DELETION_REASON_MAX_LENGTH) {
     throw new EnvelopeMutationError(
-      `Keep the reason under ${String(ENVELOPE_DELETION_REASON_MAX_LENGTH)} characters.`,
+      `Il motivo deve avere meno di ${String(ENVELOPE_DELETION_REASON_MAX_LENGTH)} caratteri.`,
       400,
     );
   }
 
   if (part11 && trimmed.length === 0) {
     throw new EnvelopeMutationError(
-      "Give a reason for deleting this Part 11 record.",
+      "Indica un motivo per eliminare questo record Part 11.",
       400,
     );
   }
@@ -142,7 +142,7 @@ async function lockFinishedEnvelope(
   );
 
   if (!located) {
-    throw new EnvelopeMutationError("Envelope not found.", 404);
+    throw new EnvelopeMutationError("Busta non trovata.", 404);
   }
 
   const owner = await queryOne<OwnerRow>(
@@ -167,7 +167,7 @@ async function lockFinishedEnvelope(
     // Someone else's envelope is not there for anyone but an
     // administrator.
     if (!actorIsOwner && !actorIsAdmin) {
-      throw new EnvelopeMutationError("Envelope not found.", 404);
+      throw new EnvelopeMutationError("Busta non trovata.", 404);
     }
   }
 
@@ -193,13 +193,13 @@ async function lockFinishedEnvelope(
   );
 
   if (!envelope) {
-    throw new EnvelopeMutationError("Envelope not found.", 404);
+    throw new EnvelopeMutationError("Busta non trovata.", 404);
   }
 
   if (envelope.ownerUserId !== located.ownerUserId) {
     // Handed to another administrator in the moment between.
     throw new EnvelopeMutationError(
-      "This envelope just moved to another account. Reload the page and try again.",
+      "Questa busta è appena stata spostata in un altro account. Ricarica la pagina e riprova.",
       409,
     );
   }
@@ -207,15 +207,15 @@ async function lockFinishedEnvelope(
   if (!(FINISHED_STATUSES as readonly string[]).includes(envelope.status)) {
     throw new EnvelopeMutationError(
       envelope.status === "sent"
-        ? "This envelope is still out for signature. Void it first."
-        : "Only finished envelopes can be deleted this way.",
+        ? "Questa busta è ancora in attesa di firma. Annullala prima."
+        : "In questo modo si possono eliminare solo le buste concluse.",
       409,
     );
   }
 
   if (!actorIsAdmin) {
     throw new EnvelopeMutationError(
-      "Only an administrator can delete a finished envelope.",
+      "Solo un amministratore può eliminare una busta conclusa.",
       403,
     );
   }
@@ -275,7 +275,7 @@ type NoticeTarget = {
 };
 
 function greeting(target: NoticeTarget): string {
-  return `Hello ${target.ownerName?.trim() || target.ownerEmail},`;
+  return `Ciao ${target.ownerName?.trim() || target.ownerEmail},`;
 }
 
 /**
@@ -303,14 +303,14 @@ async function sendDeletionNotice(
 
   await emailService.send(
     {
-      subject: `"${target.title}" will be deleted on ${formatDay(deleteOn)}`,
+      subject: `"${target.title}" sarà eliminata il ${formatDay(deleteOn)}`,
       template: "deletion_notice",
       textBody: [
         greeting(target),
         "",
-        `An administrator of your organization (${target.requestedByEmail}) has scheduled "${target.title}" and its audit trail to be deleted on or after ${formatDay(deleteOn)}.`,
+        `Un amministratore della tua organizzazione (${target.requestedByEmail}) ha programmato l'eliminazione di "${target.title}" e del relativo registro di controllo a partire dal ${formatDay(deleteOn)}.`,
         "",
-        `Download ${describeFilesToKeep(target.envelopeStatus)} before then if you need to keep ${keepPronoun(target.envelopeStatus)}. If this is a mistake, ask an administrator: they can cancel it until that day.`,
+        `Scarica ${describeFilesToKeep(target.envelopeStatus)} prima di allora se vuoi ${keepPronoun(target.envelopeStatus)}. Se si tratta di un errore, rivolgiti a un amministratore: può annullare l'eliminazione fino a quel giorno.`,
         ...(link ? ["", link] : []),
       ].join("\n"),
       to: target.ownerEmail,
@@ -343,12 +343,12 @@ async function sendCancellationNotice(
 
   await emailService.send(
     {
-      subject: `"${target.title}" will not be deleted`,
+      subject: `"${target.title}" non sarà eliminata`,
       template: "deletion_notice",
       textBody: [
         greeting(target),
         "",
-        `An administrator of your organization (${target.cancelledByEmail}) has cancelled the deletion of "${target.title}". It stays as it is.`,
+        `Un amministratore della tua organizzazione (${target.cancelledByEmail}) ha annullato l'eliminazione di "${target.title}". La busta resta invariata.`,
         ...(link ? ["", link] : []),
       ].join("\n"),
       to: target.ownerEmail,
@@ -435,7 +435,7 @@ export async function scheduleEnvelopeDeletion(
 
     if (inserted.rowCount !== 1) {
       throw new EnvelopeMutationError(
-        "This envelope is already scheduled to be deleted.",
+        "L'eliminazione di questa busta è già programmata.",
         409,
       );
     }
@@ -548,7 +548,7 @@ export async function cancelEnvelopeDeletion(
 
     if (!schedule) {
       throw new EnvelopeMutationError(
-        "This envelope is not scheduled to be deleted.",
+        "Per questa busta non è programmata alcuna eliminazione.",
         409,
       );
     }

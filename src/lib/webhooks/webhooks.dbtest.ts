@@ -767,7 +767,9 @@ test("a second new secret waits until the old one's day is over", async () => {
     (error: unknown) =>
       error instanceof WebhookEndpointError &&
       error.statusCode === 409 &&
-      /old secret still signs until/.test(error.message),
+      /vecchio segreto di questo endpoint firma ancora fino al/.test(
+        error.message,
+      ),
   );
 
   // The secret from before the switch-over still signs.

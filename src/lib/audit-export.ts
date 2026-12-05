@@ -77,7 +77,7 @@ export async function exportEnvelopeAuditCsv(
   );
 
   if (!envelope) {
-    throw new AuditExportError("Envelope not found.", 404);
+    throw new AuditExportError("Busta non trovata.", 404);
   }
 
   const rows = await queryMany<{
@@ -115,14 +115,14 @@ export async function exportEnvelopeAuditCsv(
   );
   const chain = await verifyAuditChain(envelopeId, database);
   const body = toCsv([
-    ["Envelope", envelopeId, envelope.title],
-    ["Part 11 envelope", envelope.part11 ? "yes" : "no"],
-    ["Exported at (UTC)", new Date().toISOString()],
+    ["Busta", envelopeId, envelope.title],
+    ["Busta Part 11", envelope.part11 ? "sì" : "no"],
+    ["Esportato il (UTC)", new Date().toISOString()],
     [
-      "Hash chain check",
+      "Controllo della catena di hash",
       chain.ok
-        ? `intact (${chain.chainedEvents} chained events)`
-        : `BROKEN at sequence ${chain.brokenAtSequence}`,
+        ? `integra (${chain.chainedEvents} eventi concatenati)`
+        : `INTERROTTA alla sequenza ${chain.brokenAtSequence}`,
     ],
     [],
     [
@@ -141,7 +141,7 @@ export async function exportEnvelopeAuditCsv(
     ...rows.map((row) => [
       row.sequence,
       isoTime(row.createdAt),
-      row.event === "signer_corrected" ? "Signer corrected" : row.event,
+      row.event === "signer_corrected" ? "Firmatario corretto" : row.event,
       row.actorType,
       row.actorEmail,
       row.ipAddress,
@@ -169,14 +169,14 @@ export async function exportSystemAuditCsv(
   const events = await listSystemAuditEventsBetween(from, to, database);
   const chain = await verifySystemAuditChain(database);
   const body = toCsv([
-    ["Install audit trail"],
-    ["From (UTC)", isoTime(from), "To (UTC)", isoTime(to)],
-    ["Exported at (UTC)", new Date().toISOString()],
+    ["Registro di controllo dell'installazione"],
+    ["Da (UTC)", isoTime(from), "A (UTC)", isoTime(to)],
+    ["Esportato il (UTC)", new Date().toISOString()],
     [
-      "Hash chain check (whole trail)",
+      "Controllo della catena di hash (intero registro)",
       chain.ok
-        ? `intact (${chain.events} events)`
-        : `BROKEN at sequence ${chain.brokenAtSequence}`,
+        ? `integra (${chain.events} eventi)`
+        : `INTERROTTA alla sequenza ${chain.brokenAtSequence}`,
     ],
     [],
     [

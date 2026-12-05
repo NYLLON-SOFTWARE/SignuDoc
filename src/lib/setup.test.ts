@@ -120,9 +120,11 @@ test("setup refuses input it cannot use before touching the database", async () 
       assert.ok(error instanceof SetupError);
       assert.equal(error.statusCode, 400);
       assert.deepEqual(error.fieldErrors, {
-        organizationName: "Enter the name of your organization",
-        senderAddress: "Enter a valid email address, or leave this empty",
-        supportAddress: "Enter an email address people can write to for help",
+        organizationName: "Inserisci il nome della tua organizzazione",
+        senderAddress:
+          "Inserisci un indirizzo email valido o lascia vuoto il campo",
+        supportAddress:
+          "Inserisci un indirizzo email a cui le persone possono scrivere per ricevere assistenza",
       });
 
       return true;

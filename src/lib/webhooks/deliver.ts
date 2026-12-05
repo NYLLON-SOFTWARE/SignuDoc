@@ -371,7 +371,7 @@ async function sendOne(
       delivery,
       {
         error:
-          "The signing secret can no longer be read (the auth secret changed). Rotate the endpoint's secret in Settings.",
+          "Il segreto di firma non è più leggibile (il segreto di autenticazione è cambiato). Rigenera il segreto dell'endpoint in Impostazioni.",
         kind: "failed",
         status: null,
       },

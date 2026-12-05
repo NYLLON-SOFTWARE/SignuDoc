@@ -192,9 +192,9 @@ test("the daily job reminds the waiting signer once per interval", async () => {
   assert.equal(reminder.template, "automatic_reminder");
   assert.equal(
     reminder.subject,
-    'Reminder: Sam Sender is waiting for your signature on "Lease"',
+    'Promemoria: Sam Sender è in attesa della tua firma per "Lease"',
   );
-  assert.match(reminder.textBody, /This request expires on /);
+  assert.match(reminder.textBody, /Questa richiesta scade il /);
   assert.ok(link);
 
   // The reminder carries a new link, which lasts until the same deadline.

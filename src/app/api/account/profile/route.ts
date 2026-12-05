@@ -8,7 +8,7 @@ export async function PATCH(request: Request) {
   const session = await getAuthSessionFromHeaders(request.headers);
 
   if (!session) {
-    return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+    return NextResponse.json({ error: "Non autorizzato." }, { status: 401 });
   }
 
   const payload = (await request.json().catch(() => null)) as Record<
@@ -40,7 +40,7 @@ export async function PATCH(request: Request) {
 
     return NextResponse.json(
       {
-        error: "Unable to update your profile.",
+        error: "Impossibile aggiornare il profilo.",
       },
       { status: 500 },
     );

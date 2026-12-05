@@ -502,7 +502,7 @@ async function extractPdfText(pdfBytes: Uint8Array): Promise<string> {
 function certificateEventEntries(
   text: string,
 ): Array<{ event: string; timestamp: string }> {
-  const section = text.slice(text.indexOf("Audit events"));
+  const section = text.slice(text.indexOf("Eventi del registro di controllo"));
 
   return [
     ...section.matchAll(
@@ -618,7 +618,7 @@ test("same-second create and send aligns sent audit timestamp with envelope.sent
 
   // Audit CSV export:
   const csv = await exportEnvelopeAuditCsv(userId, envelopeId, db.pool);
-  assert.match(csv.body, /intact \(3 chained events\)/);
+  assert.match(csv.body, /integra \(3 eventi concatenati\)/);
   const lines = csv.body.trim().split("\r\n");
   const headerIndex = lines.findIndex((line) =>
     line.startsWith("sequence,time_utc,event,"),

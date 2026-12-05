@@ -172,7 +172,7 @@ test("an administrator can be added and removed, but never the last one", async 
 
   await assert.rejects(
     setPersonRole(first, first, "user", database),
-    refusedWith(409, /at least one administrator/),
+    refusedWith(409, /almeno un amministratore/),
   );
   assert.equal(await roleOf(first), "admin");
 
@@ -196,7 +196,7 @@ test("an administrator can be added and removed, but never the last one", async 
   // Having given the role up, the first account can no longer hand it out.
   await assert.rejects(
     setPersonRole(first, first, "admin", database),
-    refusedWith(403, /Only an administrator/),
+    refusedWith(403, /Solo un amministratore/),
   );
   assert.equal(await roleOf(first), "user");
 
@@ -259,7 +259,7 @@ test("a request already under way does not outlive its administrator's role", as
     await holder.query("commit");
 
     assert.equal((await removal).role, "user");
-    await assert.rejects(late, refusedWith(403, /Only an administrator/));
+    await assert.rejects(late, refusedWith(403, /Solo un amministratore/));
   } finally {
     await holder.query("rollback").catch(() => undefined);
     holder.release();
@@ -417,7 +417,7 @@ test("an administrator whose account is closing does not count as the one that s
 
   await assert.rejects(
     setPersonRole(staying, staying, "user", database),
-    refusedWith(409, /at least one administrator/),
+    refusedWith(409, /almeno un amministratore/),
   );
 
   const list = await listPeople({}, database);
@@ -448,15 +448,15 @@ test("only a confirmed account that is staying can become an administrator", asy
 
   await assert.rejects(
     setPersonRole(administrator, unverified, "admin", database),
-    refusedWith(409, /not confirmed their email/),
+    refusedWith(409, /non ha ancora confermato il proprio indirizzo email/),
   );
   await assert.rejects(
     setPersonRole(administrator, closing, "admin", database),
-    refusedWith(409, /being closed/),
+    refusedWith(409, /in fase di chiusura/),
   );
   await assert.rejects(
     setPersonRole(administrator, randomUUID(), "admin", database),
-    refusedWith(404, /no longer exists/),
+    refusedWith(404, /non esiste più/),
   );
 });
 

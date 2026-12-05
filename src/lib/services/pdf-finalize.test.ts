@@ -247,8 +247,8 @@ test("the certificate names the people who were sent a copy", async () => {
     ).then(async (bytes) => (await extractText(bytes)).replace(/\s+/g, " "));
   const full = await render(false);
 
-  assert.ok(full.includes("Copy recipients"));
-  assert.ok(full.includes("They did not sign it."));
+  assert.ok(full.includes("Destinatari in copia"));
+  assert.ok(full.includes("Non lo hanno firmato."));
   assert.ok(full.includes("Zofia Wiśniewska <zofia@example.com>"));
 
   // The signers' own copy leaves addresses out, as it does for signers.
@@ -267,7 +267,7 @@ test("the certificate names the people who were sent a copy", async () => {
     { seal: saveUnsealed },
   );
 
-  assert.ok(!(await extractText(without)).includes("Copy recipients"));
+  assert.ok(!(await extractText(without)).includes("Destinatari in copia"));
 });
 
 test("recipient certificates omit a correction's previous email", async () => {
@@ -305,9 +305,9 @@ test("recipient certificates omit a correction's previous email", async () => {
   const redacted = await render(true);
 
   assert.ok(full.includes(previousEmail));
-  assert.ok(full.includes("Signer email corrected from"));
+  assert.ok(full.includes("Email del firmatario corretta da"));
   assert.ok(!redacted.includes(previousEmail));
-  assert.ok(redacted.includes("Signer email was corrected"));
+  assert.ok(redacted.includes("L'email del firmatario è stata corretta"));
 });
 
 test("the certificate credits consent recorded after a signer correction", async () => {
@@ -368,10 +368,11 @@ test("the certificate credits consent recorded after a signer correction", async
       ),
     )
   ).replace(/\s+/g, " ");
-  const signersSection = text.split("Audit events")[0] ?? "";
+  const signersSection =
+    text.split("Eventi del registro di controllo")[0] ?? "";
 
-  assert.ok(signersSection.includes("disclosure new-version"));
-  assert.ok(!signersSection.includes("disclosure old-version"));
+  assert.ok(signersSection.includes("informativa new-version"));
+  assert.ok(!signersSection.includes("informativa old-version"));
 });
 
 test("the certificate keeps restored consent after a reversed correction", async () => {
@@ -435,9 +436,10 @@ test("the certificate keeps restored consent after a reversed correction", async
       ),
     )
   ).replace(/\s+/g, " ");
-  const signersSection = text.split("Audit events")[0] ?? "";
+  const signersSection =
+    text.split("Eventi del registro di controllo")[0] ?? "";
 
-  assert.ok(signersSection.includes("disclosure kept-version"));
+  assert.ok(signersSection.includes("informativa kept-version"));
 });
 
 test("numbers and dropdown choices are stamped as text, radio buttons as rings", async () => {
@@ -1179,19 +1181,19 @@ test("a captured email is not described as accepted by a mail provider (issue #1
 
   assert.ok(
     text.includes(
-      "captured locally as capture-1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed, not sent",
+      "salvata localmente come capture-1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed, non inviata",
     ),
     text,
   );
   assert.ok(
     !text.includes(
-      "accepted by the mail provider as capture-1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed",
+      "accettata dal provider di posta come capture-1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed",
     ),
     text,
   );
   assert.ok(
     text.includes(
-      "accepted by the mail provider as 4ef9a417-02e9-4d39-ad75-9611e0fcc33c",
+      "accettata dal provider di posta come 4ef9a417-02e9-4d39-ad75-9611e0fcc33c",
     ),
     text,
   );
@@ -1403,13 +1405,13 @@ test("side-by-side Part 11 signature manifestations do not overlap (issue #220)"
       .join(" ")
       .replace(/\s+/g, " ");
 
-    assert.ok(aliceText.includes(`Signed by ${alice}`), aliceText);
+    assert.ok(aliceText.includes(`Firmato da ${alice}`), aliceText);
     assert.ok(aliceText.includes("2026-11-22 14:30:00 UTC"), aliceText);
-    assert.ok(aliceText.includes("Meaning: Approval"), aliceText);
+    assert.ok(aliceText.includes("Significato: Approvazione"), aliceText);
 
-    assert.ok(bobText.includes(`Signed by ${bob}`), bobText);
+    assert.ok(bobText.includes(`Firmato da ${bob}`), bobText);
     assert.ok(bobText.includes("2026-11-22 14:30:00 UTC"), bobText);
-    assert.ok(bobText.includes("Meaning: Review"), bobText);
+    assert.ok(bobText.includes("Significato: Revisione"), bobText);
   }
 });
 
@@ -1481,20 +1483,24 @@ test("three narrow side-by-side Part 11 signatures wrap cleanly without overlapp
       .replace(/\s+/g, " ");
 
   assert.ok(
-    joinText(col1).includes("Signed by Alice Alexander Example-Smythe"),
+    joinText(col1).includes("Firmato da Alice Alexander Example-Smythe"),
   );
   assert.ok(joinText(col1).includes("2026-11-22 14:30:00 UTC"));
-  assert.ok(joinText(col1).includes("Meaning: Authorship"));
-
-  assert.ok(joinText(col2).includes("Signed by Bob Bartholomew Example-Jones"));
-  assert.ok(joinText(col2).includes("2026-11-22 14:30:00 UTC"));
-  assert.ok(joinText(col2).includes("Meaning: Review"));
+  assert.ok(joinText(col1).includes("Significato: Redazione"));
 
   assert.ok(
-    joinText(col3).includes("Signed by Charlotte Christina Example-Montgomery"),
+    joinText(col2).includes("Firmato da Bob Bartholomew Example-Jones"),
+  );
+  assert.ok(joinText(col2).includes("2026-11-22 14:30:00 UTC"));
+  assert.ok(joinText(col2).includes("Significato: Revisione"));
+
+  assert.ok(
+    joinText(col3).includes(
+      "Firmato da Charlotte Christina Example-Montgomery",
+    ),
   );
   assert.ok(joinText(col3).includes("2026-11-22 14:30:00 UTC"));
-  assert.ok(joinText(col3).includes("Meaning: Approval"));
+  assert.ok(joinText(col3).includes("Significato: Approvazione"));
 });
 
 test("a Part 11 signature near the right margin wraps inside the page under its box", async () => {
@@ -1530,9 +1536,9 @@ test("a Part 11 signature near the right margin wraps inside the page under its 
     .join(" ")
     .replace(/\s+/g, " ");
 
-  assert.ok(joined.includes(`Signed by ${name}`), joined);
+  assert.ok(joined.includes(`Firmato da ${name}`), joined);
   assert.ok(joined.includes("2026-11-22 14:30:00 UTC"), joined);
-  assert.ok(joined.includes("Meaning: Approval"), joined);
+  assert.ok(joined.includes("Significato: Approvazione"), joined);
 });
 
 test("Part 11 signatures near the bottom of the page stay inside bounds without overlapping", async () => {
@@ -1597,12 +1603,12 @@ test("Part 11 signatures near the bottom of the page stay inside bounds without 
       .join(" ")
       .replace(/\s+/g, " ");
 
-    assert.ok(aliceText.includes(`Signed by ${alice}`), aliceText);
+    assert.ok(aliceText.includes(`Firmato da ${alice}`), aliceText);
     assert.ok(aliceText.includes("2026-11-22 14:30:00 UTC"), aliceText);
-    assert.ok(aliceText.includes("Meaning: Approval"), aliceText);
-    assert.ok(bobText.includes(`Signed by ${bob}`), bobText);
+    assert.ok(aliceText.includes("Significato: Approvazione"), aliceText);
+    assert.ok(bobText.includes(`Firmato da ${bob}`), bobText);
     assert.ok(bobText.includes("2026-11-22 14:30:00 UTC"), bobText);
-    assert.ok(bobText.includes("Meaning: Review"), bobText);
+    assert.ok(bobText.includes("Significato: Revisione"), bobText);
   }
 });
 
@@ -1646,12 +1652,12 @@ test("separate-row Part 11 signatures keep clean single-line manifestations", as
 
   assert.ok(
     texts.includes(
-      `Signed by ${alice} | 2026-11-22 14:30:00 UTC | Meaning: Approval`,
+      `Firmato da ${alice} | 2026-11-22 14:30:00 UTC | Significato: Approvazione`,
     ),
   );
   assert.ok(
     texts.includes(
-      `Signed by ${bob} | 2026-11-22 14:30:00 UTC | Meaning: Review`,
+      `Firmato da ${bob} | 2026-11-22 14:30:00 UTC | Significato: Revisione`,
     ),
   );
 });
@@ -1792,7 +1798,7 @@ test("touching side-by-side Part 11 signatures with long unbroken names keep a c
 
   assert.ok(firstCompact.includes(longUnbroken), firstCompact);
   assert.ok(firstSpaced.includes("2026-11-22 14:30:00 UTC"), firstSpaced);
-  assert.ok(firstSpaced.includes("Meaning: Responsibility"), firstSpaced);
+  assert.ok(firstSpaced.includes("Significato: Responsabilità"), firstSpaced);
 });
 
 function assertNoOverlapWithFieldBoxes(
@@ -1918,9 +1924,9 @@ test("a right-edge Part 11 signature sandwiched between date fields shifts left 
     .join(" ")
     .replace(/\s+/g, " ");
 
-  assert.ok(joined.includes(`Signed by ${longName}`), joined);
+  assert.ok(joined.includes(`Firmato da ${longName}`), joined);
   assert.ok(joined.includes("2026-11-22 14:30:00 UTC"), joined);
-  assert.ok(joined.includes("Meaning: Approval"), joined);
+  assert.ok(joined.includes("Significato: Approvazione"), joined);
 });
 
 test("a Part 11 signature boxed in horizontally and vertically fits in collision-free space without covering fields", async () => {
@@ -2029,9 +2035,9 @@ test("a Part 11 signature boxed in horizontally and vertically fits in collision
     .join(" ")
     .replace(/\s+/g, " ");
 
-  assert.ok(joined.includes(`Signed by ${longName}`), joined);
+  assert.ok(joined.includes(`Firmato da ${longName}`), joined);
   assert.ok(joined.includes("2026-11-22 14:30:00 UTC"), joined);
-  assert.ok(joined.includes("Meaning: Approval"), joined);
+  assert.ok(joined.includes("Significato: Approvazione"), joined);
 });
 
 test("a Part 11 signature touched directly above and below places its manifestation beside the box", async () => {
@@ -2130,7 +2136,7 @@ test("a Part 11 signature touched directly above and below places its manifestat
     .join(" ")
     .replace(/\s+/g, " ");
 
-  assert.ok(joined.includes(`Signed by ${longName}`), joined);
+  assert.ok(joined.includes(`Firmato da ${longName}`), joined);
   assert.ok(joined.includes("2026-11-22 14:30:00 UTC"), joined);
-  assert.ok(joined.includes("Meaning: Review"), joined);
+  assert.ok(joined.includes("Significato: Revisione"), joined);
 });

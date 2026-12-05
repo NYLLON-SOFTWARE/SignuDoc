@@ -21,34 +21,40 @@ async function startEnvelope(
 ) {
   await signInAsAdministrator(page);
   await page.goto("/envelopes/new");
-  await page.getByLabel("Envelope title").fill(title);
-  await page.getByLabel("Upload PDF").setInputFiles(pdfPath);
-  await page.getByRole("button", { name: "Next ->" }).click();
+  await page.getByLabel("Titolo della busta").fill(title);
+  await page.getByLabel("Carica PDF").setInputFiles(pdfPath);
+  await page.getByRole("button", { name: "Avanti ->" }).click();
   await expect(page).toHaveURL(/\/signers$/);
 
   for (const [index, signer] of signers.entries()) {
     if (index > 0) {
-      await page.getByRole("button", { name: "+ Add another signer" }).click();
+      await page
+        .getByRole("button", { name: "+ Aggiungi un altro firmatario" })
+        .click();
     }
 
-    await page.getByLabel(`Signer ${String(index + 1)} name`).fill(signer.name);
     await page
-      .getByLabel(`Signer ${String(index + 1)} email`)
+      .getByLabel(`Nome del firmatario ${String(index + 1)}`)
+      .fill(signer.name);
+    await page
+      .getByLabel(`Email del firmatario ${String(index + 1)}`)
       .fill(signer.email);
   }
 }
 
 async function place(page: Page, tool: string, signer: string, y: number) {
   await page
-    .getByRole("button", { name: new RegExp(`${signer} \\d+ fields? placed`) })
+    .getByRole("button", {
+      name: new RegExp(`${signer} \\d+ camp[oi] posizionat[oi]`),
+    })
     .click();
   await page.getByRole("button", { exact: true, name: tool }).first().click();
 
-  const target = page.getByLabel(`Place ${tool} on page 1`);
+  const target = page.getByLabel(`Posiziona ${tool} a pagina 1`);
   const box = (await target.boundingBox())!;
 
   await target.click({ position: { x: box.width * 0.3, y: box.height * y } });
-  await expect(page.getByRole("status")).toHaveText("Saved");
+  await expect(page.getByRole("status")).toHaveText("Salvato");
 }
 
 async function dragBy(page: Page, handle: Locator, dx: number, dy: number) {
@@ -63,14 +69,14 @@ async function dragBy(page: Page, handle: Locator, dx: number, dy: number) {
 }
 
 async function send(page: Page) {
-  await page.getByRole("button", { name: "Send envelope" }).click();
+  await page.getByRole("button", { name: "Invia busta" }).click();
 
   const confirmation = page.getByRole("dialog", {
-    name: "Send this envelope?",
+    name: "Inviare questa busta?",
   });
 
   await confirmation.getByRole("checkbox").check();
-  await confirmation.getByRole("button", { name: "Send now" }).click();
+  await confirmation.getByRole("button", { name: "Invia ora" }).click();
   await expect(page).toHaveURL(/\/envelopes\/[^/]+$/);
 }
 
@@ -86,14 +92,14 @@ async function openInvitation(browser: Browser, email: string) {
 
   await signerPage.goto(extractLink(invitation.text, "/sign/"));
 
-  const consent = signerPage.getByRole("dialog", { name: "Before you sign" });
+  const consent = signerPage.getByRole("dialog", { name: "Prima di firmare" });
 
   await consent
     .getByRole("checkbox", {
-      name: "I agree to use electronic records and signatures",
+      name: "Accetto l'uso di documenti e firme elettronici",
     })
     .check();
-  await consent.getByRole("button", { name: "Agree and continue" }).click();
+  await consent.getByRole("button", { name: "Accetta e continua" }).click();
   await expect(consent).toBeHidden();
 
   return { context, signerPage };
@@ -110,12 +116,18 @@ test("an edit undone while it is being saved is saved as undone, and Saving... c
     await writeSamplePdf(testInfo.outputPath("undo.pdf")),
     [signer],
   );
-  await page.getByRole("button", { name: "Next →" }).click();
+  await page.getByRole("button", { name: "Avanti →" }).click();
   await expect(page).toHaveURL(/\/prepare$/);
-  await place(page, "Text", signer.name, 0.3);
+  await place(page, "Testo", signer.name, 0.3);
 
-  const required = page.getByRole("button", { exact: true, name: "Required" });
-  const optional = page.getByRole("button", { exact: true, name: "Optional" });
+  const required = page.getByRole("button", {
+    exact: true,
+    name: "Obbligatorio",
+  });
+  const optional = page.getByRole("button", {
+    exact: true,
+    name: "Facoltativo",
+  });
 
   // A new text field starts optional.
   await expect(optional).toHaveAttribute("aria-pressed", "true");
@@ -138,11 +150,11 @@ test("an edit undone while it is being saved is saved as undone, and Saving... c
           (candidate) => candidate.textContent === name,
         );
 
-      button("Required")?.click();
+      button("Obbligatorio")?.click();
       await new Promise((resolve) => setTimeout(resolve, 100));
-      button("Optional")?.click();
+      button("Facoltativo")?.click();
     });
-    await expect(page.getByRole("status")).toHaveText("Saved");
+    await expect(page.getByRole("status")).toHaveText("Salvato");
     await page.waitForTimeout(1000);
     page.off("request", countSaves);
     expect(saves).toBe(0);
@@ -173,13 +185,13 @@ test("an edit undone while it is being saved is saved as undone, and Saving... c
     await saving;
     await optional.click();
     release();
-    await expect(page.getByRole("status")).toHaveText("Saved");
+    await expect(page.getByRole("status")).toHaveText("Salvato");
     await page.unrouteAll({ behavior: "wait" });
 
     await page.reload();
-    await page.getByRole("button", { name: `${signer.name} · Text` }).click();
+    await page.getByRole("button", { name: `${signer.name} · Testo` }).click();
     await expect(
-      page.getByRole("button", { exact: true, name: "Optional" }),
+      page.getByRole("button", { exact: true, name: "Facoltativo" }),
     ).toHaveAttribute("aria-pressed", "true");
   });
 
@@ -187,8 +199,8 @@ test("an edit undone while it is being saved is saved as undone, and Saving... c
     const prepareUrl = page.url();
 
     // Next needs a signature field for the signer; then back to the Text one.
-    await place(page, "Signature", signer.name, 0.6);
-    await page.getByRole("button", { name: `${signer.name} · Text` }).click();
+    await place(page, "Firma", signer.name, 0.6);
+    await page.getByRole("button", { name: `${signer.name} · Testo` }).click();
     let release!: () => void;
     const held = new Promise<void>((resolve) => {
       release = resolve;
@@ -209,21 +221,25 @@ test("an edit undone while it is being saved is saved as undone, and Saving... c
         request.method() === "PUT" && request.url().endsWith("/fields"),
     );
 
-    await page.getByRole("button", { exact: true, name: "Required" }).click();
+    await page
+      .getByRole("button", { exact: true, name: "Obbligatorio" })
+      .click();
     await saving;
-    await page.getByRole("button", { exact: true, name: "Optional" }).click();
+    await page
+      .getByRole("button", { exact: true, name: "Facoltativo" })
+      .click();
     // Next while the Required save is still held: the list on screen has to
     // be saved after it, not skipped because it matches the saved list.
-    await page.getByRole("button", { name: "Next →" }).click();
+    await page.getByRole("button", { name: "Avanti →" }).click();
     await page.waitForTimeout(300);
     release();
     await expect(page).toHaveURL(/\/review$/);
     await page.unrouteAll({ behavior: "wait" });
 
     await page.goto(prepareUrl);
-    await page.getByRole("button", { name: `${signer.name} · Text` }).click();
+    await page.getByRole("button", { name: `${signer.name} · Testo` }).click();
     await expect(
-      page.getByRole("button", { exact: true, name: "Optional" }),
+      page.getByRole("button", { exact: true, name: "Facoltativo" }),
     ).toHaveAttribute("aria-pressed", "true");
   });
 });
@@ -241,23 +257,23 @@ test("approvers are counted apart from signers, and a shared step with one is no
     await writeSamplePdf(testInfo.outputPath("counted.pdf")),
     [approver, sam, pat],
   );
-  await page.getByLabel("Signer 1 role").selectOption("approver");
+  await page.getByLabel("Ruolo del firmatario 1").selectOption("approver");
   await page
-    .getByRole("checkbox", { name: "Sign at the same time as Signer 1" })
+    .getByRole("checkbox", { name: "Firma insieme al firmatario 1" })
     .check();
-  await page.getByRole("button", { name: "Next →" }).click();
+  await page.getByRole("button", { name: "Avanti →" }).click();
   await expect(page).toHaveURL(/\/prepare$/);
-  await place(page, "Signature", sam.name, 0.3);
-  await place(page, "Signature", pat.name, 0.5);
-  await page.getByRole("button", { name: "Next →" }).click();
+  await place(page, "Firma", sam.name, 0.3);
+  await place(page, "Firma", pat.name, 0.5);
+  await page.getByRole("button", { name: "Avanti →" }).click();
   await expect(page).toHaveURL(/\/review$/);
 
-  await expect(page.getByText("2 signers · 1 approver")).toBeVisible();
+  await expect(page.getByText("2 firmatari · 1 approvatore")).toBeVisible();
   await send(page);
   await expect(
-    page.getByText("Sent to Ari Approver and Sam Same at the same time"),
+    page.getByText("Inviata a Ari Approver e Sam Same contemporaneamente"),
   ).toBeVisible();
-  await expect(page.getByText(/to sign at the same time/)).toHaveCount(0);
+  await expect(page.getByText(/per firmare contemporaneamente/)).toHaveCount(0);
 });
 
 test("a number too long for its box is flagged while typing, and a decline reason stops at its limit", async ({
@@ -273,26 +289,26 @@ test("a number too long for its box is flagged while typing, and a decline reaso
       await writeSamplePdf(testInfo.outputPath("number.pdf")),
       [signer],
     );
-    await page.getByRole("button", { name: "Next →" }).click();
+    await page.getByRole("button", { name: "Avanti →" }).click();
     await expect(page).toHaveURL(/\/prepare$/);
-    await place(page, "Signature", signer.name, 0.2);
-    await place(page, "Number", signer.name, 0.4);
+    await place(page, "Firma", signer.name, 0.2);
+    await place(page, "Numero", signer.name, 0.4);
 
     const numberField = page.getByRole("button", {
-      name: `${signer.name} · Number`,
+      name: `${signer.name} · Numero`,
     });
     const before = (await numberField.boundingBox())!;
 
     await dragBy(
       page,
       page.getByRole("button", {
-        name: "Resize Number field from bottom-right",
+        name: "Ridimensiona il campo Numero dall'angolo in basso a destra",
       }),
       -before.width * 0.75,
       -before.height * 0.5,
     );
-    await expect(page.getByRole("status")).toHaveText("Saved");
-    await page.getByRole("button", { name: "Next →" }).click();
+    await expect(page.getByRole("status")).toHaveText("Salvato");
+    await page.getByRole("button", { name: "Avanti →" }).click();
     await send(page);
   });
 
@@ -303,14 +319,14 @@ test("a number too long for its box is flagged while typing, and a decline reaso
     await number.fill("1234567890123456789012345678901234567890");
     await expect(number).toHaveAttribute("aria-invalid", "true");
     await expect(
-      signerPage.getByText(/A number box on page 1 is full/),
+      signerPage.getByText(/Un riquadro numerico a pagina 1 è pieno/),
     ).toBeVisible();
 
     await signerPage
-      .getByRole("button", { exact: true, name: "Decline" })
+      .getByRole("button", { exact: true, name: "Rifiuta" })
       .click();
 
-    const reason = signerPage.getByLabel("Reason (optional)");
+    const reason = signerPage.getByLabel("Motivo (facoltativo)");
 
     await reason.fill("x".repeat(1100));
     expect((await reason.inputValue()).length).toBe(1000);
@@ -328,15 +344,15 @@ test("a name or address the server would refuse is marked beside its field (issu
     [{ email: "avery@example.com", name: "a".repeat(121) }],
   );
 
-  const name = page.getByLabel("Signer 1 name");
-  const email = page.getByLabel("Signer 1 email");
-  const next = page.getByRole("button", { name: "Next →" });
+  const name = page.getByLabel("Nome del firmatario 1");
+  const email = page.getByLabel("Email del firmatario 1");
+  const next = page.getByRole("button", { name: "Avanti →" });
 
   // The same rules as the server: Next stays off and the field says why,
   // instead of a page alert after the server refuses it.
   await name.blur();
   await expect(name).toHaveAttribute("aria-invalid", "true");
-  await expect(page.getByText("Use 120 characters or fewer")).toBeVisible();
+  await expect(page.getByText("Usa al massimo 120 caratteri")).toBeVisible();
   await expect(next).toBeDisabled();
 
   await name.fill("Avery Sender");

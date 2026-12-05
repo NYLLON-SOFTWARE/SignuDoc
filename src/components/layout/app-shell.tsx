@@ -72,7 +72,7 @@ export function AppShell({
           <div className="flex min-w-0 items-center gap-7">
             <Brand href="/" />
             <nav
-              aria-label="Workspace"
+              aria-label="Area di lavoro"
               className="hidden items-center gap-1 md:flex"
             >
               {primaryNavItems.map((item) => (
@@ -88,7 +88,7 @@ export function AppShell({
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
-                aria-label={`Account menu for ${user.name}`}
+                aria-label={`Menu dell'account di ${user.name}`}
                 className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-[#ffd9c2] text-[0.8125rem] font-bold text-[#7a3412] transition hover:ring-4 hover:ring-[rgba(28,29,43,0.06)]"
                 type="button"
               >
@@ -106,7 +106,7 @@ export function AppShell({
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
               <DropdownMenuItem asChild>
-                <Link href="/settings">Settings</Link>
+                <Link href="/settings">Impostazioni</Link>
               </DropdownMenuItem>
               <DropdownMenuItem
                 disabled={isSigningOut}
@@ -122,13 +122,13 @@ export function AppShell({
                 }}
                 variant="destructive"
               >
-                {isSigningOut ? "Signing out..." : "Sign out"}
+                {isSigningOut ? "Uscita in corso..." : "Esci"}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
 
           <nav
-            aria-label="Workspace"
+            aria-label="Area di lavoro"
             className="-mx-1 flex w-full items-center gap-1 overflow-x-auto px-1 pb-1 md:hidden"
           >
             {primaryNavItems.map((item) => (
@@ -150,15 +150,17 @@ export function AppShell({
               role="status"
             >
               <p className="text-sm leading-6 text-(--fg)">
-                <span className="font-bold">Email is not set up yet.</span>{" "}
-                Until it is, signers and new users will not receive messages
-                from this site.
+                <span className="font-bold">
+                  L&apos;email non è ancora configurata.
+                </span>{" "}
+                Finché non lo sarà, i firmatari e i nuovi utenti non riceveranno
+                messaggi da questo sito.
               </p>
               <Link
                 className="shrink-0 text-sm font-bold text-(--warning) underline underline-offset-4"
                 href="/settings#organization"
               >
-                Finish email setup
+                Completa la configurazione dell&apos;email
               </Link>
             </div>
           ) : null}

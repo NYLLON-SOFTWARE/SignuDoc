@@ -115,15 +115,19 @@ function buildProfileValidationErrors(input: unknown) {
     const field = issue.path[0];
 
     if (field === "email") {
-      fieldErrors.email = "Enter a valid email address";
+      fieldErrors.email = "Inserisci un indirizzo email valido";
     }
 
     if (field === "fullName") {
-      fieldErrors.fullName = "Enter your full name";
+      fieldErrors.fullName = "Inserisci il tuo nome completo";
     }
   }
 
-  throw new AccountMutationError("Invalid profile input.", 400, fieldErrors);
+  throw new AccountMutationError(
+    "Dati del profilo non validi.",
+    400,
+    fieldErrors,
+  );
 }
 
 function normalizeEmail(email: string) {
@@ -139,17 +143,17 @@ export async function updateSenderProfile(
   const account = await getSenderAccountRow(userId, database);
 
   if (!account) {
-    throw new AccountMutationError("Account not found.", 404);
+    throw new AccountMutationError("Account non trovato.", 404);
   }
 
   const normalizedEmail = normalizeEmail(normalizedInput.email);
 
   if (normalizeEmail(account.email) !== normalizedEmail) {
     throw new AccountMutationError(
-      "Use the verified email change flow to update your sender email.",
+      "Per aggiornare l'email di mittente usa la procedura verificata di modifica dell'email.",
       400,
       {
-        email: "Use the secure email change flow.",
+        email: "Usa la procedura sicura di modifica dell'email.",
       },
     );
   }
@@ -170,7 +174,7 @@ export async function updateSenderProfile(
       throw new Error("Profile update affected an unexpected number of rows.");
     }
   } catch {
-    throw new AccountMutationError("Unable to update your profile.", 500);
+    throw new AccountMutationError("Impossibile aggiornare il profilo.", 500);
   }
 
   return mapSenderProfile({
@@ -190,16 +194,16 @@ function buildClosureValidationError(
   }
 
   throw new AccountMutationError(
-    "Type the confirmation phrase to continue.",
+    "Digita la frase di conferma per continuare.",
     400,
     {
-      confirmation: `Type "${accountClosureConfirmationPhrase}" to confirm.`,
+      confirmation: `Digita "${accountClosureConfirmationPhrase}" per confermare.`,
     },
   );
 }
 
 export const LAST_ADMIN_CLOSURE_MESSAGE =
-  "You are the only administrator. Make someone else an administrator first, then close your account.";
+  "Sei l'unico amministratore. Prima nomina amministratore qualcun altro, poi chiudi il tuo account.";
 
 /**
  * Why this account may not be closed, or null when it may: the last
@@ -289,7 +293,7 @@ export async function requestAccountClosure(
   const account = await getSenderAccountRow(userId, database);
 
   if (!account) {
-    throw new AccountMutationError("Account not found.", 404);
+    throw new AccountMutationError("Account non trovato.", 404);
   }
 
   // Under the lock role changes take, so two administrators closing their
@@ -341,22 +345,22 @@ export async function requestAccountClosure(
 
       await emailService.send({
         replyTo: account.email,
-        subject: `Account closure request — ${account.name}`,
+        subject: `Richiesta di chiusura account — ${account.name}`,
         template: "account_closure_request",
         textBody: [
-          `A sender requested account closure from the ${productName} settings page.`,
+          `Un mittente ha richiesto la chiusura dell'account dalla pagina delle impostazioni di ${productName}.`,
           "",
-          `Sender: ${account.name} <${account.email}>`,
-          `User ID: ${userId}`,
-          `Submitted at: ${submittedAt}`,
-          `Export window: ${ACCOUNT_CLOSURE_EXPORT_WINDOW_DAYS} days`,
-          `Export window ends: ${exportExpiresAt}`,
-          `Automatic purge eligible at: ${purgeAfterAt}`,
+          `Mittente: ${account.name} <${account.email}>`,
+          `ID utente: ${userId}`,
+          `Inviata il: ${submittedAt}`,
+          `Periodo per l'esportazione: ${ACCOUNT_CLOSURE_EXPORT_WINDOW_DAYS} giorni`,
+          `Fine del periodo per l'esportazione: ${exportExpiresAt}`,
+          `Eliminazione automatica possibile dal: ${purgeAfterAt}`,
           "",
-          "Envelope counts:",
+          "Numero di buste:",
           ...(await formatEnvelopeCounts(userId, database)),
           "",
-          "This request came through the guarded in-app danger-zone flow.",
+          "Questa richiesta è arrivata tramite la procedura protetta della zona pericolosa nell'app.",
         ].join("\n"),
         to: supportAddress,
       });

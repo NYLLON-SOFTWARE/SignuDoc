@@ -68,10 +68,10 @@ test("a signer who was never written to gets no reminder", () => {
 });
 
 test("an interval is named the way a person would say it", () => {
-  assert.equal(formatReminderInterval(null), "Off");
-  assert.equal(formatReminderInterval(1), "Every day");
-  assert.equal(formatReminderInterval(3), "Every 3 days");
-  assert.equal(formatReminderInterval(7), "Every week");
+  assert.equal(formatReminderInterval(null), "Disattivati");
+  assert.equal(formatReminderInterval(1), "Ogni giorno");
+  assert.equal(formatReminderInterval(3), "Ogni 3 giorni");
+  assert.equal(formatReminderInterval(7), "Ogni settimana");
 });
 
 test("reminder cooldown time is formatted in explicit UTC with plain spaces (issue #234)", () => {
@@ -80,11 +80,11 @@ test("reminder cooldown time is formatted in explicit UTC with plain spaces (iss
 
   assert.equal(
     formatReminderAvailableAt(capturedCooldown),
-    "November 23 at 6:34 AM UTC",
+    "23 novembre alle ore 06:34 UTC",
   );
   assert.equal(
     formatReminderAvailableAt(eveningCooldown),
-    "December 12 at 9:20 PM UTC",
+    "12 dicembre alle ore 21:20 UTC",
   );
 });
 
@@ -111,7 +111,7 @@ test("reminder cooldown formatting stays in UTC regardless of server TZ (issue #
 
     assert.equal(
       output,
-      "November 23 at 6:34 AM UTC",
+      "23 novembre alle ore 06:34 UTC",
       `TZ=${tz} should still format in UTC`,
     );
   }
@@ -125,7 +125,7 @@ test("premature manual reminder returns 429 with UTC availability message matchi
     const lastNudgedAt = Math.floor(Date.now() / 1000) - 60;
     const expectedAvailableAt = lastNudgedAt + DAY;
     const expectedLabel = formatReminderAvailableAt(expectedAvailableAt);
-    const expectedMessage = `You can send another reminder after ${expectedLabel}.`;
+    const expectedMessage = `Puoi inviare un altro promemoria dopo il ${expectedLabel}.`;
 
     const queryResult = <T>(rows: T[]): QueryResult =>
       ({

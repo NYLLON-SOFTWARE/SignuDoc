@@ -279,29 +279,31 @@ async function fetchLatest(
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
   } catch {
-    return fail("GitHub could not be reached. Try again in a few minutes.");
+    return fail("Impossibile raggiungere GitHub. Riprova tra qualche minuto.");
   }
 
   if (response.status === 404) {
-    return fail("SignuDoc has no published release yet.");
+    return fail("SignuDoc non ha ancora pubblicato nessuna versione.");
   }
 
   if (response.status === 403 || response.status === 429) {
     return fail(
-      "GitHub is limiting how often this server can ask. Try again later, or look at the releases page.",
+      "GitHub sta limitando la frequenza delle richieste di questo server. Riprova più tardi oppure consulta la pagina delle versioni.",
     );
   }
 
   if (!response.ok) {
     return fail(
-      `GitHub answered with an error (${response.status}). Try again later.`,
+      `GitHub ha risposto con un errore (${response.status}). Riprova più tardi.`,
     );
   }
 
   const latest = toReleaseInfo(await response.json().catch(() => null));
 
   if (!latest) {
-    return fail("GitHub's answer could not be read. Try again later.");
+    return fail(
+      "Impossibile leggere la risposta di GitHub. Riprova più tardi.",
+    );
   }
 
   return {

@@ -163,7 +163,7 @@ function hasWholePngPixels(header: PngHeader, data: Uint8Array[]): boolean {
 
   if (expected > MAX_PNG_PIXEL_BYTES) {
     throw new BrandLogoError(
-      "This image has too many pixels for a logo. Choose a smaller one.",
+      "Questa immagine ha troppi pixel per un logo. Scegline una più piccola.",
     );
   }
 
@@ -451,23 +451,25 @@ const COMPLETE_CHECKS: Record<LogoContentType, (bytes: Uint8Array) => boolean> =
 /** Checks an upload and says what it is. Throws when it cannot be a logo. */
 export function checkLogoUpload(bytes: Uint8Array): LogoContentType {
   if (bytes.length === 0) {
-    throw new BrandLogoError("Choose an image to upload.");
+    throw new BrandLogoError("Scegli un'immagine da caricare.");
   }
 
   if (bytes.length > MAX_LOGO_BYTES) {
-    throw new BrandLogoError("The logo must be 512 KB or smaller.", 413);
+    throw new BrandLogoError("Il logo non deve superare i 512 KB.", 413);
   }
 
   const contentType = sniffLogoContentType(bytes);
 
   if (!contentType) {
-    throw new BrandLogoError("The logo must be a PNG, JPEG or WebP image.");
+    throw new BrandLogoError(
+      "Il logo deve essere un'immagine PNG, JPEG o WebP.",
+    );
   }
 
   // A matching signature doesn't mean the rest of the file is there.
   if (!COMPLETE_CHECKS[contentType](bytes)) {
     throw new BrandLogoError(
-      "This image is damaged or incomplete. Choose another file.",
+      "Questa immagine è danneggiata o incompleta. Scegli un altro file.",
     );
   }
 

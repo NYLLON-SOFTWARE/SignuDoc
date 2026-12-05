@@ -112,7 +112,7 @@ export async function PUT(request: Request) {
     });
 
     return NextResponse.json(
-      { error: "The settings could not be saved." },
+      { error: "Impossibile salvare le impostazioni." },
       { status: 500 },
     );
   }

@@ -52,7 +52,7 @@ import {
 export const MAX_TEMPLATES_PER_USER = 100;
 
 const UNUSABLE_TEMPLATE_MESSAGE =
-  "This template can no longer be used. Delete it, then save the document as a template again.";
+  "Questo modello non può più essere usato. Eliminalo, poi salva di nuovo il documento come modello.";
 
 export class TemplateError extends Error {
   readonly statusCode: number;
@@ -82,7 +82,7 @@ async function assertRoomForTemplate(
 
   if ((existing?.total ?? 0) >= MAX_TEMPLATES_PER_USER) {
     throw new TemplateError(
-      `You have ${String(MAX_TEMPLATES_PER_USER)} templates, which is the most an account can keep. Delete one to save another.`,
+      `Hai ${String(MAX_TEMPLATES_PER_USER)} modelli, il numero massimo consentito per un account. Eliminane uno per salvarne un altro.`,
       409,
     );
   }
@@ -139,15 +139,15 @@ const TEMPLATE_COLUMNS = `
   created_at AS "createdAt"
 `;
 
-const dateFormatter = new Intl.DateTimeFormat("en-US", {
+const dateFormatter = new Intl.DateTimeFormat("it-IT", {
   day: "numeric",
   month: "short",
   timeZone: "UTC",
   year: "numeric",
 });
 
-function countLabel(count: number, singular: string): string {
-  return `${String(count)} ${count === 1 ? singular : `${singular}s`}`;
+function countLabel(count: number, singular: string, plural: string): string {
+  return `${String(count)} ${count === 1 ? singular : plural}`;
 }
 
 // A list must still open when one template's stored contents cannot be
@@ -220,10 +220,10 @@ export async function listTemplatesForUser(
 
   return rows.map((row) => ({
     createdAtLabel: dateFormatter.format(new Date(row.createdAt * 1000)),
-    fieldCountLabel: countLabel(countFields(row.fields), "field"),
+    fieldCountLabel: countLabel(countFields(row.fields), "campo", "campi"),
     id: row.id,
     name: row.name,
-    pageCountLabel: countLabel(row.pageCount, "page"),
+    pageCountLabel: countLabel(row.pageCount, "pagina", "pagine"),
     roleNames: readRoleNames(row.roles),
   }));
 }
@@ -245,7 +245,7 @@ export function describeUnsendableTemplate(
   fields: unknown,
 ): string | null {
   if (roles.length === 0) {
-    return "Add signers and place fields before sending this envelope.";
+    return "Aggiungi i firmatari e posiziona i campi prima di inviare questa busta.";
   }
 
   const parsed = fieldPlacementListSchema.safeParse(fields);
@@ -255,7 +255,7 @@ export function describeUnsendableTemplate(
   }
 
   if (parsed.data.length === 0) {
-    return "Add signers and place fields before sending this envelope.";
+    return "Aggiungi i firmatari e posiziona i campi prima di inviare questa busta.";
   }
 
   const roleIds = new Set(roles.map((role) => role.id));
@@ -265,7 +265,7 @@ export function describeUnsendableTemplate(
   }
 
   if (!roles.some((role) => role.kind !== "approver")) {
-    return "Add at least one signer. Approvers approve or reject, so someone else has to sign.";
+    return "Aggiungi almeno un firmatario. Gli approvatori approvano o rifiutano, quindi qualcun altro deve firmare.";
   }
 
   const approverWithFields = roles.find(
@@ -275,7 +275,7 @@ export function describeUnsendableTemplate(
   );
 
   if (approverWithFields) {
-    return `${approverWithFields.name} is an approver, and approvers have no fields. Remove their fields, or make them a signer.`;
+    return `${approverWithFields.name} è un approvatore e gli approvatori non hanno campi. Rimuovi i suoi campi oppure rendilo firmatario.`;
   }
 
   const missing = roles.find(
@@ -287,7 +287,7 @@ export function describeUnsendableTemplate(
   );
 
   if (missing) {
-    return `Every signer must have at least one Signature field before sending. ${missing.name} is missing one.`;
+    return `Prima dell'invio ogni firmatario deve avere almeno un campo Firma. A ${missing.name} ne manca uno.`;
   }
 
   const choiceProblem = findChoiceFieldProblem(parsed.data);
@@ -299,7 +299,7 @@ export function describeUnsendableTemplate(
   return describeChoiceFieldProblem(
     choiceProblem,
     roles.find((role) => role.id === choiceProblem.signerId)?.name ??
-      "a signer",
+      "un firmatario",
   );
 }
 
@@ -405,11 +405,11 @@ export async function getTemplateForBulkSend(
   }
 
   return {
-    fieldCountLabel: countLabel(countFields(row.fields), "field"),
+    fieldCountLabel: countLabel(countFields(row.fields), "campo", "campi"),
     fields: row.fields,
     id: row.id,
     name: row.name,
-    pageCountLabel: countLabel(row.pageCount, "page"),
+    pageCountLabel: countLabel(row.pageCount, "pagina", "pagine"),
     roles: roles.data,
     sourcePdfFilename: row.sourcePdfFilename,
     sourcePdfKey: row.sourcePdfKey,
@@ -459,7 +459,7 @@ export async function saveEnvelopeAsTemplate(
   });
 
   if (!envelope) {
-    throw new TemplateError("Envelope not found.", 404);
+    throw new TemplateError("Busta non trovata.", 404);
   }
 
   const signers = [...envelope.signers].sort(
@@ -468,7 +468,7 @@ export async function saveEnvelopeAsTemplate(
 
   if (signers.length === 0) {
     throw new TemplateError(
-      "Add at least one signer before saving this as a template.",
+      "Aggiungi almeno un firmatario prima di salvarla come modello.",
       400,
     );
   }
@@ -479,7 +479,7 @@ export async function saveEnvelopeAsTemplate(
 
   if (roleNames.length !== signers.length) {
     throw new TemplateError(
-      "The signers of this envelope have changed. Reload the page and try again.",
+      "I firmatari di questa busta sono cambiati. Ricarica la pagina e riprova.",
       409,
     );
   }
@@ -540,7 +540,7 @@ export async function saveEnvelopeAsTemplate(
   } catch (error) {
     if (error instanceof EnvelopeDocumentAccessError) {
       throw new TemplateError(
-        "This envelope's document is no longer available, so it cannot be saved as a template.",
+        "Il documento di questa busta non è più disponibile, quindi non può essere salvato come modello.",
         error.statusCode,
       );
     }
@@ -624,7 +624,7 @@ export async function createDraftFromTemplate(
   const template = await getTemplateRow(userId, templateId, database);
 
   if (!template) {
-    throw new TemplateError("Template not found.", 404);
+    throw new TemplateError("Modello non trovato.", 404);
   }
 
   const roles = templateRolesSchema.safeParse(template.roles);
@@ -642,7 +642,7 @@ export async function createDraftFromTemplate(
 
   if (parsedInput.signers.length !== roles.data.length) {
     throw new TemplateError(
-      "Name one person for each signer in this template.",
+      "Indica una persona per ogni firmatario di questo modello.",
       400,
     );
   }
@@ -749,7 +749,7 @@ export async function deleteTemplate(
   );
 
   if (!template) {
-    throw new TemplateError("Template not found.", 404);
+    throw new TemplateError("Modello non trovato.", 404);
   }
 
   // The document goes first and the template only once it is gone. If
@@ -766,7 +766,7 @@ export async function deleteTemplate(
     );
 
     throw new TemplateError(
-      "The template's document could not be deleted, so the template was kept. Try again in a moment.",
+      "Non è stato possibile eliminare il documento del modello, quindi il modello è stato mantenuto. Riprova tra poco.",
       503,
     );
   }

@@ -51,7 +51,7 @@ export async function DELETE(request: Request, context: EnvelopeRouteContext) {
     });
 
     return NextResponse.json(
-      { error: "Unable to delete this draft envelope." },
+      { error: "Impossibile eliminare questa bozza." },
       { status: 500 },
     );
   }

@@ -262,7 +262,7 @@ test("a reminder is refused once the deadline has passed", async () => {
     (error: unknown) => {
       assert.ok(error instanceof ReminderMutationError);
       assert.equal(error.statusCode, 409);
-      assert.match(error.message, /^This request expired on /);
+      assert.match(error.message, /^Questa richiesta è scaduta il /);
       return true;
     },
   );
@@ -286,8 +286,14 @@ test("the daily job tells the sender once that a deadline passed", async () => {
   assert.equal(first.expiryNoticeFailures.length, 0);
   assert.equal(mine.length, 1);
   assert.equal(mine[0]?.template, "expiry_notice");
-  assert.equal(mine[0]?.subject, '"Lease" expired before everyone signed');
-  assert.match(mine[0]?.textBody ?? "", /still waiting on Riley Recipient \(/);
+  assert.equal(
+    mine[0]?.subject,
+    '"Lease" è scaduta prima che tutti firmassero',
+  );
+  assert.match(
+    mine[0]?.textBody ?? "",
+    /ancora in attesa di Riley Recipient \(/,
+  );
   assert.match(
     mine[0]?.textBody ?? "",
     new RegExp(`/envelopes/${expired.envelopeId}$`),
@@ -621,7 +627,7 @@ test("a deadline moved while a signer submits reaches the next signer", async ()
   assert.equal(invitation?.template, "signing_invitation");
   assert.ok(
     invitation?.textBody.includes(
-      `This request expires on ${formatDeadline(newDeadline)}.`,
+      `Questa richiesta scade il ${formatDeadline(newDeadline)}.`,
     ),
   );
   assert.equal((await verifyAuditChain(envelopeId, database)).ok, true);
@@ -864,7 +870,7 @@ test("a reminder with no email provider is refused before the signer's link is r
       (error: unknown) => {
         assert.ok(error instanceof ReminderMutationError);
         assert.equal(error.statusCode, 503);
-        assert.match(error.message, /Email is not set up yet/);
+        assert.match(error.message, /L'email non è ancora configurata/);
         return true;
       },
     );

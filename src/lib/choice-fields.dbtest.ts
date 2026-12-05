@@ -121,7 +121,7 @@ test("a draft keeps half-finished choices, and sending waits until they can be a
   assert.equal(reviewed?.canSend, false);
   assert.match(
     reviewed?.disabledReason ?? "",
-    /dropdown for Riley Recipient needs at least two choices/,
+    /elenco a discesa di Riley Recipient richiede almeno due opzioni/,
   );
   await assert.rejects(
     sendDraftEnvelope(
@@ -147,7 +147,7 @@ test("a draft keeps half-finished choices, and sending waits until they can be a
   assert.equal(reviewed?.canSend, false);
   assert.match(
     reviewed?.disabledReason ?? "",
-    /radio button for Casey Second is on its own/,
+    /pulsante di opzione di Casey Second è da solo/,
   );
 
   await save([
@@ -330,7 +330,7 @@ test("a dropdown too small to show its choices readably is not sent", async () =
   await send().catch((error: unknown) => {
     assert.doesNotMatch(
       error instanceof Error ? error.message : String(error),
-      /too small to show its choices/,
+      /troppo piccolo per mostrare le opzioni/,
     );
   });
 });

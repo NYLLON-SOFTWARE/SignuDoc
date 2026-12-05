@@ -654,7 +654,7 @@ test("a completed envelope is copied into a new draft with people, fields and a 
 
   assert.deepEqual(
     detail.timeline.map((event) => event.description),
-    ["Copied from an earlier envelope"],
+    ["Copiata da una busta precedente"],
   );
   assert.deepEqual(await verifyAuditChain(copied.id, database), {
     chainedEvents: 1,
@@ -788,7 +788,7 @@ test("a missing document is refused and leaves no draft", async () => {
     (error: unknown) => {
       assert.ok(error instanceof EnvelopeMutationError, String(error));
       assert.equal(error.statusCode, 409);
-      assert.match(error.message, /no longer available/);
+      assert.match(error.message, /non è più disponibile/);
 
       return true;
     },

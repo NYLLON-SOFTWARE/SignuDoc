@@ -455,10 +455,10 @@ test("the manager approves in step 1, then the customer is invited and signs", a
 
   const certificate = await storedCertificateText(envelope.envelopeId);
 
-  assert.match(certificate, /Signers and approvers/);
-  assert.match(certificate, /Approved by Approver 1/);
-  assert.match(certificate, /Approver \| Approved at/);
-  assert.match(certificate, /Signer 2 .*\| Signed at/);
+  assert.match(certificate, /Firmatari e approvatori/);
+  assert.match(certificate, /Approvato da Approver 1/);
+  assert.match(certificate, /Approvatore \| Approvato il/);
+  assert.match(certificate, /Signer 2 .*\| Firmato il/);
 });
 
 test("an approval can be the last turn, and finishes the envelope", async () => {
@@ -505,7 +505,7 @@ test("a rejection ends the envelope like a decline, with its reason, recorded as
 
   const certificate = await storedCertificateText(envelope.envelopeId);
 
-  assert.match(certificate, /Rejected by Approver 1 .*Price is wrong\./);
+  assert.match(certificate, /Respinto da Approver 1 .*Price is wrong\./);
 });
 
 test("an approver's link cannot sign, and a signer's link cannot approve", async () => {
@@ -628,8 +628,8 @@ test("a rejection while a signer of the step signs starts again from that signat
   // The certificate shows the signature that came first.
   const certificate = await storedCertificateText(envelope.envelopeId);
 
-  assert.match(certificate, /Signer 1 .*\| Signed at/);
-  assert.match(certificate, /Rejected by Approver 2/);
+  assert.match(certificate, /Signer 1 .*\| Firmato il/);
+  assert.match(certificate, /Respinto da Approver 2/);
 });
 
 async function createDraft() {
@@ -773,7 +773,7 @@ test("an envelope of approvers only, or with approvers in Part 11 mode or with a
     ),
     (error: unknown) =>
       error instanceof EnvelopeMutationError &&
-      /place fields/.test(error.message),
+      /posiziona i campi/.test(error.message),
   );
 
   // The sender is told why on the review page, which is where the rule
@@ -785,7 +785,7 @@ test("an envelope of approvers only, or with approvers in Part 11 mode or with a
   );
 
   assert.equal(review?.canSend, false);
-  assert.match(review?.disabledReason ?? "", /Add at least one signer/);
+  assert.match(review?.disabledReason ?? "", /Aggiungi almeno un firmatario/);
 
   const provider = await createDraft();
 
@@ -808,7 +808,9 @@ test("an envelope of approvers only, or with approvers in Part 11 mode or with a
     ),
     (error: unknown) =>
       error instanceof EnvelopeMutationError &&
-      /Approvers work with SignuDoc signatures only/.test(error.message),
+      /Gli approvatori funzionano solo con le firme SignuDoc/.test(
+        error.message,
+      ),
   );
 
   const part11 = await createDraft();
@@ -844,7 +846,7 @@ test("an envelope of approvers only, or with approvers in Part 11 mode or with a
       ),
       (error: unknown) =>
         error instanceof EnvelopeMutationError &&
-        /Part 11 mode has no approvers/.test(error.message),
+        /La modalità Part 11 non prevede approvatori/.test(error.message),
     );
   } finally {
     if (before.rowCount === 0) {

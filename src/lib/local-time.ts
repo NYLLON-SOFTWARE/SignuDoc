@@ -7,20 +7,20 @@
 // places.
 
 export type LocalTimeFormat =
-  /** "December 18, 2026" */
+  /** "18 dicembre 2026" */
   | "date"
-  /** "December 18, 2026 at 9:00 PM EST" */
+  /** "18 dicembre 2026 alle ore 21:00 CET" */
   | "dateTime"
-  /** "Dec 18, 2026" */
+  /** "18 dic 2026" */
   | "shortDate"
-  /** "Dec 18, 9:00 PM EST" */
+  /** "18 dic, 21:00 CET" */
   | "shortDateTime";
 
 const FORMAT_OPTIONS: Record<LocalTimeFormat, Intl.DateTimeFormatOptions> = {
   date: { day: "numeric", month: "long", year: "numeric" },
   dateTime: {
     day: "numeric",
-    hour: "numeric",
+    hour: "2-digit",
     minute: "2-digit",
     month: "long",
     timeZoneName: "short",
@@ -29,7 +29,7 @@ const FORMAT_OPTIONS: Record<LocalTimeFormat, Intl.DateTimeFormatOptions> = {
   shortDate: { day: "numeric", month: "short", year: "numeric" },
   shortDateTime: {
     day: "numeric",
-    hour: "numeric",
+    hour: "2-digit",
     minute: "2-digit",
     month: "short",
     timeZoneName: "short",
@@ -48,7 +48,7 @@ function formatterFor(
   let formatter = formatters.get(key);
 
   if (!formatter) {
-    formatter = new Intl.DateTimeFormat("en-US", {
+    formatter = new Intl.DateTimeFormat("it-IT", {
       ...FORMAT_OPTIONS[format],
       timeZone,
     });
@@ -71,7 +71,7 @@ export function formatLocalTime(
   return (
     formatterFor(format, timeZone)
       .format(new Date(unixTimestamp * 1000))
-      // Some versions put a narrow no-break space before "PM".
+      // Some versions put a narrow no-break space inside the text.
       .replace(/[\u202f\u00a0]/g, " ")
   );
 }

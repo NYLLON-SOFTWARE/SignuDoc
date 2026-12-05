@@ -122,7 +122,7 @@ function returnUrlFor(env: EnvSource): string {
 
   if (!appUrl) {
     throw new SigningMutationError(
-      "Signing with a provider needs the install's public address (APP_URL).",
+      "Per firmare tramite un provider serve l'indirizzo pubblico dell'installazione (APP_URL).",
       503,
     );
   }
@@ -169,7 +169,7 @@ export async function startProviderSigning(
 
   if (!provider) {
     throw new SigningMutationError(
-      "The signing provider this document was sent with is not set up any more. Ask the sender to send it again.",
+      "Il provider di firma con cui è stato inviato questo documento non è più configurato. Chiedi al mittente di inviarlo di nuovo.",
       503,
     );
   }
@@ -182,7 +182,7 @@ export async function startProviderSigning(
 
     if (sha256Hex(base) !== context.envelope.revisionSha256) {
       throw new SigningMutationError(
-        "The signed document stored for this envelope has changed. Ask the sender for help.",
+        "Il documento firmato archiviato per questa busta è cambiato. Chiedi aiuto al mittente.",
         500,
       );
     }
@@ -193,7 +193,7 @@ export async function startProviderSigning(
 
     if (sha256Hex(source) !== context.envelope.sourcePdfHash) {
       throw new SigningMutationError(
-        "The stored document no longer matches the one that was sent for signing.",
+        "Il documento archiviato non corrisponde più a quello inviato per la firma.",
         500,
       );
     }
@@ -211,8 +211,8 @@ export async function startProviderSigning(
       name: signer.name,
       reason:
         level === "qualified"
-          ? "Qualified electronic signature"
-          : "Advanced electronic signature",
+          ? "Firma elettronica qualificata"
+          : "Firma elettronica avanzata",
       signingTime: new Date(submittedAt * 1000),
     },
   });

@@ -173,100 +173,100 @@ const fieldTools: readonly FieldTool[] = [
     defaultHeight: 0.07,
     defaultWidth: 0.24,
     id: "signature",
-    label: "Signature",
+    label: "Firma",
     minHeight: 0.0045,
     minWidth: 0.006,
-    placeholderLabel: "Sign",
+    placeholderLabel: "Firma",
     type: "signature",
   },
   {
     defaultHeight: 0.055,
     defaultWidth: 0.14,
     id: "initials",
-    label: "Initials",
+    label: "Iniziali",
     minHeight: 0.0045,
     minWidth: 0.006,
-    placeholderLabel: "Initials",
+    placeholderLabel: "Iniziali",
     type: "initials",
   },
   {
     defaultHeight: 0.045,
     defaultWidth: 0.2,
     id: "date",
-    label: "Date",
+    label: "Data",
     minHeight: 0.0045,
     minWidth: 0.006,
-    placeholderLabel: "Date",
+    placeholderLabel: "Data",
     type: "date",
   },
   {
     defaultHeight: 0.045,
     defaultWidth: 0.2,
     id: "name",
-    label: "Name",
+    label: "Nome",
     minHeight: 0.0045,
     minWidth: 0.006,
-    placeholderLabel: "Name",
+    placeholderLabel: "Nome",
     type: "name",
   },
   {
     defaultHeight: 0.055,
     defaultWidth: 0.18,
     id: "text",
-    label: "Text",
+    label: "Testo",
     minHeight: 0.0045,
     minWidth: 0.006,
-    placeholderLabel: "Text",
+    placeholderLabel: "Testo",
     type: "text",
   },
   {
     defaultHeight: 0.023,
     defaultWidth: 0.03,
     id: "checkbox",
-    label: "Checkbox",
+    label: "Casella di controllo",
     minHeight: 0.0045,
     minWidth: 0.006,
-    placeholderLabel: "Checkbox",
+    placeholderLabel: "Casella",
     type: "checkbox",
   },
   {
     defaultHeight: 0.045,
     defaultWidth: 0.16,
     id: "number",
-    label: "Number",
+    label: "Numero",
     minHeight: 0.0045,
     minWidth: 0.006,
-    placeholderLabel: "Number",
+    placeholderLabel: "Numero",
     type: "number",
   },
   {
     defaultHeight: 0.045,
     defaultWidth: 0.22,
     id: "dropdown",
-    label: "Dropdown",
+    label: "Elenco a discesa",
     minHeight: 0.0045,
     minWidth: 0.006,
-    placeholderLabel: "Dropdown",
+    placeholderLabel: "Elenco a discesa",
     type: "dropdown",
   },
   {
     defaultHeight: 0.023,
     defaultWidth: 0.03,
     id: "radio",
-    label: "Radio button",
+    label: "Pulsante di opzione",
     minHeight: 0.0045,
     minWidth: 0.006,
-    placeholderLabel: "Radio button",
+    placeholderLabel: "Pulsante di opzione",
     type: "radio",
   },
   {
     defaultHeight: 0.023,
     defaultWidth: 0.03,
     id: "yes-no",
-    label: "Yes/No",
+    label: "Domanda sì/no",
     minHeight: 0.0045,
     minWidth: 0.006,
-    placeholderLabel: "Radio button",
+    placeholderLabel: "Pulsante di opzione",
     type: "radio",
   },
 ] as const;
@@ -303,7 +303,7 @@ function newLocalId() {
     : `local-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-const genericSubmitError = "Something went wrong. Please try again.";
+const genericSubmitError = "Si è verificato un errore. Riprova.";
 const autosaveDelayMs = 450;
 
 function buildLiveSigners(
@@ -452,26 +452,26 @@ function PrepareLiveShellNoSigners({ envelopeId }: { envelopeId: string }) {
   return (
     <CanvasShell
       backHref={`/envelopes/${envelopeId}/signers`}
-      backLabel="Back"
+      backLabel="Indietro"
       nextDisabled
-      nextLabel="Next →"
-      stepLabel="Step 3 of 4"
-      title='"Document"'
+      nextLabel="Avanti →"
+      stepLabel="Passaggio 3 di 4"
+      title='"Documento"'
     >
       <div className="flex min-h-[calc(100vh-73px)] items-center justify-center p-4 sm:p-6 lg:p-8">
         <section className="panel w-full max-w-[520px] p-8 text-center sm:p-10">
           <h1 className="text-2xl font-extrabold tracking-[-0.03em] text-(--fg)">
-            Add a signer first
+            Aggiungi prima un firmatario
           </h1>
           <p className="mt-2 text-sm leading-6 text-(--secondary)">
-            This document has only approvers, and approvers have no fields to
-            place.
+            Questo documento ha solo approvatori, e gli approvatori non hanno
+            campi da posizionare.
           </p>
           <a
             className="mt-7 inline-block text-sm font-semibold text-(--accent)"
             href={`/envelopes/${envelopeId}/signers`}
           >
-            Back to recipients
+            Torna ai destinatari
           </a>
         </section>
       </div>
@@ -483,11 +483,11 @@ function PrepareLiveShellError({ envelopeId }: { envelopeId: string }) {
   return (
     <CanvasShell
       backHref={`/envelopes/${envelopeId}/signers`}
-      backLabel="Back"
+      backLabel="Indietro"
       nextDisabled
-      nextLabel="Next →"
-      stepLabel="Step 3 of 4"
-      title='"Document"'
+      nextLabel="Avanti →"
+      stepLabel="Passaggio 3 di 4"
+      title='"Documento"'
     >
       <div className="flex min-h-[calc(100vh-73px)] items-center justify-center p-4 sm:p-6 lg:p-8">
         <section className="panel w-full max-w-[520px] p-8 text-center sm:p-10">
@@ -495,17 +495,17 @@ function PrepareLiveShellError({ envelopeId }: { envelopeId: string }) {
             !
           </div>
           <h1 className="mt-5 text-2xl font-extrabold tracking-[-0.03em] text-(--fg)">
-            Couldn&apos;t load this document
+            Impossibile caricare il documento
           </h1>
           <p className="mt-2 text-sm leading-6 text-(--secondary)">
-            Something went wrong. Please try again.
+            Si è verificato un errore. Riprova.
           </p>
           <Button
             className="mt-7"
             onClick={() => window.location.reload()}
             type="button"
           >
-            Retry
+            Riprova
           </Button>
         </section>
       </div>
@@ -590,7 +590,7 @@ function PrepareLiveShellContent({
     ? describeChoiceFieldProblem(
         choiceProblem,
         signers.find((signer) => signer.id === choiceProblem.signerId)?.name ??
-          "a signer",
+          "un firmatario",
       )
     : null;
   const canContinue = missingSignatureSigner == null && choiceProblem == null;
@@ -981,7 +981,7 @@ function PrepareLiveShellContent({
         window.location.assign(backHref);
       }
     } catch {
-      setSaveError("Your changes could not be saved. Try again.");
+      setSaveError("Impossibile salvare le modifiche. Riprova.");
       setSaveState("error");
     } finally {
       setIsLeaving(false);
@@ -1024,20 +1024,20 @@ function PrepareLiveShellContent({
   return (
     <CanvasShell
       backHref={backHref}
-      backLabel="Back"
+      backLabel="Indietro"
       nextDisabled={!canContinue}
-      nextLabel="Next →"
+      nextLabel="Avanti →"
       nextLoading={isContinuing}
       onBack={(event) => void handleBack(event)}
       onNext={handleContinue}
-      stepLabel="Step 3 of 4"
+      stepLabel="Passaggio 3 di 4"
       title={`"${record.title}"`}
     >
       <div className="grid min-h-[calc(100vh-73px)] lg:grid-cols-[272px_minmax(0,1fr)_304px]">
         <aside className="hidden lg:block">
           <div className="sticky top-[4.5rem] flex max-h-[calc(100vh-4.5rem)] flex-col gap-4 overflow-y-auto py-5 pl-5">
             <section className="panel space-y-3 rounded-[1.25rem] p-4">
-              <p className="section-eyebrow px-1">Fields</p>
+              <p className="section-eyebrow px-1">Campi</p>
               <div className="grid gap-2">
                 {fieldTools.map((tool) => (
                   <FieldToolButton
@@ -1059,11 +1059,11 @@ function PrepareLiveShellContent({
 
             <section className="panel space-y-3 rounded-[1.25rem] p-4">
               <div className="flex items-center justify-between px-1">
-                <p className="section-eyebrow">Signers</p>
+                <p className="section-eyebrow">Firmatari</p>
                 <span className="text-xs font-medium text-(--tertiary)">
                   {fields.length === 1
-                    ? "1 field placed"
-                    : `${String(fields.length)} fields placed`}
+                    ? "1 campo posizionato"
+                    : `${String(fields.length)} campi posizionati`}
                 </span>
               </div>
               <div className="space-y-2">
@@ -1112,7 +1112,7 @@ function PrepareLiveShellContent({
 
               <div className="flex items-center justify-center gap-3">
                 <button
-                  aria-label="Previous page"
+                  aria-label="Pagina precedente"
                   className="btn-quiet size-10 px-0"
                   disabled={activePage === 1}
                   onClick={() =>
@@ -1129,13 +1129,13 @@ function PrepareLiveShellContent({
                   <ChevronLeftIcon className="size-4" />
                 </button>
                 <div className="min-w-[7.5rem] text-center">
-                  <p className="sr-only">Document page</p>
+                  <p className="sr-only">Pagina del documento</p>
                   <p className="text-sm font-bold text-(--fg)">
-                    {`Page ${activePage} of ${pageCount}`}
+                    {`Pagina ${activePage} di ${pageCount}`}
                   </p>
                 </div>
                 <button
-                  aria-label="Next page"
+                  aria-label="Pagina successiva"
                   className="btn-quiet size-10 px-0"
                   disabled={activePage === pageCount}
                   onClick={() =>
@@ -1169,10 +1169,10 @@ function PrepareLiveShellContent({
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
               <label className="grid flex-1 gap-1.5">
                 <span className="text-[0.8125rem] font-semibold text-(--secondary)">
-                  Selected signer
+                  Firmatario selezionato
                 </span>
                 <select
-                  aria-label="Selected signer"
+                  aria-label="Firmatario selezionato"
                   className="field-input"
                   onChange={(event) => setSelectedSignerId(event.target.value)}
                   value={selectedSignerId}
@@ -1191,7 +1191,7 @@ function PrepareLiveShellContent({
                 type="button"
                 variant="secondary"
               >
-                Open field tools
+                Apri strumenti campo
               </Button>
             </div>
           </div>
@@ -1249,7 +1249,7 @@ function PrepareLiveShellContent({
 
                     {armedTool ? (
                       <button
-                        aria-label={`Place ${getToolById(armedTool).label} on page ${activePage}`}
+                        aria-label={`Posiziona ${getToolById(armedTool).label} a pagina ${activePage}`}
                         className="absolute inset-0 z-10 cursor-copy bg-transparent"
                         onClick={(event) =>
                           placeField(
@@ -1266,8 +1266,8 @@ function PrepareLiveShellContent({
                         type="button"
                       >
                         <span className="sr-only">
-                          Place {getToolById(armedTool).label} on the document
-                          page
+                          Posiziona {getToolById(armedTool).label} sulla pagina
+                          del documento
                         </span>
                       </button>
                     ) : null}
@@ -1276,11 +1276,11 @@ function PrepareLiveShellContent({
                       <div className="absolute inset-0 z-1 flex items-center justify-center px-6">
                         <div className="max-w-[300px] rounded-[1.25rem] border-2 border-dashed border-(--border-strong) bg-white/92 px-6 py-7 text-center">
                           <p className="text-lg font-extrabold tracking-[-0.02em] text-(--fg)">
-                            No fields placed yet
+                            Nessun campo posizionato
                           </p>
                           <p className="mt-2 text-sm leading-6 text-(--secondary)">
-                            Pick a field, then click the page to place it for
-                            the selected signer.
+                            Scegli un campo, poi clicca sulla pagina per
+                            posizionarlo per il firmatario selezionato.
                           </p>
                         </div>
                       </div>
@@ -1299,7 +1299,7 @@ function PrepareLiveShellContent({
                           key={field.id}
                           label={
                             field.type === "radio" && field.label
-                              ? `Radio button: ${field.label}`
+                              ? `Pulsante di opzione: ${field.label}`
                               : field.type === "date" && field.dateFormat
                                 ? dateFormatLabels[field.dateFormat]
                                 : getFieldTool(field.type).placeholderLabel
@@ -1330,14 +1330,14 @@ function PrepareLiveShellContent({
                     {armedTool ? (
                       <div className="pointer-events-none absolute inset-x-4 bottom-4 z-11 rounded-2xl bg-white/95 px-4 py-3 shadow-(--shadow-lift) ring-1 ring-[rgb(var(--accent-rgb)/0.18)] sm:inset-x-6 sm:bottom-6">
                         <p className="text-[0.8125rem] font-bold text-(--accent-ink)">
-                          Ready to place
+                          Pronto da posizionare
                         </p>
                         <p className="mt-1 text-sm text-(--secondary)">
-                          Click the page to place{" "}
+                          Clicca sulla pagina per posizionare{" "}
                           <span className="font-semibold text-(--fg)">
                             {getToolById(armedTool).label}
                           </span>{" "}
-                          for{" "}
+                          per{" "}
                           <span className="font-semibold text-(--fg)">
                             {selectedSigner.name}
                           </span>
@@ -1374,7 +1374,7 @@ function PrepareLiveShellContent({
         <aside className="hidden lg:block">
           <div className="sticky top-[4.5rem] flex max-h-[calc(100vh-4.5rem)] flex-col gap-4 overflow-y-auto py-5 pr-5">
             <section className="panel space-y-3 rounded-[1.25rem] p-4">
-              <p className="section-eyebrow px-1">Inspector</p>
+              <p className="section-eyebrow px-1">Proprietà</p>
               <div>
                 {selectedField && fieldEditorActions ? (
                   <FieldEditor
@@ -1525,14 +1525,14 @@ function MobileFieldToolsSheet({
   return (
     <div className="fixed inset-0 z-40 lg:hidden">
       <button
-        aria-label="Close field tools"
+        aria-label="Chiudi strumenti campo"
         className="absolute inset-0 bg-[rgba(28,29,43,0.32)]"
         onClick={onClose}
         tabIndex={-1}
         type="button"
       />
       <div
-        aria-label="Field tools"
+        aria-label="Strumenti campo"
         aria-modal="true"
         className="absolute inset-x-0 bottom-0 flex max-h-[calc(100dvh-1rem)] flex-col rounded-t-[1.75rem] bg-white pt-5 shadow-[0_-24px_60px_rgba(28,29,43,0.18)]"
         ref={sheetRef}
@@ -1541,14 +1541,14 @@ function MobileFieldToolsSheet({
         <div className="shrink-0 px-4 pb-4">
           <div className="mx-auto mb-4 h-1.5 w-12 rounded-full bg-(--surface-strong)" />
           <div className="flex items-center justify-between">
-            <p className="section-eyebrow">Fields</p>
+            <p className="section-eyebrow">Campi</p>
             <button
               className="min-h-11 px-2 text-sm font-bold text-(--accent-ink)"
               onClick={onClose}
               ref={doneRef}
               type="button"
             >
-              Done
+              Fine
             </button>
           </div>
         </div>
@@ -1598,7 +1598,7 @@ function FieldToolButton({ isActive, onSelect, tool }: FieldToolButtonProps) {
           isActive ? "text-white/85" : "text-(--tertiary)"
         }`}
       >
-        {isActive ? "Placing" : "Place"}
+        {isActive ? "In posizionamento" : "Posiziona"}
       </span>
     </button>
   );
@@ -1637,14 +1637,16 @@ function SignerCard({
             {signer.name}
           </p>
           <p className="mt-0.5 text-xs text-(--secondary)">
-            {fieldCount} field{fieldCount === 1 ? "" : "s"} placed
+            {fieldCount === 1
+              ? "1 campo posizionato"
+              : `${String(fieldCount)} campi posizionati`}
           </p>
           <p
             className={`mt-1.5 text-xs font-bold ${
               hasSignatureField ? "text-(--success)" : "text-(--danger)"
             }`}
           >
-            {hasSignatureField ? "Signature ready" : "Signature needed"}
+            {hasSignatureField ? "Firma pronta" : "Firma mancante"}
           </p>
         </div>
       </div>
@@ -1665,13 +1667,13 @@ function EmptyFieldInspector({
     <div className="well px-4 py-4">
       <p className="text-sm font-bold text-(--fg)">
         {activeTool
-          ? `${activeTool.label} ready to place`
-          : "No field selected"}
+          ? `${activeTool.label}: pronto da posizionare`
+          : "Nessun campo selezionato"}
       </p>
       <p className="mt-1.5 text-sm leading-6 text-(--secondary)">
         {activeTool
-          ? `Click the document to place ${activeTool.label.toLowerCase()} for ${selectedSigner.name}.`
-          : "Select a field on the page to edit its settings, or choose a field tool on the left to place a new one."}
+          ? `Clicca sul documento per posizionare il campo "${activeTool.label}" per ${selectedSigner.name}.`
+          : "Seleziona un campo sulla pagina per modificarne le impostazioni, oppure scegli uno strumento a sinistra per posizionarne uno nuovo."}
       </p>
     </div>
   );
@@ -1688,7 +1690,7 @@ function SelectedSignerPanel({
 
   return (
     <section className="panel space-y-3 rounded-[1.25rem] p-4">
-      <p className="section-eyebrow px-1">Selected signer</p>
+      <p className="section-eyebrow px-1">Firmatario selezionato</p>
       <div className="flex items-center gap-3 px-1">
         <span
           className="inline-flex size-10 shrink-0 items-center justify-center rounded-full text-sm font-bold"
@@ -1705,8 +1707,8 @@ function SelectedSignerPanel({
           </p>
           <p className="mt-0.5 text-[0.8125rem] text-(--secondary)">
             {activeTool
-              ? `Placing ${activeTool.label.toLowerCase()}`
-              : "New fields will be assigned here"}
+              ? `Posizionamento: ${activeTool.label}`
+              : "I nuovi campi verranno assegnati qui"}
           </p>
         </div>
       </div>
@@ -1767,7 +1769,11 @@ function SaveStatusIndicator({
       </span>
       <div className="min-w-0">
         <p className="font-bold text-(--fg)">
-          {isError ? "Save failed" : isSaving ? "Saving..." : "Saved"}
+          {isError
+            ? "Salvataggio non riuscito"
+            : isSaving
+              ? "Salvataggio..."
+              : "Salvato"}
         </p>
         {saveError ? (
           <p className="truncate text-xs text-(--danger)">{saveError}</p>
@@ -1779,7 +1785,7 @@ function SaveStatusIndicator({
           onClick={onRetrySave}
           type="button"
         >
-          Retry
+          Riprova
         </button>
       ) : null}
     </div>
@@ -1822,9 +1828,9 @@ function FieldEditor({
   const labelId = `${editorId}-label`;
 
   return (
-    <section aria-label="Field settings" role="region">
+    <section aria-label="Impostazioni campo" role="region">
       <div className="px-1">
-        <p className="section-eyebrow">Field settings</p>
+        <p className="section-eyebrow">Impostazioni campo</p>
         <p className="mt-1 text-base font-extrabold text-(--fg)">
           {tool.label}
         </p>
@@ -1833,7 +1839,7 @@ function FieldEditor({
       <div className="mt-4 space-y-4">
         <div>
           <p className="px-1 text-[0.8125rem] font-semibold text-(--secondary)">
-            Assigned to
+            Assegnato a
           </p>
           <div className="mt-2 grid gap-2">
             {signers.map((signer) => {
@@ -1869,7 +1875,7 @@ function FieldEditor({
               className="block px-1 text-[0.8125rem] font-semibold text-(--secondary)"
               htmlFor={optionsId}
             >
-              Choices
+              Scelte
             </label>
             <textarea
               aria-describedby={`${optionsId}-help`}
@@ -1879,7 +1885,7 @@ function FieldEditor({
                 setOptionsDraft(event.target.value);
                 onSetOptions(parseOptionLines(event.target.value));
               }}
-              placeholder={"Yes\nNo\nNot sure"}
+              placeholder={"Sì\nNo\nNon so"}
               spellCheck={false}
               value={shownOptions}
             />
@@ -1892,8 +1898,8 @@ function FieldEditor({
               id={`${optionsId}-help`}
             >
               {optionCount < 2
-                ? "One choice per line. Add at least two."
-                : `One choice per line. ${String(optionCount)} of up to ${String(MAX_FIELD_OPTIONS)}. The signer picks one.`}
+                ? "Una scelta per riga. Aggiungine almeno due."
+                : `Una scelta per riga. ${String(optionCount)} su un massimo di ${String(MAX_FIELD_OPTIONS)}. Il firmatario ne sceglie una.`}
             </p>
           </div>
         ) : null}
@@ -1904,7 +1910,7 @@ function FieldEditor({
               className="block px-1 text-[0.8125rem] font-semibold text-(--secondary)"
               htmlFor={labelId}
             >
-              What this button means
+              Significato del pulsante
             </label>
             <input
               aria-describedby={`${labelId}-help`}
@@ -1917,7 +1923,7 @@ function FieldEditor({
                   toWellFormedText(event.target.value).trim() || undefined,
                 );
               }}
-              placeholder="Yes"
+              placeholder="Sì"
               value={shownLabel}
             />
             <p
@@ -1929,8 +1935,8 @@ function FieldEditor({
               id={`${labelId}-help`}
             >
               {groupSize < 2
-                ? "A radio button needs at least one more in its group."
-                : `${String(groupSize)} buttons in this group. The signer picks one.`}
+                ? "Un pulsante di opzione richiede almeno un altro pulsante nel suo gruppo."
+                : `${String(groupSize)} pulsanti in questo gruppo. Il firmatario ne sceglie uno.`}
             </p>
             <button
               className="btn-quiet mt-2 w-full"
@@ -1938,7 +1944,7 @@ function FieldEditor({
               onClick={onAddRadioButton}
               type="button"
             >
-              + Add a button to this group
+              + Aggiungi un pulsante a questo gruppo
             </button>
           </div>
         ) : null}
@@ -1946,7 +1952,7 @@ function FieldEditor({
         {field.type === "date" ? (
           <div>
             <p className="px-1 text-[0.8125rem] font-semibold text-(--secondary)">
-              Stamps
+              Formato
             </p>
             <div className="segmented mt-2 flex w-full">
               {dateFormats.map((format) => (
@@ -1962,7 +1968,8 @@ function FieldEditor({
               ))}
             </div>
             <p className="mt-1.5 px-1 text-xs leading-5 text-(--tertiary)">
-              Filled in when the signer signs, in their time zone. For example:{" "}
+              Compilato quando il firmatario firma, nel suo fuso orario. Ad
+              esempio:{" "}
               {formatSigningDate(
                 Date.UTC(2026, 10, 19, 14, 30),
                 0,
@@ -1975,16 +1982,18 @@ function FieldEditor({
         {isOptionalField ? (
           <div>
             <p className="px-1 text-[0.8125rem] font-semibold text-(--secondary)">
-              {field.type === "radio" ? "Required (whole group)" : "Required"}
+              {field.type === "radio"
+                ? "Obbligatorio (tutto il gruppo)"
+                : "Obbligatorio"}
             </p>
             <div className="segmented mt-2 flex w-full">
               {[
                 {
-                  label: "Required",
+                  label: "Obbligatorio",
                   value: true,
                 },
                 {
-                  label: "Optional",
+                  label: "Facoltativo",
                   value: false,
                 },
               ].map((option) => (
@@ -2008,7 +2017,7 @@ function FieldEditor({
           type="button"
           variant="ghost"
         >
-          Delete
+          Elimina
         </Button>
       </div>
     </section>
@@ -2057,7 +2066,7 @@ function placeField(
       typeof window !== "undefined" && "crypto" in window
         ? window.crypto.randomUUID()
         : `field-${fieldCounterRef.current}`,
-    label: tool.type === "radio" ? "Option 1" : undefined,
+    label: tool.type === "radio" ? "Opzione 1" : undefined,
     options: tool.type === "dropdown" ? [] : undefined,
     page: activePage,
     // Text, number and checkbox fields start optional; a dropdown or a
@@ -2093,7 +2102,7 @@ function buildYesNoQuestion(
   fieldCounterRef.current += 1;
 
   return [
-    { ...yes, label: "Yes", required: true },
+    { ...yes, label: "Sì", required: true },
     {
       ...yes,
       ...placeNoButton(yes),
@@ -2198,7 +2207,7 @@ function addRadioButton(
       {
         ...source,
         id: nextId,
-        label: `Option ${String(group.length + 1)}`,
+        label: `Opzione ${String(group.length + 1)}`,
         y: Math.min(1 - source.height, lowest + source.height * 1.6),
       },
     ];

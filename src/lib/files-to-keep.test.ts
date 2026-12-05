@@ -6,14 +6,14 @@ import { describeFilesToKeep, keepPronoun } from "./files-to-keep.ts";
 test("a completed envelope has a signed PDF and a certificate to keep", () => {
   assert.equal(
     describeFilesToKeep("completed"),
-    "the signed PDF and the certificate",
+    "il PDF firmato e il certificato",
   );
-  assert.equal(keepPronoun("completed"), "them");
+  assert.equal(keepPronoun("completed"), "conservarli");
 });
 
 test("a declined or voided envelope has only its certificate (issue #235)", () => {
   for (const status of ["declined", "voided"]) {
-    assert.equal(describeFilesToKeep(status), "the certificate");
-    assert.equal(keepPronoun(status), "it");
+    assert.equal(describeFilesToKeep(status), "il certificato");
+    assert.equal(keepPronoun(status), "conservarlo");
   }
 });

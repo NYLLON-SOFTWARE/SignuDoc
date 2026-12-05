@@ -27,7 +27,7 @@ export async function GET(request: Request) {
     });
 
     return NextResponse.json(
-      { error: "The teams could not be loaded." },
+      { error: "Impossibile caricare i team." },
       { status: 500 },
     );
   }

@@ -34,13 +34,13 @@ export async function sendTestEmail({
     const branding = await getBranding(env);
     const { productName } = branding;
     const textBody = [
-      `Hi ${name},`,
+      `Ciao ${name},`,
       "",
-      `This is a test message from ${productName}. If you are reading it, email is working.`,
+      `Questo è un messaggio di prova da ${productName}. Se lo stai leggendo, l'email funziona.`,
     ].join("\n");
     const htmlBody = [
-      `<p>Hi ${escapeHtml(name)},</p>`,
-      `<p>This is a test message from ${escapeHtml(productName)}. If you are reading it, email is working.</p>`,
+      `<p>Ciao ${escapeHtml(name)},</p>`,
+      `<p>Questo è un messaggio di prova da ${escapeHtml(productName)}. Se lo stai leggendo, l&#39;email funziona.</p>`,
     ].join("");
     const content = withUserEmailLegalFooter(
       { htmlBody, textBody },
@@ -55,7 +55,7 @@ export async function sendTestEmail({
 
     await (emailService ?? createEmailService({ env })).send({
       htmlBody: content.htmlBody,
-      subject: `Test email from ${productName}`,
+      subject: `Email di prova da ${productName}`,
       template: "test_email",
       textBody: content.textBody,
       to,
@@ -75,7 +75,7 @@ export async function sendTestEmail({
       message:
         error instanceof Error && error.message
           ? error.message
-          : "The test email could not be sent.",
+          : "Non è stato possibile inviare l'email di prova.",
       sent: false,
     };
   }

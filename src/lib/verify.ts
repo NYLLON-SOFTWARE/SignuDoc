@@ -28,7 +28,7 @@ export const verifyRequestSchema = z.object({
     .string()
     .trim()
     .toLowerCase()
-    .regex(SHA256_PATTERN, "Expected a SHA-256 value."),
+    .regex(SHA256_PATTERN, "Serve un valore SHA-256."),
 });
 
 type VerifyRow = {

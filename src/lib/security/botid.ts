@@ -24,7 +24,7 @@ type RejectBotsOptions = {
 const CHECK_TIMEOUT_MS = 3000;
 
 export const BOT_REJECTION_MESSAGE =
-  "We could not confirm this request came from your browser. Reload the page and try again.";
+  "Non è stato possibile verificare che questa richiesta provenga dal tuo browser. Ricarica la pagina e riprova.";
 
 export function isBotProtectionEnabled(): boolean {
   return process.env.NEXT_PUBLIC_BOTID === "1";

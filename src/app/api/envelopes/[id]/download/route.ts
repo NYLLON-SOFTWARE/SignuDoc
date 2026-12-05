@@ -84,7 +84,7 @@ export async function GET(
       const issue = error.issues[0];
 
       return NextResponse.json(
-        { error: issue?.message ?? "Invalid download request." },
+        { error: issue?.message ?? "Richiesta di download non valida." },
         { status: 400 },
       );
     }
@@ -110,7 +110,7 @@ export async function GET(
     });
 
     return NextResponse.json(
-      { error: "Unable to start this download." },
+      { error: "Impossibile avviare questo download." },
       {
         headers: {
           "cache-control": "private, no-store",

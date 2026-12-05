@@ -23,7 +23,7 @@ import { readLimitedBody } from "@/lib/utils/limited-body";
 
 const privateNoStore = { "cache-control": "private, no-store" };
 
-const TOO_LARGE_MESSAGE = "The logo must be 512 KB or smaller.";
+const TOO_LARGE_MESSAGE = "Il logo non deve superare i 512 KB.";
 
 async function authorize(request: Request) {
   const sessionResult = await requireAdminSession(request);
@@ -35,7 +35,7 @@ async function authorize(request: Request) {
   // The hosted service runs under its own name and mark.
   if (isHostedMode()) {
     return NextResponse.json(
-      { error: "This site does not use its own logo." },
+      { error: "Questo sito non usa un logo proprio." },
       { headers: privateNoStore, status: 409 },
     );
   }
@@ -108,7 +108,7 @@ export async function PUT(request: Request) {
     });
 
     return NextResponse.json(
-      { error: "The logo could not be saved." },
+      { error: "Impossibile salvare il logo." },
       { headers: privateNoStore, status: 500 },
     );
   }
@@ -141,7 +141,7 @@ export async function DELETE(request: Request) {
     });
 
     return NextResponse.json(
-      { error: "The logo could not be removed." },
+      { error: "Impossibile rimuovere il logo." },
       { headers: privateNoStore, status: 500 },
     );
   }

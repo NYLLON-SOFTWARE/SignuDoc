@@ -70,7 +70,7 @@ export function SsoButton({
       type="button"
       variant={variant}
     >
-      {label ?? `Continue with ${sso.name}`}
+      {label ?? `Continua con ${sso.name}`}
     </ShellButton>
   );
 }

@@ -62,7 +62,7 @@ export async function PATCH(request: Request, context: PersonRouteContext) {
 
   if (!role) {
     return NextResponse.json(
-      { error: "Choose administrator or member." },
+      { error: "Scegli amministratore o membro." },
       { headers: noStore, status: 400 },
     );
   }
@@ -106,7 +106,7 @@ export async function PATCH(request: Request, context: PersonRouteContext) {
     });
 
     return NextResponse.json(
-      { error: "That change could not be saved." },
+      { error: "Impossibile salvare la modifica." },
       { headers: noStore, status: 500 },
     );
   }

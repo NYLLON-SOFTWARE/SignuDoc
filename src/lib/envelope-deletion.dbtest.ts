@@ -401,7 +401,7 @@ test("another member's envelope: its sender is emailed, and the records name the
   assert.equal(notice?.template, "deletion_notice");
   assert.match(
     notice?.subject ?? "",
-    /^"Lease" will be deleted on \d{4}-\d{2}-\d{2}$/,
+    /^"Lease" sarà eliminata il \d{4}-\d{2}-\d{2}$/,
   );
   assert.ok(notice?.textBody.includes(admin.email));
   // The reason is for administrators.
@@ -482,9 +482,9 @@ test("any administrator can cancel, the sender is told, and nothing is deleted",
   assert.deepEqual(
     emailsTo(owner.email).map((message) => message.subject),
     [
-      '"Lease" will be deleted on ' +
+      '"Lease" sarà eliminata il ' +
         new Date((now + WAIT) * 1000).toISOString().slice(0, 10),
-      '"Lease" will not be deleted',
+      '"Lease" non sarà eliminata',
     ],
   );
 
@@ -583,7 +583,7 @@ test("nothing is deleted before the sender is told, and a late notice still give
   assert.deepEqual(
     emailsTo(owner.email).map((message) => message.subject),
     [
-      `"Lease" will be deleted on ${new Date((toldAt + WAIT) * 1000).toISOString().slice(0, 10)}`,
+      `"Lease" sarà eliminata il ${new Date((toldAt + WAIT) * 1000).toISOString().slice(0, 10)}`,
     ],
   );
   assert.equal(
@@ -628,7 +628,7 @@ test("a cancellation email that fails is sent by the daily run", async () => {
     emailsTo(owner.email)
       .map((message) => message.subject)
       .slice(1),
-    ['"Lease" will not be deleted'],
+    ['"Lease" non sarà eliminata'],
   );
 
   // Told once; then the cancelled request is cleared away.
@@ -677,7 +677,7 @@ test("a cancellation while the notice is going out still reaches the sender", as
 
   assert.deepEqual(
     emailsTo(owner.email).map((message) => message.subject)[1],
-    '"Lease" will not be deleted',
+    '"Lease" non sarà eliminata',
   );
   assert.equal(await deleteWhenDue(envelope.envelopeId, now + 2 * WAIT), false);
   assert.equal(await envelopeExists(envelope.envelopeId), true);
@@ -740,8 +740,8 @@ test("a cancellation email still owed is not sent once the deletion is scheduled
   assert.deepEqual(
     emailsTo(second.owner.email).map((message) => message.subject),
     [
-      `"Lease" will be deleted on ${new Date((start + 1 + WAIT) * 1000).toISOString().slice(0, 10)}`,
-      `"Lease" will be deleted on ${new Date((start + DAY + WAIT) * 1000).toISOString().slice(0, 10)}`,
+      `"Lease" sarà eliminata il ${new Date((start + 1 + WAIT) * 1000).toISOString().slice(0, 10)}`,
+      `"Lease" sarà eliminata il ${new Date((start + DAY + WAIT) * 1000).toISOString().slice(0, 10)}`,
     ],
   );
   assert.equal(
@@ -796,8 +796,8 @@ test("a deletion scheduled again while its cancellation email is going out waits
       .map((message) => message.subject)
       .slice(1),
     [
-      '"Lease" will not be deleted',
-      `"Lease" will be deleted on ${new Date((start + DAY + WAIT) * 1000).toISOString().slice(0, 10)}`,
+      '"Lease" non sarà eliminata',
+      `"Lease" sarà eliminata il ${new Date((start + DAY + WAIT) * 1000).toISOString().slice(0, 10)}`,
     ],
   );
   assert.equal(
@@ -845,8 +845,8 @@ test("a deletion scheduled again while the cancellation email is going out at on
       .map((message) => message.subject)
       .slice(1),
     [
-      '"Lease" will not be deleted',
-      `"Lease" will be deleted on ${new Date((start + 2 + WAIT) * 1000).toISOString().slice(0, 10)}`,
+      '"Lease" non sarà eliminata',
+      `"Lease" sarà eliminata il ${new Date((start + 2 + WAIT) * 1000).toISOString().slice(0, 10)}`,
     ],
   );
   assert.equal(

@@ -75,7 +75,9 @@ function renderSignatureTabs(mode: SignatureMode, fieldType = "signature") {
       drawnPanel: createElement(
         "div",
         null,
-        createElement("canvas", { "aria-label": "Draw signature canvas" }),
+        createElement("canvas", {
+          "aria-label": "Area per disegnare la firma",
+        }),
         createElement("button", { type: "button" }, "Clear"),
       ),
       mode,
@@ -130,8 +132,8 @@ test("Type mode links both Type and Draw tabs to existing tabpanels and exposes 
     );
   }
 
-  const typeTab = tabsByLabel.get("Type")!;
-  const drawTab = tabsByLabel.get("Draw")!;
+  const typeTab = tabsByLabel.get("Digita")!;
+  const drawTab = tabsByLabel.get("Disegna")!;
   const typePanel = panelsById.get(typeTab.attributes["aria-controls"])!;
   const drawPanel = panelsById.get(drawTab.attributes["aria-controls"])!;
 
@@ -140,7 +142,7 @@ test("Type mode links both Type and Draw tabs to existing tabpanels and exposes 
   assert.equal("hidden" in typePanel.attributes, false);
   assert.equal("hidden" in drawPanel.attributes, true);
   assert.match(typePanel.innerHtml, /id="signature-modal-signature"/);
-  assert.doesNotMatch(typePanel.innerHtml, /Draw signature canvas/);
+  assert.doesNotMatch(typePanel.innerHtml, /Area per disegnare la firma/);
   assert.equal(drawPanel.innerHtml, "");
 });
 
@@ -158,8 +160,8 @@ test("Draw mode switches selection and keeps every tab aria-controls target reso
   const tabsByLabel = new Map(
     tabs.map((tab) => [tab.innerHtml.trim(), tab] as const),
   );
-  const typeTab = tabsByLabel.get("Type")!;
-  const drawTab = tabsByLabel.get("Draw")!;
+  const typeTab = tabsByLabel.get("Digita")!;
+  const drawTab = tabsByLabel.get("Disegna")!;
   const typePanel = panelsById.get(typeTab.attributes["aria-controls"])!;
   const drawPanel = panelsById.get(drawTab.attributes["aria-controls"])!;
 
@@ -172,7 +174,7 @@ test("Draw mode switches selection and keeps every tab aria-controls target reso
   assert.equal("hidden" in typePanel.attributes, true);
   assert.equal("hidden" in drawPanel.attributes, false);
   assert.equal(typePanel.innerHtml, "");
-  assert.match(drawPanel.innerHtml, /aria-label="Draw signature canvas"/);
+  assert.match(drawPanel.innerHtml, /aria-label="Area per disegnare la firma"/);
   assert.match(drawPanel.innerHtml, />Clear</);
 });
 

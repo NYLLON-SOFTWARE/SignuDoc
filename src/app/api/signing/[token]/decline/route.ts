@@ -72,7 +72,7 @@ export async function POST(
 
       return NextResponse.json(
         {
-          error: issue?.message ?? "Invalid decline request.",
+          error: issue?.message ?? "Richiesta di rifiuto non valida.",
         },
         {
           headers: {
@@ -125,7 +125,7 @@ export async function POST(
 
     return NextResponse.json(
       {
-        error: "Unable to decline this document.",
+        error: "Impossibile rifiutare questo documento.",
       },
       {
         headers: {

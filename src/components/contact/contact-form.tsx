@@ -35,7 +35,7 @@ function readApiErrorMessage(payload: ContactApiPayload): string {
     return payload.error;
   }
 
-  return "Something went wrong. Please try again.";
+  return "Si è verificato un errore. Riprova.";
 }
 
 export function ContactForm() {
@@ -89,18 +89,18 @@ export function ContactForm() {
         const field = issue.path[0];
 
         if (field === "name") {
-          nextErrors.name = "Enter your name";
+          nextErrors.name = "Inserisci il tuo nome";
         }
 
         if (field === "email") {
-          nextErrors.email = "Enter a valid email address";
+          nextErrors.email = "Inserisci un indirizzo email valido";
         }
 
         if (field === "message") {
           nextErrors.message =
             issue.code === "too_big"
-              ? "Message must be 5000 characters or fewer"
-              : "Enter a message";
+              ? "Il messaggio può contenere al massimo 5000 caratteri"
+              : "Inserisci un messaggio";
         }
       }
 
@@ -151,10 +151,10 @@ export function ContactForm() {
       setValues(defaultValues);
       setErrors({});
       setSuccessMessage(
-        `Your message was sent. We’ll follow up at ${validationResult.data.email} if we need more detail.`,
+        `Il tuo messaggio è stato inviato. Se ci servono altri dettagli ti scriveremo a ${validationResult.data.email}.`,
       );
     } catch {
-      setSubmitError("Something went wrong. Please try again.");
+      setSubmitError("Si è verificato un errore. Riprova.");
     } finally {
       setIsSubmitting(false);
     }
@@ -167,7 +167,7 @@ export function ContactForm() {
           aria-hidden="true"
           className="pointer-events-none absolute -left-[10000px] top-auto h-px w-px overflow-hidden"
         >
-          <label htmlFor="company">Company</label>
+          <label htmlFor="company">Azienda</label>
           <input
             autoComplete="off"
             id="company"
@@ -191,10 +191,10 @@ export function ContactForm() {
             autoComplete="name"
             disabled={isSubmitting}
             error={errors.name}
-            label="Name"
+            label="Nome"
             name="contact-name"
             onChange={handleChange("name")}
-            placeholder="Your name"
+            placeholder="Il tuo nome"
             readOnly={false}
             value={values.name}
           />
@@ -217,7 +217,7 @@ export function ContactForm() {
             className="text-[0.8125rem] font-semibold text-(--secondary)"
             htmlFor="contact-message"
           >
-            Message
+            Messaggio
           </FieldLabel>
           <Textarea
             aria-describedby="contact-message-description"
@@ -227,7 +227,7 @@ export function ContactForm() {
             id="contact-message"
             name="contact-message"
             onChange={handleChange("message")}
-            placeholder="Tell us what you need, and include any account email, sender name, document title, or link that helps us identify the request."
+            placeholder="Dicci di cosa hai bisogno e indica l'email dell'account, il nome del mittente, il titolo del documento o un link che ci aiuti a identificare la richiesta."
             value={values.message}
           />
           {errors.message ? (
@@ -242,7 +242,7 @@ export function ContactForm() {
 
         <div className="flex pt-1 sm:justify-end">
           <ShellButton loading={isSubmitting} type="submit">
-            {isSubmitting ? "Sending..." : "Send message"}
+            {isSubmitting ? "Invio in corso..." : "Invia messaggio"}
           </ShellButton>
         </div>
       </form>

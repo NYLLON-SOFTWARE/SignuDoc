@@ -60,7 +60,7 @@ export async function POST(request: Request, context: FitRouteContext) {
   } catch (error) {
     if (error instanceof ZodError) {
       return NextResponse.json(
-        { error: "Invalid request." },
+        { error: "Richiesta non valida." },
         { headers: NO_STORE, status: 400 },
       );
     }
@@ -91,7 +91,7 @@ export async function POST(request: Request, context: FitRouteContext) {
     });
 
     return NextResponse.json(
-      { error: "The answer could not be checked right now." },
+      { error: "Al momento non è stato possibile verificare la risposta." },
       { headers: NO_STORE, status: 500 },
     );
   }

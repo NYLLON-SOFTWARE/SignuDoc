@@ -36,7 +36,7 @@ export async function POST(request: Request) {
 
   if (!parsed.success) {
     return NextResponse.json(
-      { error: "Send the file's SHA-256 value." },
+      { error: "Invia il valore SHA-256 del file." },
       { status: 400 },
     );
   }
@@ -53,7 +53,7 @@ export async function POST(request: Request) {
       path: getRequestPathname(request),
     });
     return NextResponse.json(
-      { error: "The file could not be checked right now." },
+      { error: "Al momento non è possibile verificare il file." },
       { status: 500 },
     );
   }

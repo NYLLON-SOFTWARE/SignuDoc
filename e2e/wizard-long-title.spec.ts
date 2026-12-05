@@ -20,37 +20,39 @@ for (const width of [1440, 1024]) {
     const pdfPath = await writeSamplePdf(testInfo.outputPath("long.pdf"));
 
     await page.goto("/envelopes/new");
-    await page.getByLabel("Envelope title").fill(LONG_TITLE);
-    await page.getByLabel("Upload PDF").setInputFiles(pdfPath);
-    await page.getByRole("button", { name: "Next ->" }).click();
+    await page.getByLabel("Titolo della busta").fill(LONG_TITLE);
+    await page.getByLabel("Carica PDF").setInputFiles(pdfPath);
+    await page.getByRole("button", { name: "Avanti ->" }).click();
     await expect(page).toHaveURL(/\/envelopes\/[^/]+\/signers$/);
 
-    await page.getByLabel("Signer 1 name").fill("Wren Wide");
-    await page.getByLabel("Signer 1 email").fill("wren.wide@example.com");
-    await page.getByRole("button", { name: "Next →" }).click();
+    await page.getByLabel("Nome del firmatario 1").fill("Wren Wide");
+    await page
+      .getByLabel("Email del firmatario 1")
+      .fill("wren.wide@example.com");
+    await page.getByRole("button", { name: "Avanti →" }).click();
     await expect(page).toHaveURL(/\/prepare$/);
 
-    await page.getByRole("button", { exact: true, name: "Signature" }).click();
+    await page.getByRole("button", { exact: true, name: "Firma" }).click();
 
-    const placementTarget = page.getByLabel("Place Signature on page 1");
+    const placementTarget = page.getByLabel("Posiziona Firma a pagina 1");
     const box = await placementTarget.boundingBox();
 
     await placementTarget.click({
       position: { x: box!.width * 0.3, y: box!.height * 0.6 },
     });
-    await expect(page.getByRole("status")).toHaveText("Saved");
-    await page.getByRole("button", { name: "Next →" }).click();
+    await expect(page.getByRole("status")).toHaveText("Salvato");
+    await page.getByRole("button", { name: "Avanti →" }).click();
     await expect(page).toHaveURL(/\/review$/);
-    await page.getByRole("button", { name: "Send envelope" }).click();
+    await page.getByRole("button", { name: "Invia busta" }).click();
 
     const confirmation = page.getByRole("dialog", {
-      name: "Send this envelope?",
+      name: "Inviare questa busta?",
     });
 
     await confirmation.getByRole("checkbox").check();
 
     const dialogBox = await confirmation.boundingBox();
-    const sendNow = confirmation.getByRole("button", { name: "Send now" });
+    const sendNow = confirmation.getByRole("button", { name: "Invia ora" });
     const sendBox = await sendNow.boundingBox();
 
     // The dialog and its button stay inside the window, and the whole

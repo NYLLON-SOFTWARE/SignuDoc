@@ -13,13 +13,13 @@ function timelineTimes(page: Page) {
   return page
     .locator("article")
     .filter({
-      has: page.getByRole("heading", { exact: true, name: "Timeline" }),
+      has: page.getByRole("heading", { exact: true, name: "Cronologia" }),
     })
     .locator("time");
 }
 
 function deadline(page: Page) {
-  return page.getByText(/^Expires .+\.$/).locator("time");
+  return page.getByText(/^Scade il .+\.$/).locator("time");
 }
 
 test("the envelope page gives its times in the reader's own time zone", async ({
@@ -32,41 +32,43 @@ test("the envelope page gives its times in the reader's own time zone", async ({
     const pdfPath = await writeSamplePdf(testInfo.outputPath("times.pdf"));
 
     await page.goto("/envelopes/new");
-    await page.getByLabel("Envelope title").fill("Read in two time zones");
-    await page.getByLabel("Upload PDF").setInputFiles(pdfPath);
-    await page.getByRole("button", { name: "Next ->" }).click();
+    await page.getByLabel("Titolo della busta").fill("Read in two time zones");
+    await page.getByLabel("Carica PDF").setInputFiles(pdfPath);
+    await page.getByRole("button", { name: "Avanti ->" }).click();
     await expect(page).toHaveURL(/\/envelopes\/[^/]+\/signers$/);
 
-    await page.getByLabel("Signer 1 name").fill("Zadie Zone");
-    await page.getByLabel("Signer 1 email").fill("zadie.zone@example.com");
-    await page.getByRole("button", { name: "Next →" }).click();
+    await page.getByLabel("Nome del firmatario 1").fill("Zadie Zone");
+    await page
+      .getByLabel("Email del firmatario 1")
+      .fill("zadie.zone@example.com");
+    await page.getByRole("button", { name: "Avanti →" }).click();
     await expect(page).toHaveURL(/\/prepare$/);
 
-    await page.getByRole("button", { exact: true, name: "Signature" }).click();
+    await page.getByRole("button", { exact: true, name: "Firma" }).click();
 
-    const placementTarget = page.getByLabel("Place Signature on page 1");
+    const placementTarget = page.getByLabel("Posiziona Firma a pagina 1");
     const box = await placementTarget.boundingBox();
 
     await placementTarget.click({
       position: { x: box!.width * 0.3, y: box!.height * 0.6 },
     });
-    await expect(page.getByRole("status")).toHaveText("Saved");
-    await page.getByRole("button", { name: "Next →" }).click();
+    await expect(page.getByRole("status")).toHaveText("Salvato");
+    await page.getByRole("button", { name: "Avanti →" }).click();
     await expect(page).toHaveURL(/\/review$/);
-    await page.getByRole("button", { name: "Send envelope" }).click();
+    await page.getByRole("button", { name: "Invia busta" }).click();
 
     const confirmation = page.getByRole("dialog", {
-      name: "Send this envelope?",
+      name: "Inviare questa busta?",
     });
 
     await confirmation.getByRole("checkbox").check();
-    await confirmation.getByRole("button", { name: "Send now" }).click();
+    await confirmation.getByRole("button", { name: "Invia ora" }).click();
     await expect(page).toHaveURL(/\/envelopes\/[^/]+$/);
   });
 
   await test.step("the times are Detroit's, and say so", async () => {
-    await expect(timelineTimes(page).first()).toHaveText(/ E[DS]T$/);
-    await expect(deadline(page)).toHaveText(/ E[DS]T$/);
+    await expect(timelineTimes(page).first()).toHaveText(/ GMT-[45]$/);
+    await expect(deadline(page)).toHaveText(/ GMT-[45]$/);
   });
 
   await test.step("a reader in Belgrade sees the same moments in Belgrade's time", async () => {
@@ -94,8 +96,8 @@ test("the envelope page gives its times in the reader's own time zone", async ({
       });
 
       await otherPage.goto(page.url());
-      await expect(timelineTimes(otherPage).first()).toHaveText(/ GMT\+[12]$/);
-      await expect(deadline(otherPage)).toHaveText(/ GMT\+[12]$/);
+      await expect(timelineTimes(otherPage).first()).toHaveText(/ CES?T$/);
+      await expect(deadline(otherPage)).toHaveText(/ CES?T$/);
 
       for (const times of [timelineTimes, deadline]) {
         const here = times(page).first();
@@ -124,12 +126,12 @@ test("the envelope page gives its times in the reader's own time zone", async ({
 
     expect(times.length).toBeGreaterThan(0);
     // The deadline and each timeline entry give a time of day.
-    expect(times.filter((time) => / [AP]M /.test(time)).length).toBeGreaterThan(
-      1,
-    );
+    expect(
+      times.filter((time) => / \d{2}:\d{2} /.test(time)).length,
+    ).toBeGreaterThan(1);
 
     for (const time of times) {
-      if (/ [AP]M /.test(time)) {
+      if (/ \d{2}:\d{2} /.test(time)) {
         expect(time).toMatch(/ UTC$/);
       }
     }

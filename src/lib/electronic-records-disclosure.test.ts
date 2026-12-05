@@ -54,7 +54,7 @@ test("{sender} and {contact} are filled in, in the heading and the text", () => 
   assert.deepEqual(sections, [
     {
       heading: "From Acme Corp",
-      text: "Acme Corp asks you to sign. Write to Acme Corp at help@acme.com.",
+      text: "Acme Corp asks you to sign. Write to Acme Corp all'indirizzo help@acme.com.",
     },
   ]);
 
@@ -96,13 +96,13 @@ test("a heading needs words under it, and the text has a length limit", () => {
 
   assert.match(
     validateCustomDisclosure("## Heading only") ?? "",
-    /under each heading/,
+    /sotto ogni titolo/,
   );
   assert.match(
     validateCustomDisclosure("Fine.\n\n## Heading only") ?? "",
-    /under each heading/,
+    /sotto ogni titolo/,
   );
-  assert.match(validateCustomDisclosure("## \nWords.") ?? "", /under each/);
+  assert.match(validateCustomDisclosure("## \nWords.") ?? "", /sotto ogni/);
 
   assert.equal(
     validateCustomDisclosure("a".repeat(DISCLOSURE_MAX_LENGTH)),
@@ -110,7 +110,7 @@ test("a heading needs words under it, and the text has a length limit", () => {
   );
   assert.match(
     validateCustomDisclosure("a".repeat(DISCLOSURE_MAX_LENGTH + 1)) ?? "",
-    /characters or fewer/,
+    /Non superare i \d+ caratteri/,
   );
 });
 
@@ -149,7 +149,7 @@ test("a dollar sign in a name or address is copied as it is", () => {
   assert.deepEqual(sections, [
     {
       heading: "From Dollar $$ $& Consulting",
-      text: "Write to Dollar $$ $& Consulting at pay$$@acme.com.",
+      text: "Write to Dollar $$ $& Consulting all'indirizzo pay$$@acme.com.",
     },
   ]);
 });
@@ -162,7 +162,7 @@ test("the words a signer read are kept as one text, filled in", () => {
 
   assert.equal(
     disclosureSectionsAsText(sections),
-    "Signing online\nAcme Corp asks you to sign online.\n\nWrite to Acme Corp at help@acme.com.",
+    "Signing online\nAcme Corp asks you to sign online.\n\nWrite to Acme Corp all'indirizzo help@acme.com.",
   );
 });
 

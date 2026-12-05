@@ -127,12 +127,12 @@ function assertOneEachFor(
 
   for (const name of names) {
     const email = emails.find((candidate) =>
-      candidate.subject.startsWith(`For ${name}: `),
+      candidate.subject.startsWith(`Per ${name}: `),
     );
 
     assert.ok(email, `no email is addressed to ${name}`);
     assert.ok(
-      email.text.includes(`This link is for ${name} only.`),
+      email.text.includes(`Questo link è riservato a ${name}.`),
       `the email to ${name} does not say the link is theirs`,
     );
   }
@@ -516,7 +516,7 @@ test("sending invites only the first of a couple, under their own name", async (
   assert.ok(ownInvitation);
   assert.equal(more.length, 0);
   assert.doesNotMatch(ownInvitation.subject, /^For /);
-  assert.doesNotMatch(ownInvitation.text, /This link is for/);
+  assert.doesNotMatch(ownInvitation.text, /Questo link è riservato a/);
 
   const waiting = await database.query<{ hash: string | null; name: string }>(
     `

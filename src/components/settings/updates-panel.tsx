@@ -35,14 +35,14 @@ export function UpdatesPanel({
       if (!response.ok || !payload || "error" in payload) {
         setError(
           (payload && "error" in payload && payload.error) ||
-            "Updates could not be checked. Please try again.",
+            "Impossibile verificare gli aggiornamenti. Riprova.",
         );
         return;
       }
 
       setStatus(payload);
     } catch {
-      setError("Updates could not be checked. Please try again.");
+      setError("Impossibile verificare gli aggiornamenti. Riprova.");
     } finally {
       setIsChecking(false);
     }
@@ -57,12 +57,12 @@ export function UpdatesPanel({
     >
       <div className="space-y-6">
         <div className="space-y-2">
-          <p className="section-eyebrow">Administrator</p>
+          <p className="section-eyebrow">Amministratore</p>
           <h2 className="text-2xl font-extrabold tracking-[-0.03em] text-(--fg)">
             SignuDoc
           </h2>
           <p className="max-w-2xl text-sm leading-6 text-(--secondary)">
-            This site runs SignuDoc version{" "}
+            Questo sito usa SignuDoc versione{" "}
             <span
               className="font-bold text-(--fg)"
               data-testid="running-version"
@@ -75,7 +75,7 @@ export function UpdatesPanel({
                 (commit <code className="text-(--fg)">{status.commit}</code>)
               </>
             ) : null}
-            . New versions are published on{" "}
+            . Le nuove versioni vengono pubblicate su{" "}
             <a
               className={linkClassName}
               href={status.releasesUrl}
@@ -94,7 +94,7 @@ export function UpdatesPanel({
           onClick={checkNow}
           variant="secondary"
         >
-          {isChecking ? "Checking..." : "Check for updates"}
+          {isChecking ? "Verifica in corso..." : "Verifica aggiornamenti"}
         </ShellButton>
 
         {error ? (
@@ -108,13 +108,13 @@ export function UpdatesPanel({
             check.updateAvailable ? (
               <div className="space-y-4" role="status">
                 <p className="notice notice-accent">
-                  <strong>{check.latest.name}</strong> is out. This site runs{" "}
-                  {check.current}.
+                  È disponibile <strong>{check.latest.name}</strong>. Questo
+                  sito usa la versione {check.current}.
                 </p>
                 {check.latest.notes ? (
                   <div className="space-y-2">
                     <h3 className="text-base font-extrabold text-(--fg)">
-                      What&apos;s new
+                      Novità
                     </h3>
                     <div className="max-h-80 space-y-1 overflow-y-auto rounded-2xl bg-(--surface) px-5 py-4 text-sm leading-6 text-(--secondary)">
                       <ReleaseNotes notes={check.latest.notes} />
@@ -127,13 +127,13 @@ export function UpdatesPanel({
                   rel="noreferrer"
                   target="_blank"
                 >
-                  Read the release on GitHub
+                  Leggi la versione su GitHub
                 </a>
               </div>
             ) : (
               <p className="notice notice-success" role="status">
-                You are up to date. {check.latest.version} is the latest
-                release.
+                Sei aggiornato. {check.latest.version} è la versione più
+                recente.
               </p>
             )
           ) : (
@@ -145,7 +145,7 @@ export function UpdatesPanel({
                 rel="noreferrer"
                 target="_blank"
               >
-                See the releases
+                Vedi le versioni
               </a>
             </p>
           )
@@ -199,13 +199,13 @@ function HowToUpdate({ status }: { status: UpdateStatus }) {
   return (
     <div className="space-y-3 border-t border-(--border) pt-6">
       <h3 className="text-lg font-extrabold tracking-[-0.02em] text-(--fg)">
-        How to update
+        Come aggiornare
       </h3>
       {repository && !repository.isUpstream ? (
         <>
           <ol className="max-w-2xl list-decimal space-y-2 pl-5 text-sm leading-6 text-(--secondary)">
             <li>
-              In your repository{" "}
+              Nel tuo repository{" "}
               <a
                 className={linkClassName}
                 href={repository.url}
@@ -214,18 +214,20 @@ function HowToUpdate({ status }: { status: UpdateStatus }) {
               >
                 {repository.owner}/{repository.slug}
               </a>
-              , open the Update SignuDoc workflow and press{" "}
-              <strong className="text-(--fg)">Run workflow</strong>. It also
-              runs by itself once a week.
+              , apri il workflow Update SignuDoc e premi{" "}
+              <strong className="text-(--fg)">Run workflow</strong>. Viene
+              eseguito anche automaticamente una volta alla settimana.
             </li>
             <li>
-              It opens a pull request with the new version, and Vercel builds a
-              preview of it. Your own changes to the code are kept; if they
-              clash with the update, the workflow says which files.
+              Apre una pull request con la nuova versione e Vercel ne crea
+              un&apos;anteprima. Le tue modifiche al codice vengono mantenute;
+              se sono in conflitto con l&apos;aggiornamento, il workflow indica
+              quali file.
             </li>
             <li>
-              Merge the pull request. Vercel deploys it, and the build applies
-              any database changes the new version needs.
+              Esegui il merge della pull request. Vercel la distribuisce e la
+              build applica le modifiche al database richieste dalla nuova
+              versione.
             </li>
           </ol>
           <a
@@ -234,52 +236,53 @@ function HowToUpdate({ status }: { status: UpdateStatus }) {
             rel="noreferrer"
             target="_blank"
           >
-            Open the update workflow
+            Apri il workflow di aggiornamento
           </a>
           <p className="max-w-2xl text-sm leading-6 text-(--secondary)">
-            No such workflow? Copies made before version 0.2.0 do not have it.{" "}
+            Il workflow non c&apos;è? Le copie create prima della versione 0.2.0
+            non lo includono.{" "}
             <a
               className={linkClassName}
               href={repository.addWorkflowUrl}
               rel="noreferrer"
               target="_blank"
             >
-              Create the file
+              Crea il file
             </a>{" "}
-            in your repository once and paste in{" "}
+            una volta nel tuo repository e incollaci{" "}
             <a
               className={linkClassName}
               href={status.workflowSourceUrl}
               rel="noreferrer"
               target="_blank"
             >
-              its contents
+              il suo contenuto
             </a>
-            . The{" "}
+            . La{" "}
             <a
               className={linkClassName}
               href={status.docsUrl}
               rel="noreferrer"
               target="_blank"
             >
-              update guide
+              guida all&apos;aggiornamento
             </a>{" "}
-            has the details.
+            contiene i dettagli.
           </p>
         </>
       ) : (
         <p className="max-w-2xl text-sm leading-6 text-(--secondary)">
-          Bring the new release into the repository this site is built from,
-          then deploy it. The{" "}
+          Porta la nuova versione nel repository da cui è generato questo sito,
+          poi distribuiscila. La{" "}
           <a
             className={linkClassName}
             href={status.docsUrl}
             rel="noreferrer"
             target="_blank"
           >
-            update guide
+            guida all&apos;aggiornamento
           </a>{" "}
-          shows how, including a GitHub workflow that does it for you.
+          spiega come fare, incluso un workflow GitHub che lo fa per te.
         </p>
       )}
     </div>

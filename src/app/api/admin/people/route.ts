@@ -33,7 +33,7 @@ export async function GET(request: Request) {
     });
 
     return NextResponse.json(
-      { error: "The list of people could not be loaded." },
+      { error: "Impossibile caricare l'elenco delle persone." },
       { status: 500 },
     );
   }

@@ -19,7 +19,8 @@ import {
 
 const EMBEDDING_WORDS: AdminRouteWords = {
   failure: "Unexpected failure in an embedded signing settings request.",
-  hosted: "Embedded signing is for self-hosted installs.",
+  hosted:
+    "La firma incorporata è disponibile solo per le installazioni self-hosted.",
 };
 
 function embeddingErrorResponse(error: unknown): Response {

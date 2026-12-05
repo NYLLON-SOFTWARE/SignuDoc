@@ -120,8 +120,8 @@ test("earlier steps are told apart from the same step", () => {
 test("names are joined for a sentence", () => {
   assert.equal(joinNames([]), "");
   assert.equal(joinNames(["Alex"]), "Alex");
-  assert.equal(joinNames(["Alex", "Sam"]), "Alex and Sam");
-  assert.equal(joinNames(["Alex", "Sam", "Kim"]), "Alex, Sam and Kim");
+  assert.equal(joinNames(["Alex", "Sam"]), "Alex e Sam");
+  assert.equal(joinNames(["Alex", "Sam", "Kim"]), "Alex, Sam e Kim");
 });
 
 test("the signer limit comes from the environment, within bounds", () => {
@@ -224,14 +224,14 @@ test("moving a signer leaves everyone else in their step", () => {
 });
 
 test("a signing order counts approvers apart from signers", () => {
-  assert.equal(describeSigningOrderCount([{ role: "signer" }]), "1 signer");
-  assert.equal(describeSigningOrderCount([{}, {}]), "2 signers");
+  assert.equal(describeSigningOrderCount([{ role: "signer" }]), "1 firmatario");
+  assert.equal(describeSigningOrderCount([{}, {}]), "2 firmatari");
   assert.equal(
     describeSigningOrderCount([
       { role: "approver" },
       { role: "signer" },
       { role: "signer" },
     ]),
-    "2 signers · 1 approver",
+    "2 firmatari · 1 approvatore",
   );
 });

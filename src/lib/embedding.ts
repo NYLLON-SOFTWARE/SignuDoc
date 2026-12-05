@@ -102,7 +102,10 @@ async function requireAdmin(actor: Actor, tx: DbExecutor) {
   );
 
   if (row?.role !== "admin") {
-    throw new EmbeddingError("Only an administrator can do this.", 403);
+    throw new EmbeddingError(
+      "Solo un amministratore può eseguire questa operazione.",
+      403,
+    );
   }
 }
 
@@ -115,7 +118,7 @@ export async function addEmbedOrigin(
 
   if (!origin) {
     throw new EmbeddingError(
-      "Enter one site as https:// and its address, such as https://app.example.com, with no path.",
+      "Inserisci un solo sito con https:// e il suo indirizzo, ad esempio https://app.example.com, senza percorso.",
       400,
     );
   }
@@ -136,7 +139,7 @@ export async function addEmbedOrigin(
 
     if ((count?.count ?? 0) >= MAX_EMBED_ORIGINS) {
       throw new EmbeddingError(
-        `Up to ${String(MAX_EMBED_ORIGINS)} sites can be allowed. Remove one first.`,
+        `Puoi consentire al massimo ${String(MAX_EMBED_ORIGINS)} siti. Rimuovine prima uno.`,
         409,
       );
     }
@@ -182,7 +185,7 @@ export async function removeEmbedOrigin(
     );
 
     if ((removed.rowCount ?? 0) === 0) {
-      throw new EmbeddingError("That site is not on the list.", 404);
+      throw new EmbeddingError("Questo sito non è nell'elenco.", 404);
     }
 
     // Links already made for the site stop working at once, opened or

@@ -373,7 +373,7 @@ async function findDomain(
   return {
     error: {
       message:
-        "This Resend account has too many domains to search. Send a test email to check instead.",
+        "Questo account Resend ha troppi domini da esaminare. Invia un'email di prova per verificare.",
     },
     match: null,
   };

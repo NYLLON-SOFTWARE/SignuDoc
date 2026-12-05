@@ -33,7 +33,7 @@ export function LandingSessionPrimaryAction({
       href={authenticated ? "/dashboard" : "/signup"}
       prefetch
     >
-      {authenticated ? "Go to dashboard" : "Start free"}
+      {authenticated ? "Vai ai documenti" : "Inizia gratis"}
     </Link>
   );
 }
@@ -59,7 +59,7 @@ export function LandingSessionLoginAction({
       href="/login"
       prefetch
     >
-      Log in
+      Accedi
     </Link>
   );
 }

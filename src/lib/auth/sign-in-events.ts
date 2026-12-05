@@ -242,7 +242,7 @@ export function signInEvents() {
             if (!allowed) {
               throw new APIError("UNAUTHORIZED", {
                 code: "SESSION_ENDED",
-                message: "Your session has ended. Sign in again.",
+                message: "La tua sessione è terminata. Accedi di nuovo.",
               });
             }
           }),
@@ -262,7 +262,8 @@ export function signInEvents() {
             ) {
               throw new APIError("BAD_REQUEST", {
                 code: "ID_TOKEN_SIGN_IN_NOT_ALLOWED",
-                message: "Sign in through your organization's sign-in page.",
+                message:
+                  "Accedi tramite la pagina di accesso della tua organizzazione.",
               });
             }
           }),
@@ -281,7 +282,7 @@ export function signInEvents() {
               throw new APIError("BAD_REQUEST", {
                 code: "TRUST_DEVICE_NOT_ALLOWED",
                 message:
-                  "This install asks for the second step at every sign-in.",
+                  "Questa installazione richiede il secondo passaggio a ogni accesso.",
               });
             }
 
@@ -328,7 +329,7 @@ export function signInEvents() {
               throw new APIError("BAD_REQUEST", {
                 code: "PASSWORD_REQUIRED_FOR_TWO_FACTOR",
                 message:
-                  "This account signs in with single sign-on and has no password here. Two-step sign-in is managed by your identity provider.",
+                  "Questo account accede con il single sign-on e non ha una password qui. La verifica in due passaggi è gestita dal tuo provider di identità.",
               });
             }
           }),
@@ -343,7 +344,7 @@ export function signInEvents() {
               throw new APIError("FORBIDDEN", {
                 code: "TWO_FACTOR_REQUIRED_BY_ADMINISTRATOR",
                 message:
-                  "Your organization requires two-step sign-in, so it cannot be turned off.",
+                  "La tua organizzazione richiede la verifica in due passaggi, quindi non può essere disattivata.",
               });
             }
           }),

@@ -14,8 +14,9 @@ import { resolveSignerPrivacyPage } from "@/lib/signer-privacy";
 import { isHostedMode } from "@/lib/utils/env";
 
 export const metadata: Metadata = {
-  description: "How your information is used when you sign a document here.",
-  title: "Privacy notice for signers",
+  description:
+    "Come vengono utilizzate le tue informazioni quando firmi un documento qui.",
+  title: "Informativa sulla privacy per i firmatari",
 };
 
 async function loadSignerPrivacySettings(): Promise<ResolvedSettings> {
@@ -53,82 +54,89 @@ export default async function SignerPrivacyPage() {
     <PublicDocumentShell
       description={notice.description}
       lastUpdated="2026-11-13"
-      title="Privacy notice for signers"
+      title="Informativa sulla privacy per i firmatari"
     >
       <section className="space-y-3">
         <h2 className="text-xl font-extrabold tracking-[-0.02em] text-(--fg)">
-          Who is responsible
+          Chi è responsabile
         </h2>
         <p>
-          {notice.organizationSubject} is responsible for your information (the
-          &ldquo;controller&rdquo;).{" "}
+          {notice.organizationSubject} è responsabile delle tue informazioni (il
+          &ldquo;titolare del trattamento&rdquo;).{" "}
           {notice.contact ? (
             <>
-              Contact them at{" "}
+              Puoi contattarlo all&apos;indirizzo{" "}
               <a className="underline" href={notice.contact.href}>
                 {notice.contact.address}
               </a>
               .
             </>
           ) : (
-            "Contact them through the person who sent you the document."
+            "Puoi contattarlo tramite la persona che ti ha inviato il documento."
           )}
         </p>
       </section>
 
       <section className="space-y-3">
         <h2 className="text-xl font-extrabold tracking-[-0.02em] text-(--fg)">
-          What is collected
+          Quali dati vengono raccolti
         </h2>
         <ul className="list-disc space-y-2 pl-6">
-          <li>Your name and email address, given by the sender.</li>
+          <li>Il tuo nome e indirizzo email, forniti dal mittente.</li>
           <li>
-            What you enter: your signature or initials (typed or drawn), dates,
-            text and checkboxes, or your reason for declining.
+            Ciò che inserisci: la tua firma o le tue iniziali (digitate o
+            disegnate), date, testi e caselle di controllo, oppure il motivo del
+            rifiuto.
           </li>
           <li>
-            Evidence of signing: when you opened, agreed and signed, your IP
-            address, your browser&apos;s description of itself, and the checks
-            you passed (such as an emailed code).
+            Prove della firma: quando hai aperto il documento, hai dato il
+            consenso e hai firmato, il tuo indirizzo IP, la descrizione che il
+            tuo browser fornisce di sé e le verifiche che hai superato (ad
+            esempio un codice ricevuto via email).
           </li>
-          <li>Records of the emails sent to you about the document.</li>
+          <li>
+            La registrazione delle email che ti sono state inviate riguardo al
+            documento.
+          </li>
         </ul>
       </section>
 
       <section className="space-y-3">
         <h2 className="text-xl font-extrabold tracking-[-0.02em] text-(--fg)">
-          Why, and on what basis
+          Perché e su quale base giuridica
         </h2>
         <p>
-          To let you review and sign the document, to deliver copies, and to
-          keep evidence of who signed what and when. The basis is taking steps
-          for or performing a contract you are part of (GDPR Article 6(1)(b)),
-          the organization&apos;s legitimate interest in being able to prove the
-          agreement (Article 6(1)(f)), and any legal duty to keep records
-          (Article 6(1)(c)).
+          Per consentirti di esaminare e firmare il documento, consegnarne le
+          copie e conservare la prova di chi ha firmato cosa e quando. La base
+          giuridica è l&apos;esecuzione di misure precontrattuali o di un
+          contratto di cui sei parte (articolo 6, paragrafo 1, lettera b), del
+          GDPR), il legittimo interesse dell&apos;organizzazione a poter
+          dimostrare l&apos;accordo (articolo 6, paragrafo 1, lettera f)) ed
+          eventuali obblighi di legge di conservazione dei documenti (articolo
+          6, paragrafo 1, lettera c)).
         </p>
       </section>
 
       <section className="space-y-3">
         <h2 className="text-xl font-extrabold tracking-[-0.02em] text-(--fg)">
-          Who else handles it
+          Chi altro tratta i dati
         </h2>
         <p>{notice.processors}</p>
       </section>
 
       <section className="space-y-3">
         <h2 className="text-xl font-extrabold tracking-[-0.02em] text-(--fg)">
-          How long it is kept
+          Per quanto tempo vengono conservati
         </h2>
         <p>
-          {notice.retention} Unsent drafts are deleted after{" "}
-          {String(STALE_DRAFT_RETENTION_DAYS)} days without changes.
+          {notice.retention} Le bozze non inviate vengono eliminate dopo{" "}
+          {String(STALE_DRAFT_RETENTION_DAYS)} giorni senza modifiche.
         </p>
       </section>
 
       <section className="space-y-3">
         <h2 className="text-xl font-extrabold tracking-[-0.02em] text-(--fg)">
-          Your rights
+          I tuoi diritti
         </h2>
         <p>{notice.rights}</p>
       </section>

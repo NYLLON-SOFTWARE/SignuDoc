@@ -6,9 +6,9 @@ export const dateFormats = ["date", "date_time", "time"] as const;
 export type DateFormat = (typeof dateFormats)[number];
 
 export const dateFormatLabels: Record<DateFormat, string> = {
-  date: "Date",
-  date_time: "Date and time",
-  time: "Time",
+  date: "Data",
+  date_time: "Data e ora",
+  time: "Ora",
 };
 
 /** "UTC+05:30" for a browser offset of -330, "UTC" for none. */
@@ -35,16 +35,15 @@ export function formatSigningDate(
   format: DateFormat = "date",
 ): string {
   const local = new Date(epochMilliseconds - timezoneOffsetMinutes * 60_000);
-  const day = new Intl.DateTimeFormat("en-US", {
+  const day = new Intl.DateTimeFormat("it-IT", {
     day: "numeric",
     month: "long",
     timeZone: "UTC",
     year: "numeric",
   }).format(local);
-  // Built by hand: Intl puts a narrow no-break space before "AM", which not
-  // every font in a PDF can draw.
-  const hours = local.getUTCHours();
-  const time = `${String(((hours + 11) % 12) + 1)}:${String(local.getUTCMinutes()).padStart(2, "0")} ${hours < 12 ? "AM" : "PM"} (${describeOffset(timezoneOffsetMinutes)})`;
+  // Built by hand, 24-hour Italian style ("09:05"), so no character a PDF
+  // font might lack can slip in.
+  const time = `${String(local.getUTCHours()).padStart(2, "0")}:${String(local.getUTCMinutes()).padStart(2, "0")} (${describeOffset(timezoneOffsetMinutes)})`;
 
   if (format === "time") {
     return time;

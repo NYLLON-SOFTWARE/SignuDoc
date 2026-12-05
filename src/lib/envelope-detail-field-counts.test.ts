@@ -235,14 +235,14 @@ test("envelope detail counts Date and Name fields in draft and completed summari
     draftMock.database,
   );
 
-  assert.equal(draftDetail?.signers[0]?.metaLabel, "3 fields assigned");
+  assert.equal(draftDetail?.signers[0]?.metaLabel, "3 campi assegnati");
   assert.deepEqual(draftReview?.signers[0]?.fieldSummaries, [
     "Signature",
     "Date",
     "Name",
   ]);
 
-  // Completed envelope: all 3 rows submitted -> "3 fields completed".
+  // Completed envelope: all 3 rows submitted -> "3 campi completati".
   const completedAt = 1_800_000_060;
   const completedMock = createMockDetailDb({
     fields: [
@@ -282,7 +282,7 @@ test("envelope detail counts Date and Name fields in draft and completed summari
     completedMock.database,
   );
 
-  assert.equal(completedDetail?.signers[0]?.metaLabel, "3 fields completed");
+  assert.equal(completedDetail?.signers[0]?.metaLabel, "3 campi completati");
 });
 
 test("Signature + Text control and approvers remain accurate on envelope detail (issue #209)", async () => {
@@ -323,7 +323,7 @@ test("Signature + Text control and approvers remain accurate on envelope detail 
 
   assert.deepEqual(
     draftDetail?.signers.map((signer) => signer.metaLabel),
-    ["2 fields assigned", "Approver"],
+    ["2 campi assegnati", "Approvatore"],
   );
 
   const completedAt = 1_800_000_060;
@@ -367,7 +367,7 @@ test("Signature + Text control and approvers remain accurate on envelope detail 
 
   assert.deepEqual(
     completedDetail?.signers.map((signer) => signer.metaLabel),
-    ["2 fields completed", "Approved"],
+    ["2 campi completati", "Approvato"],
   );
 
   // Radio group still counts as one field alongside Date/Name; optional
@@ -398,5 +398,5 @@ test("Signature + Text control and approvers remain accurate on envelope detail 
     mixedMock.database,
   );
 
-  assert.equal(mixedDetail?.signers[0]?.metaLabel, "5 fields assigned");
+  assert.equal(mixedDetail?.signers[0]?.metaLabel, "5 campi assegnati");
 });

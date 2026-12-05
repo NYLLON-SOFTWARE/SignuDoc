@@ -19,37 +19,37 @@ test("a page with no fields for the signer stays readable", async ({
     const pdfPath = await writeSamplePdf(testInfo.outputPath("pages.pdf"));
 
     await page.goto("/envelopes/new");
-    await page.getByLabel("Envelope title").fill("Field on the last page");
-    await page.getByLabel("Upload PDF").setInputFiles(pdfPath);
-    await page.getByRole("button", { name: "Next ->" }).click();
+    await page.getByLabel("Titolo della busta").fill("Field on the last page");
+    await page.getByLabel("Carica PDF").setInputFiles(pdfPath);
+    await page.getByRole("button", { name: "Avanti ->" }).click();
     await expect(page).toHaveURL(/\/envelopes\/[^/]+\/signers$/);
 
-    await page.getByLabel("Signer 1 name").fill("Paige Pages");
-    await page.getByLabel("Signer 1 email").fill(SIGNER_EMAIL);
-    await page.getByRole("button", { name: "Next →" }).click();
+    await page.getByLabel("Nome del firmatario 1").fill("Paige Pages");
+    await page.getByLabel("Email del firmatario 1").fill(SIGNER_EMAIL);
+    await page.getByRole("button", { name: "Avanti →" }).click();
     await expect(page).toHaveURL(/\/prepare$/);
 
-    await page.getByRole("button", { name: "Next page" }).click();
-    await expect(page.getByText("Page 2 of 2")).toBeVisible();
-    await page.getByRole("button", { exact: true, name: "Signature" }).click();
+    await page.getByRole("button", { name: "Pagina successiva" }).click();
+    await expect(page.getByText("Pagina 2 di 2")).toBeVisible();
+    await page.getByRole("button", { exact: true, name: "Firma" }).click();
 
-    const placementTarget = page.getByLabel("Place Signature on page 2");
+    const placementTarget = page.getByLabel("Posiziona Firma a pagina 2");
     const box = await placementTarget.boundingBox();
 
     await placementTarget.click({
       position: { x: box!.width * 0.3, y: box!.height * 0.75 },
     });
-    await expect(page.getByRole("status")).toHaveText("Saved");
-    await page.getByRole("button", { name: "Next →" }).click();
+    await expect(page.getByRole("status")).toHaveText("Salvato");
+    await page.getByRole("button", { name: "Avanti →" }).click();
     await expect(page).toHaveURL(/\/review$/);
-    await page.getByRole("button", { name: "Send envelope" }).click();
+    await page.getByRole("button", { name: "Invia busta" }).click();
 
     const confirmation = page.getByRole("dialog", {
-      name: "Send this envelope?",
+      name: "Inviare questa busta?",
     });
 
     await confirmation.getByRole("checkbox").check();
-    await confirmation.getByRole("button", { name: "Send now" }).click();
+    await confirmation.getByRole("button", { name: "Invia ora" }).click();
     await expect(page).toHaveURL(/\/envelopes\/[^/]+$/);
   });
 
@@ -65,23 +65,29 @@ test("a page with no fields for the signer stays readable", async ({
 
     await signerPage.goto(extractLink(invitation.text, "/sign/"));
 
-    const consent = signerPage.getByRole("dialog", { name: "Before you sign" });
+    const consent = signerPage.getByRole("dialog", {
+      name: "Prima di firmare",
+    });
 
     await consent
       .getByRole("checkbox", {
-        name: "I agree to use electronic records and signatures",
+        name: "Accetto l'uso di documenti e firme elettronici",
       })
       .check();
-    await consent.getByRole("button", { name: "Agree and continue" }).click();
+    await consent.getByRole("button", { name: "Accetta e continua" }).click();
     await expect(consent).toBeHidden();
 
     // The page opens on the signer's field.
-    await expect(signerPage.getByText("Page 2 of 2")).toBeVisible();
-    await expect(signerPage.getByText("Current signer view")).toBeVisible();
+    await expect(signerPage.getByText("Pagina 2 di 2")).toBeVisible();
+    await expect(
+      signerPage.getByText("Vista del firmatario attuale"),
+    ).toBeVisible();
 
-    await signerPage.getByRole("button", { name: "Previous page" }).click();
-    await expect(signerPage.getByText("Page 1 of 2")).toBeVisible();
-    await expect(signerPage.getByText("No fields on this page")).toBeVisible();
+    await signerPage.getByRole("button", { name: "Pagina precedente" }).click();
+    await expect(signerPage.getByText("Pagina 1 di 2")).toBeVisible();
+    await expect(
+      signerPage.getByText("Nessun campo in questa pagina"),
+    ).toBeVisible();
     await expect(
       signerPage.getByText("No signer fields on this page"),
     ).toHaveCount(0);

@@ -272,8 +272,8 @@ export async function saveInstallSealedPdf(
     name: branding.organizationName ?? branding.productName,
     reason:
       purpose === "signed-document"
-        ? `Signed with ${branding.productName}; sealed so that later changes are detectable`
-        : `${branding.productName} audit certificate`,
+        ? `Firmato con ${branding.productName}; sigillato per rendere rilevabili le modifiche successive`
+        : `Certificato di controllo ${branding.productName}`,
     timestampUrl,
   };
 

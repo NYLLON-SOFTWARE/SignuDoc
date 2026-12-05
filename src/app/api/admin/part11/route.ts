@@ -44,14 +44,17 @@ export async function PUT(request: Request) {
 
   if (typeof body?.enabled !== "boolean") {
     return NextResponse.json(
-      { error: "Say whether Part 11 mode should be on." },
+      { error: "Indica se la modalità Part 11 deve essere attiva." },
       { headers: noStore, status: 400 },
     );
   }
 
   if ((await getSettings()).hosted) {
     return NextResponse.json(
-      { error: "Part 11 mode is for self-hosted installs." },
+      {
+        error:
+          "La modalità Part 11 è disponibile solo per le installazioni self-hosted.",
+      },
       { headers: noStore, status: 400 },
     );
   }
@@ -88,7 +91,7 @@ export async function PUT(request: Request) {
     });
 
     return NextResponse.json(
-      { error: "That change could not be saved." },
+      { error: "Impossibile salvare la modifica." },
       { headers: noStore, status: 500 },
     );
   }

@@ -74,7 +74,7 @@ test("before setup nobody can sign up, and after it the chosen rule applies", as
   assert.deepEqual(await signUp("owner@acme.com"), {
     allowed: false,
     code: "setup_required",
-    message: "This site has not been set up yet.",
+    message: "Questo sito non è ancora stato configurato.",
   });
 
   const result = await completeSetup(setupInput, {
@@ -131,7 +131,8 @@ test("setup without a support address is refused before any account exists", asy
         assert.ok(error instanceof SetupError);
         assert.equal(error.statusCode, 400);
         assert.deepEqual(error.fieldErrors, {
-          supportAddress: "Enter an email address people can write to for help",
+          supportAddress:
+            "Inserisci un indirizzo email a cui le persone possono scrivere per ricevere assistenza",
         });
 
         return true;
@@ -187,7 +188,7 @@ test("a password over 128 characters is refused with the limit before any accoun
       assert.ok(error instanceof SetupError);
       assert.equal(error.statusCode, 400);
       assert.deepEqual(error.fieldErrors, {
-        password: "Password must be at most 128 characters",
+        password: "La password può contenere al massimo 128 caratteri",
       });
 
       return true;
@@ -313,7 +314,7 @@ test("while the administrator's account is being created, nobody else can sign u
   const refused = {
     allowed: false,
     code: "signup_closed",
-    message: "New accounts are not being accepted.",
+    message: "Non si accettano nuovi account.",
   };
 
   assert.deepEqual(duringSetup, [{ status: "unclaimed" }, refused, refused]);

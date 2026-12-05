@@ -82,7 +82,7 @@ export async function PATCH(
       const issue = error.issues[0];
 
       return NextResponse.json(
-        { error: issue?.message ?? "Invalid signer correction." },
+        { error: issue?.message ?? "Correzione del firmatario non valida." },
         { headers: noStore, status: 400 },
       );
     }
@@ -103,7 +103,7 @@ export async function PATCH(
     });
 
     return NextResponse.json(
-      { error: "Unable to correct this signer." },
+      { error: "Impossibile correggere questo firmatario." },
       { headers: noStore, status: 500 },
     );
   }

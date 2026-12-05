@@ -41,7 +41,7 @@ export async function applyRateLimit(
 
   return NextResponse.json(
     {
-      error: input.message ?? "Too many requests. Please try again soon.",
+      error: input.message ?? "Troppe richieste. Riprova tra poco.",
     },
     {
       headers: { "retry-after": String(decision.retryAfterSeconds) },

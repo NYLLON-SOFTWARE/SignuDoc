@@ -87,13 +87,13 @@ test("describeSsoError explains pending local email confirmation for account_not
 
     assert.notEqual(
       withPasswordsOn,
-      "Single sign-on did not finish. Please try again.",
+      "Il single sign-on non è stato completato. Riprova.",
     );
-    assert.match(withPasswordsOn, /email address must be confirmed/i);
-    assert.match(withPasswordsOn, /verification email/i);
+    assert.match(withPasswordsOn, /indirizzo email deve essere confermato/i);
+    assert.match(withPasswordsOn, /email di verifica/i);
     assert.match(
       withPasswordsOn,
-      /log in with your password to send a fresh link/i,
+      /accedi con la tua password per ricevere un nuovo link/i,
     );
     assert.equal(
       describeSsoError(code, { passwordSignIn: "on" }),
@@ -103,37 +103,37 @@ test("describeSsoError explains pending local email confirmation for account_not
     for (const passwordSignIn of ["off", "fallback"] as const) {
       const withoutPasswords = describeSsoError(code, { passwordSignIn });
 
-      assert.match(withoutPasswords, /email address must be confirmed/i);
-      assert.match(withoutPasswords, /verification email/i);
-      assert.doesNotMatch(withoutPasswords, /log in with your password/i);
+      assert.match(withoutPasswords, /indirizzo email deve essere confermato/i);
+      assert.match(withoutPasswords, /email di verifica/i);
+      assert.doesNotMatch(withoutPasswords, /accedi con la tua password/i);
     }
   }
 });
 
 test("describeSsoError keeps cancellation, policy, and fallback messages accurate", () => {
-  assert.equal(describeSsoError("access_denied"), "Sign-in was cancelled.");
+  assert.equal(describeSsoError("access_denied"), "Accesso annullato.");
   assert.match(
     describeSsoError("signup_closed"),
-    /sign-up rule does not let it make one/,
+    /regole di registrazione di questo sito non consentono di crearne uno/,
   );
   assert.match(
     describeSsoError("signup_domain_not_allowed"),
-    /sign-up rule does not let it make one/,
+    /regole di registrazione di questo sito non consentono di crearne uno/,
   );
   assert.match(
     describeSsoError("email_not_found"),
-    /did not share an email address/,
+    /non ha condiviso un indirizzo email/,
   );
   assert.match(
     describeSsoError("account_already_linked_to_different_user"),
-    /already tied to a different account/,
+    /già collegato a un altro account/,
   );
   assert.equal(
     describeSsoError("unknown_error"),
-    "Single sign-on did not finish. Please try again.",
+    "Il single sign-on non è stato completato. Riprova.",
   );
   assert.equal(
     describeSsoError(""),
-    "Single sign-on did not finish. Please try again.",
+    "Il single sign-on non è stato completato. Riprova.",
   );
 });

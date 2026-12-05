@@ -72,7 +72,7 @@ export async function POST(
   } catch (error) {
     if (error instanceof ZodError) {
       return NextResponse.json(
-        { error: error.issues[0]?.message ?? "Invalid signing submission." },
+        { error: error.issues[0]?.message ?? "Invio della firma non valido." },
         { headers: NO_STORE, status: 400 },
       );
     }
@@ -103,7 +103,7 @@ export async function POST(
     });
 
     return NextResponse.json(
-      { error: "Unable to start signing." },
+      { error: "Impossibile avviare la firma." },
       { headers: NO_STORE, status: 500 },
     );
   }

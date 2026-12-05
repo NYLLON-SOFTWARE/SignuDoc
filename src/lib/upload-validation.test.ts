@@ -141,9 +141,9 @@ test("HTTP 400/413 PDF defects still clear the invalid selected PDF", () => {
   }
 
   for (const message of [
-    "A PDF file is required.",
-    "The upload could not be read. Choose the PDF again and retry.",
-    "This PDF has no pages. Please upload a valid PDF.",
+    "È necessario un file PDF.",
+    "Non è stato possibile leggere il file caricato. Scegli di nuovo il PDF e riprova.",
+    "Questo PDF non ha pagine. Carica un PDF valido.",
   ]) {
     assert.deepEqual(
       classifyEnvelopeCreateFailure({ error: message, status: 400 }),
@@ -157,12 +157,12 @@ test("HTTP 400/413 PDF defects still clear the invalid selected PDF", () => {
 
   assert.deepEqual(
     classifyEnvelopeCreateFailure({
-      error: "This file exceeds the 20 MB limit.",
+      error: "Il file supera il limite di 20 MB.",
       status: 413,
     }),
     {
       clearSelectedFile: true,
-      message: "This file exceeds the 20 MB limit.",
+      message: "Il file supera il limite di 20 MB.",
       target: "upload",
     },
   );
@@ -171,15 +171,19 @@ test("HTTP 400/413 PDF defects still clear the invalid selected PDF", () => {
 test("non-file upload, direct-upload, rate-limit, and server errors keep the selected PDF", () => {
   const nonFileFailures = [
     { error: getPdfImportErrorMessage("upload_failed"), status: 400 },
-    { error: "Invalid envelope request.", status: 400 },
-    { error: "Direct uploads are not available on this install.", status: 400 },
-    { error: "Invalid upload reference.", status: 400 },
+    { error: "Richiesta non valida per la busta.", status: 400 },
     {
-      error: "The uploaded file was not found. Please upload it again.",
+      error:
+        "I caricamenti diretti non sono disponibili su questa installazione.",
       status: 400,
     },
-    { error: "Too many requests. Try again shortly.", status: 429 },
-    { error: "Unable to create the draft envelope.", status: 500 },
+    { error: "Riferimento al caricamento non valido.", status: 400 },
+    {
+      error: "Il file caricato non è stato trovato. Caricalo di nuovo.",
+      status: 400,
+    },
+    { error: "Troppe richieste. Riprova tra poco.", status: 429 },
+    { error: "Impossibile creare la bozza della busta.", status: 500 },
   ];
 
   for (const failure of nonFileFailures) {
@@ -194,7 +198,7 @@ test("non-file upload, direct-upload, rate-limit, and server errors keep the sel
     classifyEnvelopeCreateFailure({ error: null, status: 400 }),
     {
       clearSelectedFile: false,
-      message: "Something went wrong. Please try again.",
+      message: "Si è verificato un errore. Riprova.",
       target: "upload",
     },
   );

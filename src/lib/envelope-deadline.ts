@@ -19,7 +19,7 @@ export class EnvelopeDeadlinePassedError extends Error {
 
   constructor(expiresAt: number) {
     super(
-      `This request expired on ${formatDeadline(expiresAt)}. Set a new deadline first.`,
+      `Questa richiesta è scaduta il ${formatDeadline(expiresAt)}. Imposta prima una nuova scadenza.`,
     );
     this.name = "EnvelopeDeadlinePassedError";
     this.expiresAt = expiresAt;
@@ -93,16 +93,16 @@ export function nextSignerLinkExpiresAt(
     : turnStartsAt + SIGNING_LINK_TTL_SECONDS;
 }
 
-const deadlineFormatter = new Intl.DateTimeFormat("en-US", {
+const deadlineFormatter = new Intl.DateTimeFormat("it-IT", {
   day: "numeric",
-  hour: "numeric",
+  hour: "2-digit",
   minute: "2-digit",
   month: "long",
   timeZone: "UTC",
   year: "numeric",
 });
 
-/** "December 12, 2026 at 9:20 PM UTC" */
+/** "12 dicembre 2026 alle ore 21:20 UTC" */
 export function formatDeadline(unixTimestamp: number): string {
   return `${deadlineFormatter
     .format(new Date(unixTimestamp * 1000))

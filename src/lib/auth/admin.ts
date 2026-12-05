@@ -40,7 +40,7 @@ export async function requireAdminSession(request: Request) {
 
   if (!(await isAdminUser(sessionResult.user.id))) {
     return NextResponse.json(
-      { error: "Only an administrator can do this." },
+      { error: "Solo un amministratore può eseguire questa operazione." },
       { status: 403 },
     );
   }

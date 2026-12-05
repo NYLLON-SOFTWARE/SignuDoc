@@ -313,7 +313,7 @@ test("an envelope is not sent without a signer who was erased while it was being
     "draft",
     "the envelope went out without the erased signer",
   );
-  assert.ok(refusedWith(409, /changed while it was being sent/)(outcome));
+  assert.ok(refusedWith(409, /modificata durante l'invio/)(outcome));
   assert.deepEqual(await signersOf(draft.envelopeId), [
     { email: draft.rileyEmail, id: draft.riley, status: "pending" },
   ]);
@@ -396,7 +396,7 @@ test("sending with no email provider is refused as a setup state and leaves the 
       (error) => {
         assert.ok(error instanceof EnvelopeMutationError);
         assert.equal(error.statusCode, 503);
-        assert.match(error.message, /Email is not set up yet/);
+        assert.match(error.message, /L'email non è ancora configurata/);
         assert.match(error.message, /Settings, Organization/);
         return true;
       },
@@ -585,7 +585,7 @@ test("an unchecked field save overlapping with signer removal is refused as 400 
           ),
       ),
     ),
-    refusedWith(400, /existing signer/),
+    refusedWith(400, /firmatario esistente/),
   );
 
   assert.deepEqual(await fieldSignersOf(draft.envelopeId), [draft.riley]);
@@ -699,7 +699,7 @@ test("a stale signer save referencing a concurrently removed signer returns 409 
           ),
       ),
     ),
-    refusedWith(409, /Reload the page/),
+    refusedWith(409, /Ricarica la pagina/),
   );
 
   const remaining = await database.query<{

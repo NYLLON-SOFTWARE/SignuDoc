@@ -27,7 +27,7 @@ export async function POST(request: Request, context: EmailCodeRouteContext) {
     category: "signing_email_code",
     key: buildRateLimitKey(["signing-email-code", token]),
     limit: 5,
-    message: "Several codes were sent already. Check your email.",
+    message: "Sono già stati inviati diversi codici. Controlla la tua email.",
     request,
     windowMs: 60 * 60 * 1000,
   });
@@ -64,7 +64,7 @@ export async function POST(request: Request, context: EmailCodeRouteContext) {
     });
 
     return NextResponse.json(
-      { error: "The code could not be sent right now." },
+      { error: "Al momento non è stato possibile inviare il codice." },
       { headers: NO_STORE, status: 500 },
     );
   }

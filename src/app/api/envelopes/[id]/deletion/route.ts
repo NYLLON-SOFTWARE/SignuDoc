@@ -108,8 +108,8 @@ async function handle(
       {
         error:
           action === "cancel"
-            ? "Unable to cancel this deletion."
-            : "Unable to schedule this envelope's deletion.",
+            ? "Impossibile annullare questa eliminazione."
+            : "Impossibile programmare l'eliminazione di questa busta.",
       },
       { headers: NO_STORE, status: 500 },
     );

@@ -39,7 +39,7 @@ export function parseWebhookUrl(
   env: EnvSource = process.env,
 ): URL {
   if (typeof value !== "string" || value.trim().length === 0) {
-    throw new WebhookUrlError("Enter the URL to send events to.");
+    throw new WebhookUrlError("Inserisci l'URL a cui inviare gli eventi.");
   }
 
   if (value.length > 2048) {
@@ -65,7 +65,7 @@ export function parseWebhookUrl(
 
   if (url.username || url.password) {
     throw new WebhookUrlError(
-      "Leave the user name and password out of the URL. Check the signature instead.",
+      "Non inserire nome utente e password nell'URL. Verifica invece la firma.",
     );
   }
 
@@ -75,7 +75,7 @@ export function parseWebhookUrl(
 
   if (!allowPrivate && isPrivateAddress(url.hostname)) {
     throw new WebhookUrlError(
-      "The URL points at a private or local address, which the app will not call.",
+      "L'URL punta a un indirizzo privato o locale, che l'app non contatterà.",
     );
   }
 

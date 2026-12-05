@@ -98,7 +98,7 @@ export async function POST(
     });
 
     return NextResponse.json(
-      { error: "Unable to void this envelope." },
+      { error: "Impossibile annullare questa busta." },
       {
         headers: {
           "cache-control": "private, no-store",

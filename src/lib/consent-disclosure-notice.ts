@@ -9,26 +9,26 @@
  * words, and the site audit trail keeps the version with each agreement, so
  * change the version whenever the words change.
  */
-export const CUSTOM_DISCLOSURE_NOTICE_VERSION = "2026-11-20";
+export const CUSTOM_DISCLOSURE_NOTICE_VERSION = "2026-12-05";
 
 export const CUSTOM_DISCLOSURE_NOTICE = {
-  title: "Before you change what signers agree to",
+  title: "Prima di modificare ciò che i firmatari accettano",
   paragraphs: [
     {
       lead: null,
-      text: "The standard text tells signers what the U.S. E-SIGN Act requires before a consumer agrees to sign electronically: that they can choose paper instead, how to get a paper copy, how to withdraw and what that means, and what device and software they need. If you remove or change any of this, your signers' electronic signatures and records may not be valid under E-SIGN or other laws where you or your signers are.",
+      text: "Il testo standard comunica ai firmatari ciò che lo U.S. E-SIGN Act richiede prima che un consumatore accetti di firmare elettronicamente: che può scegliere invece la carta, come ottenere una copia cartacea, come revocare il consenso e cosa comporta, e quali dispositivi e software servono. Se rimuovi o modifichi una qualsiasi di queste parti, le firme e i documenti elettronici dei tuoi firmatari potrebbero non essere validi ai sensi dell'E-SIGN Act o di altre leggi vigenti dove ti trovi tu o dove si trovano i tuoi firmatari.",
     },
     {
-      lead: "One more thing, from us to you:",
-      text: "we're software folks, not lawyers. Nothing in SignuDoc, including the standard text we include for your signers, is legal advice, and we can't promise any wording will hold up between you and the people who sign. Before you rely on this as part of a legal agreement, please run it past your own legal counsel. They know your business and where your signers are.",
+      lead: "Un'ultima cosa, da parte nostra:",
+      text: "ci occupiamo di software, non siamo avvocati. Nulla in SignuDoc, compreso il testo standard che forniamo per i tuoi firmatari, costituisce consulenza legale, e non possiamo garantire che una qualsiasi formulazione sia valida tra te e le persone che firmano. Prima di farvi affidamento nell'ambito di un accordo legale, sottoponila al tuo consulente legale: conosce la tua attività e sa dove si trovano i tuoi firmatari.",
     },
   ],
-  agree: "I agree",
+  agree: "Accetto",
 } as const;
 
 /** Shown under the disclosure box in Settings, before anything is saved. */
 export const CUSTOM_DISCLOSURE_LEGAL_NOTE =
-  "We're not lawyers, and nothing here is legal advice, including the standard text we include for your signers. Please check any wording with your own legal counsel before you rely on it.";
+  "Non siamo avvocati e nulla di quanto riportato qui costituisce consulenza legale, compreso il testo standard che forniamo per i tuoi firmatari. Prima di farvi affidamento, verifica qualsiasi formulazione con il tuo consulente legale.";
 
 /**
  * A disclosure tidied the way it is stored: the same line endings and the

@@ -59,7 +59,7 @@ export async function DELETE(request: Request, context: PersonRouteContext) {
     return NextResponse.json(
       {
         error:
-          "Turn off your own two-step sign-in under Settings, Two-step sign-in.",
+          "Disattiva la tua verifica in due passaggi in Impostazioni, Verifica in due passaggi.",
       },
       { headers: noStore, status: 409 },
     );
@@ -89,7 +89,7 @@ export async function DELETE(request: Request, context: PersonRouteContext) {
     });
 
     return NextResponse.json(
-      { error: "That change could not be saved." },
+      { error: "Impossibile salvare la modifica." },
       { headers: noStore, status: 500 },
     );
   }

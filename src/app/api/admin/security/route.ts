@@ -81,7 +81,7 @@ export async function PUT(request: Request) {
     return NextResponse.json(
       {
         error:
-          "Say whether two-step sign-in should be required, or choose both session limits.",
+          "Indica se la verifica in due passaggi deve essere obbligatoria, oppure scegli entrambi i limiti di sessione.",
       },
       { headers: noStore, status: 400 },
     );
@@ -89,7 +89,10 @@ export async function PUT(request: Request) {
 
   if ((await getSettings()).hosted) {
     return NextResponse.json(
-      { error: "This setting is for self-hosted installs." },
+      {
+        error:
+          "Questa impostazione è disponibile solo per le installazioni self-hosted.",
+      },
       { headers: noStore, status: 400 },
     );
   }
@@ -138,7 +141,7 @@ export async function PUT(request: Request) {
     });
 
     return NextResponse.json(
-      { error: "That change could not be saved." },
+      { error: "Impossibile salvare la modifica." },
       { headers: noStore, status: 500 },
     );
   }

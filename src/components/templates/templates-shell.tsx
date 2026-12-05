@@ -22,7 +22,7 @@ type TemplatesShellProps = {
 };
 
 const pageDescription =
-  "Documents you send often, with their fields and signing order already in place.";
+  "I documenti che invii spesso, con campi e ordine di firma già impostati.";
 
 export function TemplatesShell({
   initialState,
@@ -54,14 +54,16 @@ export function TemplatesShell({
           error?: string;
         } | null;
 
-        setDeleteError(payload?.error ?? "Unable to delete this template.");
+        setDeleteError(
+          payload?.error ?? "Impossibile eliminare questo modello.",
+        );
         return;
       }
 
       setPendingDelete(null);
       router.refresh();
     } catch {
-      setDeleteError("Unable to delete this template.");
+      setDeleteError("Impossibile eliminare questo modello.");
     } finally {
       setIsDeleting(false);
     }
@@ -70,11 +72,11 @@ export function TemplatesShell({
   if (initialState === "error") {
     return (
       <div className="space-y-5">
-        <PageHeader description={pageDescription} title="Templates" />
+        <PageHeader description={pageDescription} title="Modelli" />
         <StatusPanel
-          action={{ href: "/templates", label: "Retry" }}
-          description="We couldn't load your templates. Try again in a moment."
-          title="Couldn't load templates"
+          action={{ href: "/templates", label: "Riprova" }}
+          description="Non è stato possibile caricare i tuoi modelli. Riprova tra poco."
+          title="Impossibile caricare i modelli"
           tone="error"
         />
       </div>
@@ -83,7 +85,7 @@ export function TemplatesShell({
 
   return (
     <div className="space-y-5">
-      <PageHeader description={pageDescription} title="Templates" />
+      <PageHeader description={pageDescription} title="Modelli" />
 
       {templates.length === 0 ? (
         <section
@@ -97,14 +99,14 @@ export function TemplatesShell({
             </span>
             <div className="space-y-2">
               <h2 className="text-2xl font-extrabold tracking-[-0.03em] text-(--fg)">
-                No templates yet
+                Ancora nessun modello
               </h2>
               <p className="text-[0.9375rem] leading-6 text-(--secondary)">
-                Open any document you have prepared or sent and choose Save as
-                template. Next time, you only name the people who sign.
+                Apri un documento che hai preparato o inviato e scegli Salva
+                come modello. La prossima volta dovrai solo indicare chi firma.
               </p>
             </div>
-            <ShellButton href="/dashboard">Go to documents</ShellButton>
+            <ShellButton href="/dashboard">Vai ai documenti</ShellButton>
           </div>
         </section>
       ) : (
@@ -125,10 +127,10 @@ export function TemplatesShell({
                   </h2>
                   <p className="text-sm leading-6 text-(--secondary)">
                     {template.pageCountLabel} · {template.fieldCountLabel} ·
-                    Saved {template.createdAtLabel}
+                    Salvato il {template.createdAtLabel}
                   </p>
                   <ul
-                    aria-label={`Signers in ${template.name}`}
+                    aria-label={`Firmatari di ${template.name}`}
                     className="flex flex-wrap gap-2"
                   >
                     {template.roleNames.map((roleName, index) => (
@@ -143,7 +145,7 @@ export function TemplatesShell({
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-2">
                   <button
-                    aria-label={`Delete the template ${template.name}`}
+                    aria-label={`Elimina il modello ${template.name}`}
                     className="btn-quiet btn-quiet-danger min-h-11 px-4"
                     onClick={() => {
                       setDeleteError(null);
@@ -151,20 +153,20 @@ export function TemplatesShell({
                     }}
                     type="button"
                   >
-                    Delete
+                    Elimina
                   </button>
                   <ShellButton
                     className="min-h-11"
                     href={`/templates/${template.id}/send-many`}
                     variant="secondary"
                   >
-                    Send to many
+                    Invia a più persone
                   </ShellButton>
                   <ShellButton
                     className="min-h-11"
                     href={`/templates/${template.id}/use`}
                   >
-                    Use template
+                    Usa il modello
                   </ShellButton>
                 </div>
               </li>
@@ -185,14 +187,17 @@ export function TemplatesShell({
           <DialogContent className="max-w-md sm:p-8" showCloseButton={false}>
             <div className="space-y-4">
               <DialogHeader className="space-y-3">
-                <DialogTitle>Delete this template?</DialogTitle>
+                <DialogTitle>Eliminare questo modello?</DialogTitle>
                 <DialogDescription asChild>
                   <div className="space-y-2 text-sm leading-6 text-(--secondary)">
                     <p>
-                      &ldquo;{pendingDelete.name}&rdquo; will be removed for
-                      good.
+                      &ldquo;{pendingDelete.name}&rdquo; verrà rimosso
+                      definitivamente.
                     </p>
-                    <p>Documents you already made from it are not affected.</p>
+                    <p>
+                      I documenti che hai già creato da questo modello non
+                      verranno modificati.
+                    </p>
                   </div>
                 </DialogDescription>
               </DialogHeader>
@@ -209,14 +214,14 @@ export function TemplatesShell({
                   onClick={() => setPendingDelete(null)}
                   variant="secondary"
                 >
-                  Cancel
+                  Annulla
                 </ShellButton>
                 <ShellButton
                   loading={isDeleting}
                   onClick={handleConfirmDelete}
                   variant="danger"
                 >
-                  {isDeleting ? "Deleting..." : "Delete template"}
+                  {isDeleting ? "Eliminazione in corso..." : "Elimina modello"}
                 </ShellButton>
               </div>
             </div>
