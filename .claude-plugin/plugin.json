@@ -1,0 +1,22 @@
+{
+  "name": "signudoc",
+  "version": "0.9.5",
+  "description": "Agent skills for SignuDoc: deploy your own e-signature install, integrate the /api/v1 API and webhooks, and develop the open-source app locally.",
+  "author": {
+    "name": "Nyllon Software",
+    "url": "https://github.com/NYLLON-SOFTWARE"
+  },
+  "homepage": "https://github.com/NYLLON-SOFTWARE/SignuDoc",
+  "repository": "https://github.com/NYLLON-SOFTWARE/SignuDoc",
+  "license": "MIT",
+  "keywords": [
+    "signudoc",
+    "e-signature",
+    "pdf",
+    "api",
+    "webhooks",
+    "vercel",
+    "self-hosting",
+    "agent-skills"
+  ]
+}
