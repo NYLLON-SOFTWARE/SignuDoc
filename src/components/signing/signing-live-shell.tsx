@@ -61,8 +61,13 @@ import { type SigningSubmission } from "@/lib/schemas/field";
 import { MAX_DECLINE_REASON_LENGTH } from "@/lib/schemas/signer";
 import {
   countAnswerableFields,
+  describeCheckboxGroupProblem,
+  describeSelectionRule,
+  isGroupedCheckbox,
   isNumberEntry,
+  judgeCheckboxGroups,
   NUMBER_ENTRY_MESSAGE,
+  selectionBounds,
 } from "@/lib/field-choices";
 import { getInitials } from "@/lib/initials";
 import { truncateToWholeCharacters } from "@/lib/text-truncate";
@@ -230,6 +235,56 @@ function getRadioGroup(
   );
 }
 
+/** The checkboxes that are answered together with this one. */
+function getCheckboxGroup(
+  field: SigningCurrentField,
+  fields: readonly SigningCurrentField[],
+) {
+  return fields.filter(
+    (other) =>
+      other.type === "checkbox" &&
+      (other.id === field.id ||
+        (field.groupId !== undefined && other.groupId === field.groupId)),
+  );
+}
+
+/**
+ * How many boxes of this checkbox's group are ticked, and how few and how
+ * many its rule allows.
+ */
+function getCheckboxGroupState(
+  field: SigningCurrentField,
+  fields: readonly SigningCurrentField[],
+  checkboxValues: Record<string, boolean>,
+) {
+  const group = getCheckboxGroup(field, fields);
+  const ticked = group.filter((box) => checkboxValues[box.id]).length;
+
+  return {
+    ...selectionBounds(
+      field.selectionRule ?? "at_least",
+      field.selectionCount,
+      group.length,
+    ),
+    ticked,
+  };
+}
+
+/** A grouped checkbox whose group has more boxes ticked than its rule allows. */
+function isOverfilledCheckbox(
+  field: SigningCurrentField,
+  fields: readonly SigningCurrentField[],
+  checkboxValues: Record<string, boolean>,
+) {
+  if (!isGroupedCheckbox(field)) {
+    return false;
+  }
+
+  const { max, ticked } = getCheckboxGroupState(field, fields, checkboxValues);
+
+  return ticked > max;
+}
+
 function withoutKey(record: Record<string, number>, key: string) {
   if (!(key in record)) {
     return record;
@@ -275,7 +330,7 @@ function getSummaryLabel(field: SigningCurrentField) {
     case "text":
       return "Text input";
     case "checkbox":
-      return "Checkbox";
+      return isGroupedCheckbox(field) ? "Checkboxes" : "Checkbox";
     case "number":
       return "Number";
     case "dropdown":
@@ -297,6 +352,11 @@ function isActionSummaryField(field: SigningCurrentField) {
     field.type === "number" ||
     field.type === "dropdown"
   ) {
+    return true;
+  }
+
+  // A checkbox group is listed whatever its rule, so the signer sees it.
+  if (isGroupedCheckbox(field)) {
     return true;
   }
 
@@ -343,6 +403,15 @@ function getCompletionValue(
     return textValues[field.id]?.trim() || "Choose one";
   }
 
+  if (isGroupedCheckbox(field)) {
+    const { ticked } = getCheckboxGroupState(field, fields, checkboxValues);
+
+    return `${describeSelectionRule(
+      field.selectionRule ?? "at_least",
+      field.selectionCount,
+    )} · ${String(ticked)} ticked`;
+  }
+
   if (field.type === "checkbox") {
     // Only required checkboxes are listed, so an unticked one is still to
     // do (issue #214).
@@ -387,6 +456,16 @@ function isFieldComplete(
     }
 
     return (textValues[field.id] ?? "").trim().length > 0;
+  }
+
+  if (isGroupedCheckbox(field)) {
+    const { max, min, ticked } = getCheckboxGroupState(
+      field,
+      fields,
+      checkboxValues,
+    );
+
+    return ticked >= min && ticked <= max;
   }
 
   if (field.type === "checkbox") {
@@ -662,22 +741,26 @@ export function SigningLiveShell({
       window.removeEventListener("pageshow", askAgainOnReturn);
     };
   }, [hasUnsubmittedEntries]);
-  // A group of radio buttons is one question: it is listed and counted once.
-  const seenRadioGroups = new Set<string>();
+  // A group of radio buttons or of checkboxes is one question: it is listed
+  // and counted once.
+  const seenGroups = new Set<string>();
   const actionSummaryFields = record.currentSignerFields.filter((field) => {
     if (!isActionSummaryField(field)) {
       return false;
     }
 
-    if (field.type !== "radio" || field.groupId === undefined) {
+    if (
+      (field.type !== "radio" && field.type !== "checkbox") ||
+      field.groupId === undefined
+    ) {
       return true;
     }
 
-    if (seenRadioGroups.has(field.groupId)) {
+    if (seenGroups.has(field.groupId)) {
       return false;
     }
 
-    seenRadioGroups.add(field.groupId);
+    seenGroups.add(field.groupId);
 
     return true;
   });
@@ -696,13 +779,23 @@ export function SigningLiveShell({
     (field) =>
       isTypedAnswerField(field) && tooLongAnswers[field.id] !== undefined,
   );
+  // A checkbox group with more boxes ticked than its rule allows. Too few
+  // ticked in a required group is counted with the remaining fields.
+  const checkboxGroupProblem = judgeCheckboxGroups(
+    record.currentSignerFields,
+    (field) => Boolean(checkboxValues[field.id]),
+  );
+  const overfilledCheckboxGroup =
+    checkboxGroupProblem?.kind === "too_many" ? checkboxGroupProblem : null;
   const canFinish =
     remainingFields === 0 &&
     invalidNumberCount === 0 &&
-    tooLongFields.length === 0;
+    tooLongFields.length === 0 &&
+    checkboxGroupProblem === null;
   const isInvalidEntry = (field: SigningCurrentField) =>
     hasInvalidNumber(field, textValues) ||
-    (isTypedAnswerField(field) && tooLongAnswers[field.id] !== undefined);
+    (isTypedAnswerField(field) && tooLongAnswers[field.id] !== undefined) ||
+    isOverfilledCheckbox(field, record.currentSignerFields, checkboxValues);
   const requiredFieldCount = countAnswerableFields(
     record.currentSignerFields,
     (field) => field.required,
@@ -1325,6 +1418,15 @@ export function SigningLiveShell({
                   >
                     A number field marked in red does not hold a number.{" "}
                     {NUMBER_ENTRY_MESSAGE}
+                  </p>
+                ) : null}
+                {overfilledCheckboxGroup ? (
+                  <p
+                    className="mt-1.5 text-[0.8125rem] font-semibold leading-5 text-(--danger)"
+                    role="alert"
+                  >
+                    Too many boxes are ticked in a checkbox group marked in red.{" "}
+                    {describeCheckboxGroupProblem(overfilledCheckboxGroup)}
                   </p>
                 ) : null}
                 {tooLongFields.map((field) => (
@@ -1984,11 +2086,24 @@ function CurrentSignerField({
     );
   }
 
+  const groupRule = isGroupedCheckbox(field)
+    ? describeSelectionRule(
+        field.selectionRule ?? "at_least",
+        field.selectionCount,
+      )
+    : null;
+
   return (
     <button
-      aria-label={getFieldLabel(field)}
+      aria-label={
+        groupRule
+          ? `${getFieldLabel(field)}. ${groupRule}`
+          : getFieldLabel(field)
+      }
       aria-pressed={checkboxValue}
-      className={`absolute z-2 flex items-center justify-center rounded-[0.25rem] border-2 border-(--accent) text-(--accent-ink) transition ${
+      className={`absolute z-2 flex items-center justify-center rounded-[0.25rem] border-2 ${
+        isInvalid ? "border-(--danger)" : "border-(--accent)"
+      } text-(--accent-ink) transition ${
         checkboxValue
           ? "bg-[rgb(var(--accent-rgb)/0.14)]"
           : "bg-white hover:bg-[rgb(var(--accent-rgb)/0.10)]"
@@ -1996,6 +2111,7 @@ function CurrentSignerField({
       data-signing-field="true"
       onClick={() => onCheckboxChange(!checkboxValue)}
       style={frame}
+      title={groupRule ?? undefined}
       type="button"
     >
       {checkboxValue ? (

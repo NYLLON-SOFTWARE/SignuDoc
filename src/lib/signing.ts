@@ -107,7 +107,13 @@ import {
   isEnvelopeExpired,
   nextSignerLinkExpiresAt,
 } from "./envelope-deadline.ts";
-import { describeEntryProblem, judgeRadioGroups } from "./field-choices.ts";
+import {
+  describeCheckboxGroupProblem,
+  describeEntryProblem,
+  judgeCheckboxGroups,
+  judgeRadioGroups,
+  type SelectionRule,
+} from "./field-choices.ts";
 import { consumeRateLimit, refundRateLimit } from "./security/rate-limit.ts";
 import {
   buildDisclosureSections,
@@ -206,6 +212,8 @@ type SigningFieldRow = {
   dateFormat: DateFormat | null;
   envelopeId: string;
   groupId: string | null;
+  selectionCount: number | null;
+  selectionRule: SelectionRule | null;
   height: number;
   id: string;
   imageKey: string | null;
@@ -557,6 +565,8 @@ function mapFieldRow(row: SigningFieldRow) {
     envelopeId: row.envelopeId,
     dateFormat: row.dateFormat ?? undefined,
     groupId: row.groupId ?? undefined,
+    selectionCount: row.selectionCount ?? undefined,
+    selectionRule: row.selectionRule ?? undefined,
     height: row.height,
     id: row.id,
     imageKey: row.imageKey,
@@ -735,6 +745,8 @@ async function listFieldRows(
         checked,
         options,
         group_id AS "groupId",
+        selection_rule AS "selectionRule",
+        selection_count AS "selectionCount",
         date_format AS "dateFormat",
         submitted_at AS "submittedAt",
         created_at AS "createdAt",
@@ -1036,7 +1048,8 @@ function isFieldSubmissionComplete(
     case "dropdown":
       return typeof update.value === "string" && update.value.trim().length > 0;
     case "checkbox":
-      return update.checked === true;
+      // A box of a group is judged with the rest of its group.
+      return Boolean(field.groupId) || update.checked === true;
     case "radio":
       // One button is never the whole answer: the group is judged together,
       // once every button's value is known.
@@ -1072,6 +1085,25 @@ function assertRadioGroupsAnswered(
       "Complete all required fields before finishing.",
       400,
     );
+  }
+}
+
+/**
+ * Checks the checkbox groups against their rules: at least, at most or
+ * exactly so many boxes ticked, or all of them.
+ */
+function assertCheckboxGroupsAnswered(
+  fields: ReadonlyArray<ReturnType<typeof fieldRecordSchema.parse>>,
+  updates: ReadonlyMap<string, FieldPersistenceUpdate>,
+) {
+  const problem = judgeCheckboxGroups(
+    fields,
+    (field) =>
+      field.id !== undefined && updates.get(field.id)?.checked === true,
+  );
+
+  if (problem) {
+    throw new SigningMutationError(describeCheckboxGroupProblem(problem), 400);
   }
 }
 
@@ -2145,6 +2177,8 @@ export async function getSigningPayloadForToken(
       options: field.options,
       page: field.page,
       required: field.required,
+      selectionCount: field.selectionCount,
+      selectionRule: field.selectionRule,
       signerId: field.signerId,
       signerName: context.signer.name,
       type: field.type,
@@ -2683,6 +2717,7 @@ function buildSignerSubmission(
   }
 
   assertRadioGroupsAnswered(currentSignerFields, fieldUpdates);
+  assertCheckboxGroupsAnswered(currentSignerFields, fieldUpdates);
 
   return {
     currentSignerFields,

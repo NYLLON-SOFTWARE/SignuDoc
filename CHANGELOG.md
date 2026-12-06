@@ -8,6 +8,15 @@ release says when it does.
 
 ## [Unreleased]
 
+### Added
+
+- Checkboxes can be grouped, with a rule for how many of a group's boxes the
+  signer ticks: at least, at most or exactly a number of them, or all of
+  them (#318). In the field editor, a checkbox's "Add a box to make a group"
+  starts one. The signing page shows each group's rule and keeps Finish off
+  until it is met, and signing checks it again on the server. The API takes
+  the rule as `selectionRule` and `selectionCount` on each box of a group.
+
 ### Fixed
 
 - A PDF that was digitally signed before it was uploaded (by a bank, or by
