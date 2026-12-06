@@ -9,7 +9,7 @@ replace the licenses for redistributed third-party files.
 ### 1. Great Vibes font
 
 - **Bundled path:** `src/assets/fonts/GreatVibes-Regular.ttf`
-- **Used by:** `src/lib/services/pdf-fonts.ts` (typed signatures)
+- **Used by:** `src/lib/services/pdf-fonts.ts` (typed signatures), `src/app/fonts.ts` (the typed-signature preview)
 - **License:** SIL Open Font License 1.1
 - **Full license text:** `src/assets/fonts/LICENSE-GreatVibes-OFL.txt`
 
@@ -17,7 +17,7 @@ replace the licenses for redistributed third-party files.
 
 - **Bundled paths:** `src/assets/fonts/NotoSans-Regular.ttf`, `src/assets/fonts/NotoSans-Bold.ttf`
 - **Source project:** https://github.com/notofonts/latin-greek-cyrillic (version 2.015, unhinted)
-- **Used by:** `src/lib/services/pdf-fonts.ts` (text on signed PDFs and audit certificates)
+- **Used by:** `src/lib/services/pdf-fonts.ts` (text on signed PDFs and audit certificates), `src/app/fonts.ts` (letters a typed signature's script font lacks)
 - **License:** SIL Open Font License 1.1
 - **Full license text:** `src/assets/fonts/LICENSE-NotoSans-OFL.txt`
 
@@ -34,7 +34,7 @@ replace the licenses for redistributed third-party files.
 
 - **Bundled paths:** `src/assets/fonts/NotoSansThai-Regular.ttf`, `src/assets/fonts/NotoSansThai-Bold.ttf`
 - **Source project:** https://github.com/notofonts/thai (release `NotoSansThai-v2.002`, static TTFs, unmodified)
-- **Used by:** `src/lib/services/pdf-fonts.ts` (Thai text on signed PDFs and audit certificates)
+- **Used by:** `src/lib/services/pdf-fonts.ts` (Thai text on signed PDFs and audit certificates), `src/app/fonts.ts` (Thai text in the web pages, Regular only)
 - **License:** SIL Open Font License 1.1
 - **Full license text:** `src/assets/fonts/LICENSE-NotoSansThai-OFL.txt`
 

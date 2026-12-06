@@ -64,12 +64,12 @@ import {
   isNumberEntry,
   NUMBER_ENTRY_MESSAGE,
 } from "@/lib/field-choices";
+import { typedSignatureFontFamily } from "@/app/fonts";
 import { getInitials } from "@/lib/initials";
 import { truncateToWholeCharacters } from "@/lib/text-truncate";
 import { postToEmbedParent } from "./embed-parent-message";
 
-const typedSignatureFont =
-  '"Snell Roundhand", "Brush Script MT", "Segoe Script", cursive';
+const typedSignatureFont = typedSignatureFontFamily;
 
 type SignatureEntry = {
   imageDataUrl?: string | null;
