@@ -6,6 +6,7 @@ import {
   test,
 } from "@playwright/test";
 
+import { finishOrdinarySigning } from "./support/finish-ordinary-signing";
 import { signInAsAdministrator } from "./support/admin-session";
 import { extractLink, waitForEmail } from "./support/outbox";
 import { writeSamplePdf } from "./support/sample-pdf";
@@ -98,15 +99,6 @@ test("a small date box still shows its label and its date", async ({
 
     await signerPage.goto(extractLink(invitation.text, "/sign/"));
 
-    const consent = signerPage.getByRole("dialog", { name: "Before you sign" });
-
-    await consent
-      .getByRole("checkbox", {
-        name: "I agree to use electronic records and signatures",
-      })
-      .check();
-    await consent.getByRole("button", { name: "Agree and continue" }).click();
-
     const date = signerPage
       .locator("[data-signing-field] p")
       .filter({ hasText: /^[A-Z][a-z]+ \d{1,2}, \d{4}$/ });
@@ -135,16 +127,6 @@ async function openInvitation(browser: Browser, email: string) {
   const signerPage = await context.newPage();
 
   await signerPage.goto(extractLink(invitation.text, "/sign/"));
-
-  const consent = signerPage.getByRole("dialog", { name: "Before you sign" });
-
-  await consent
-    .getByRole("checkbox", {
-      name: "I agree to use electronic records and signatures",
-    })
-    .check();
-  await consent.getByRole("button", { name: "Agree and continue" }).click();
-  await expect(consent).toBeHidden();
 
   return { context, signerPage };
 }
@@ -236,10 +218,7 @@ test("a long Japanese name fits its box, and a later signer sees an earlier type
     await dialog.getByLabel("Type signature").fill("Hanako");
     await dialog.getByRole("button", { name: "Apply signature" }).click();
     await signerPage.getByRole("button", { name: "Finish" }).click();
-    await signerPage
-      .getByRole("dialog", { name: "Finish signing?" })
-      .getByRole("button", { name: "Finish signing" })
-      .click();
+    await finishOrdinarySigning(signerPage);
     await expect(signerPage).toHaveURL(/\/sign\/[^/]+\/done/);
     await context.close();
   });
