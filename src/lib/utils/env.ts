@@ -277,6 +277,59 @@ export function isHostedMode(env: EnvSource = process.env): boolean {
   return value === "1" || value === "true";
 }
 
+/**
+ * EMAIL_DRIVER without importing the email service (which reads getEnv).
+ * Unknown values fall through to "resend", matching resolveEmailDriver.
+ */
+function readEmailDriver(
+  env: EnvSource,
+): "capture" | "resend" | "sendgrid" {
+  const configured = readEnv(env, "EMAIL_DRIVER")?.toLowerCase();
+
+  if (
+    configured === "capture" ||
+    configured === "resend" ||
+    configured === "sendgrid"
+  ) {
+    return configured;
+  }
+
+  return "resend";
+}
+
+/**
+ * Prefer the active provider's From variable, then the other provider's as a
+ * one-way fallback so an install that only set one of them still works.
+ */
+export function resolveSenderAddressFromEnv(
+  env: EnvSource = process.env,
+): string | undefined {
+  const resendFrom = readEnv(env, "RESEND_FROM_EMAIL");
+  const sendgridFrom = readEnv(env, "SENDGRID_FROM_EMAIL");
+
+  return readEmailDriver(env) === "sendgrid"
+    ? (sendgridFrom ?? resendFrom)
+    : (resendFrom ?? sendgridFrom);
+}
+
+/** Which environment variable currently locks the From address, if any. */
+export function senderAddressEnvVariableName(
+  env: EnvSource = process.env,
+): "RESEND_FROM_EMAIL" | "SENDGRID_FROM_EMAIL" | null {
+  if (!resolveSenderAddressFromEnv(env)) {
+    return null;
+  }
+
+  const resendFrom = readEnv(env, "RESEND_FROM_EMAIL");
+  const sendgridFrom = readEnv(env, "SENDGRID_FROM_EMAIL");
+
+  if (readEmailDriver(env) === "sendgrid") {
+    return sendgridFrom ? "SENDGRID_FROM_EMAIL" : "RESEND_FROM_EMAIL";
+  }
+
+  return resendFrom ? "RESEND_FROM_EMAIL" : "SENDGRID_FROM_EMAIL";
+}
+
 // Every value is optional here. Code that needs one checks it at the point of
 // use (see requireConfigValue), so a missing email setting cannot stop a page
 // that never sends email from rendering.
@@ -290,7 +343,13 @@ export function getEnv(env: EnvSource = process.env) {
     },
     email: {
       apiKey: readEnv(env, "RESEND_API_KEY"),
-      senderAddress: readEnv(env, "RESEND_FROM_EMAIL"),
+      /**
+       * From address fixed from the environment. The active EMAIL_DRIVER's
+       * own variable wins, so a SendGrid install is not locked to an old
+       * RESEND_FROM_EMAIL; the other provider's variable is only a fallback.
+       */
+      senderAddress: resolveSenderAddressFromEnv(env),
+      sendgridApiKey: readEnv(env, "SENDGRID_API_KEY"),
       supportAddress: readEnv(env, "SUPPORT_EMAIL"),
     },
     internal: {

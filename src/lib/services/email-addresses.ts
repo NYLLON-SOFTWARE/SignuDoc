@@ -48,6 +48,13 @@ export function isResendTestSender(value: string): boolean {
   return getAddressDomain(value) === RESEND_TEST_SENDER_DOMAIN;
 }
 
+/** Placeholder From used when SendGrid is configured but no sender is set. */
+export const SENDGRID_UNSET_SENDER_DOMAIN = "sendgrid.local";
+
+export function isUnsetSendGridSender(value: string): boolean {
+  return getAddressDomain(value) === SENDGRID_UNSET_SENDER_DOMAIN;
+}
+
 // A display name goes into an email header, so anything with a meaning there
 // (quotes, angle brackets, separators, line breaks) is dropped.
 function cleanDisplayName(value: string | null): string {

@@ -18,6 +18,7 @@ import {
   deleteExpiredRateLimits,
 } from "./security/rate-limit.ts";
 import type { EmailService } from "./services/email.ts";
+import { deleteExpiredEmailSendIdempotency } from "./services/email-send-idempotency.ts";
 import type { StorageService } from "./services/storage.ts";
 import { isMissingSchemaError } from "./settings.ts";
 import { getEnv, isStrictSecrets, type EnvSource } from "./utils/env.ts";
@@ -189,6 +190,17 @@ export async function runRetentionJob({
         console.error("Clearing old API idempotency keys failed:", error);
       }
     });
+
+    await deleteExpiredEmailSendIdempotency(database).catch(
+      (error: unknown) => {
+        if (!isMissingSchemaError(error)) {
+          console.error(
+            "Clearing old email send idempotency keys failed:",
+            error,
+          );
+        }
+      },
+    );
 
     await deleteOldWebhookDeliveries(database).catch((error: unknown) => {
       if (!isMissingSchemaError(error)) {

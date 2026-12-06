@@ -13,6 +13,7 @@ const stored: AppSettings = {
   brandColor: null,
   consentDisclosure: null,
   emailReadyAt: null,
+  emailReadyProvider: null,
   logoVersion: null,
   organizationName: "Acme Corp",
   part11Mode: false,
@@ -56,6 +57,30 @@ test("email addresses set in the environment win over the stored ones", () => {
   assert.equal(settings.senderAddressFromEnv, true);
   assert.equal(settings.supportAddress, "desk@acme.com");
   assert.equal(settings.supportAddressFromEnv, true);
+});
+
+test("the active email provider's From variable wins when both are set", () => {
+  const both = {
+    RESEND_FROM_EMAIL: "Resend <resend@acme.com>",
+    SENDGRID_FROM_EMAIL: "SendGrid <sendgrid@acme.com>",
+  };
+
+  assert.equal(
+    resolveSettings(stored, both).senderAddress,
+    "Resend <resend@acme.com>",
+  );
+  assert.equal(
+    resolveSettings(stored, { ...both, EMAIL_DRIVER: "sendgrid" })
+      .senderAddress,
+    "SendGrid <sendgrid@acme.com>",
+  );
+  assert.equal(
+    resolveSettings(stored, {
+      EMAIL_DRIVER: "sendgrid",
+      SENDGRID_FROM_EMAIL: "SendGrid <sendgrid@acme.com>",
+    }).senderAddress,
+    "SendGrid <sendgrid@acme.com>",
+  );
 });
 
 test("hosted mode is switched on by HOSTED_MODE", () => {

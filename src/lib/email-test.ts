@@ -1,4 +1,7 @@
-import { isResendTestSender } from "./services/email-addresses.ts";
+import {
+  isResendTestSender,
+  isUnsetSendGridSender,
+} from "./services/email-addresses.ts";
 import {
   createEmailService,
   resolveEmailAddresses,
@@ -63,9 +66,12 @@ export async function sendTestEmail({
 
     // A message accepted from the organization's own address means that
     // address's domain is verified, even when the API key is not allowed to
-    // say so. The shared test address proves nothing: it only ever reaches
-    // the owner of the Resend account.
-    if (!isResendTestSender(testedSender)) {
+    // say so. Resend's shared test address and SendGrid's unset placeholder
+    // prove nothing about a real sending domain.
+    if (
+      !isResendTestSender(testedSender) &&
+      !isUnsetSendGridSender(testedSender)
+    ) {
       await markEmailReady(true, testedSettings);
     }
 

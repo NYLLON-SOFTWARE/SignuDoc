@@ -349,7 +349,7 @@ export function OrganizationSettings({
                 error={errors.senderAddress}
                 helper={
                   values.senderAddressFromEnv
-                    ? "Set by the RESEND_FROM_EMAIL environment variable."
+                    ? "Set by the RESEND_FROM_EMAIL or SENDGRID_FROM_EMAIL environment variable for the active email provider."
                     : "The address emails come from, at a domain you own. A subdomain such as notifications@sign.yourcompany.com keeps this site's mail apart from your everyday email."
                 }
                 label="Send email from"
@@ -710,7 +710,8 @@ function EmailSetupPanel() {
     status !== null &&
     status.state !== "missing_key" &&
     status.state !== "capture" &&
-    status.state !== "capture_refused";
+    status.state !== "capture_refused" &&
+    !(status.state === "sendgrid" && status.domain === null);
 
   return (
     <div className="space-y-5 border-t border-(--border) pt-8" id="email-setup">
@@ -810,6 +811,14 @@ function EmailSetupPanel() {
             Open Resend
           </ShellButton>
         ) : null}
+        {status?.state === "sendgrid" ? (
+          <ShellButton
+            href="https://app.sendgrid.com/settings/sender_auth"
+            variant="ghost"
+          >
+            Open SendGrid
+          </ShellButton>
+        ) : null}
       </div>
 
       {testResult ? (
@@ -891,6 +900,32 @@ function describeEmailStatus(status: EmailStatus): {
             title: "Email cannot be sent with EMAIL_DRIVER=capture",
           };
     case "missing_key":
+      if (status.provider === "sendgrid") {
+        return {
+          lines: [
+            "This site is set to use SendGrid, but has no SENDGRID_API_KEY, so it cannot send anything: no sign-up confirmations and no signing invitations.",
+          ],
+          ready: false,
+          steps: [
+            {
+              link: {
+                href: "https://app.sendgrid.com/settings/api_keys",
+                label: "SendGrid API keys",
+              },
+              text: "Create an API key in SendGrid with Mail Send permission.",
+            },
+            {
+              text: "Set EMAIL_DRIVER=sendgrid and SENDGRID_API_KEY where this site runs.",
+            },
+            {
+              text: "Authenticate your sending domain in SendGrid, then set the From address under Settings, Organization (or SENDGRID_FROM_EMAIL).",
+            },
+            { text: "Restart the app, then reload this page." },
+          ],
+          title: "Email is not connected",
+        };
+      }
+
       return status.onVercel
         ? {
             lines: [
@@ -936,6 +971,34 @@ function describeEmailStatus(status: EmailStatus): {
               { text: "Restart the app, then reload this page." },
             ],
             title: "Email is not connected",
+          };
+    case "sendgrid":
+      return status.domain
+        ? {
+            lines: [
+              `SendGrid will send from ${status.senderAddress}. Authenticate ${status.domain} in SendGrid (Sender Authentication), then send yourself a test email. If it arrives, email is working.`,
+            ],
+            ready: false,
+            steps: [
+              {
+                link: {
+                  href: "https://app.sendgrid.com/settings/sender_auth",
+                  label: "SendGrid Sender Authentication",
+                },
+                text: `Verify ${status.domain} in SendGrid if you have not already.`,
+              },
+              {
+                text: 'Click "Send me a test email" below. A successful delivery marks email as ready.',
+              },
+            ],
+            title: "Finish SendGrid setup",
+          }
+        : {
+            lines: [
+              "SendGrid is connected, but no From address is set yet. Enter an address at your own authenticated domain in \"Send email from\" above and save.",
+            ],
+            ready: false,
+            title: "Set a SendGrid From address",
           };
     case "test_sender":
       return {
