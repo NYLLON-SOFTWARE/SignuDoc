@@ -53,11 +53,16 @@ export const systemAuditEventTypes = [
   "envelope_file_downloaded",
   "envelope_deletion_scheduled",
   "envelope_deletion_cancelled",
+  "envelope_folder_changed",
+  "folder_invitation_created",
+  "folder_invitation_revoked",
   "team_created",
   "team_updated",
   "team_deleted",
   "team_member_added",
   "team_member_removed",
+  "team_admin_added",
+  "team_admin_removed",
 ] as const;
 
 export type SystemAuditEventType = (typeof systemAuditEventTypes)[number];
