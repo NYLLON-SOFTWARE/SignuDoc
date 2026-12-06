@@ -1,5 +1,4 @@
-import { handleTeamChange } from "@/lib/team-routes";
-import { addTeamMember } from "@/lib/teams";
+import { handleAddTeamMember } from "@/lib/team-routes";
 
 type TeamMembersRouteContext = {
   params: Promise<{
@@ -7,13 +6,11 @@ type TeamMembersRouteContext = {
   }>;
 };
 
-// Puts someone with an account on the team: { email }. Administrators only.
+// Puts someone in the folder as a plain member: { email }. An administrator
+// adds any account. A folder admin of this folder adds someone who already
+// signs in and is in another folder.
 export async function POST(request: Request, context: TeamMembersRouteContext) {
   const { id } = await context.params;
 
-  return handleTeamChange(
-    request,
-    "team_member_add_failure",
-    async (actor, body) => addTeamMember(actor, id, await body()),
-  );
+  return handleAddTeamMember(request, id);
 }
