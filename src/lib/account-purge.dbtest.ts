@@ -10,6 +10,7 @@ import type pg from "pg";
 import { createApiKey } from "./api-keys.ts";
 import { afterStatement, openTestDatabase } from "./db/test-database.ts";
 import { runRetentionSweep } from "./retention.ts";
+import { readSignature, saveSignature } from "./saved-signature.ts";
 import {
   createStorageService,
   type StorageService,
@@ -376,4 +377,45 @@ test("the daily job's account deletion is logged as the system's, not a person's
   assert.equal(deletion.actorType, "system");
   assert.equal(deletion.actorUserId, null);
   assert.equal(deletion.actorEmail, null);
+});
+
+const PNG =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+
+test("a closed account's saved signature goes with it", async () => {
+  const leaver = await createUser();
+  const email = `${leaver}@example.test`;
+
+  await saveSignature(email, PNG, database, 1);
+  await closeAccount(leaver);
+
+  const summary = await runRetentionSweep({ database, storageService });
+
+  assert.ok(!summary.accountPurgeFailures.includes(leaver));
+  assert.equal(await accountExists(leaver), false);
+  assert.equal(await readSignature(email, database), null);
+});
+
+test("closing an account with an unconfirmed address keeps that address's signature", async () => {
+  const leaver = await createUser();
+  const email = `${leaver}@example.test`;
+
+  await database.query(
+    `update public."user" set "emailVerified" = false where id = $1`,
+    [leaver],
+  );
+  await saveSignature(email, PNG, database, 1);
+  await closeAccount(leaver);
+
+  try {
+    await runRetentionSweep({ database, storageService });
+
+    assert.equal(await accountExists(leaver), false);
+    assert.equal(await readSignature(email, database), PNG);
+  } finally {
+    await database.query(
+      `delete from public.signer_signatures where email = $1`,
+      [email],
+    );
+  }
 });

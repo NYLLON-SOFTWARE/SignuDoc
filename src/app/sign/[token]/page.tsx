@@ -2,6 +2,7 @@ import { cookies, headers } from "next/headers";
 
 import { SigningShell } from "@/components/signing/signing-shell";
 import { getDb } from "@/lib/db/connection";
+import { isEmbeddedEnvelope } from "@/lib/embedding";
 import { readSignature } from "@/lib/saved-signature";
 import {
   getClientIpAddress,
@@ -69,10 +70,14 @@ export default async function SignPage({
     }
   }
 
-  // Not on embedded pages: the framing site holds the link, so it could read the signature.
-  const savedSignature = record
-    ? await readSignature(record.signer.email).catch(() => null)
-    : null;
+  // The framing app holds an embedded link and could load this page with it.
+  const canRememberSignature = record
+    ? !(await isEmbeddedEnvelope(record.envelopeId).catch(() => true))
+    : false;
+  const savedSignature =
+    record && canRememberSignature
+      ? await readSignature(record.signer.email).catch(() => null)
+      : null;
 
   return (
     <SigningShell
@@ -81,7 +86,7 @@ export default async function SignPage({
       record={record ?? undefined}
       savedSignature={savedSignature}
       signatureProblem={signatureProblem}
-      canRememberSignature={Boolean(record)}
+      canRememberSignature={canRememberSignature}
       token={token}
       verification={verification ?? undefined}
     />

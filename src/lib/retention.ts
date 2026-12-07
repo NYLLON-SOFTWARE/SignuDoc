@@ -15,6 +15,7 @@ import {
   createStorageService,
   type StorageService,
 } from "./services/storage.ts";
+import { removeSignature } from "./saved-signature.ts";
 import { createEmailService, type EmailService } from "./services/email.ts";
 import { recordSystemAuditEvent } from "./services/system-audit.ts";
 import { readStoredSettings } from "./settings.ts";
@@ -634,11 +635,17 @@ async function deleteAccountRows(
   // The access it ends is worth a line in the install's trail, which lands
   // or rolls back with the delete. The hosted service keeps nothing of a
   // closed account, its address included.
-  const closed = await queryOne<{ email: string }>(
+  const closed = await queryOne<{ email: string; emailVerified: boolean }>(
     database,
-    `SELECT email FROM "user" WHERE id = $1`,
+    `SELECT email, "emailVerified" FROM "user" WHERE id = $1`,
     [userId],
   );
+
+  // Kept by address, so it has no row that goes with the account. An
+  // unconfirmed address may be someone else's signature.
+  if (closed?.emailVerified) {
+    await removeSignature(closed.email, database);
+  }
 
   // The account's API keys go with its row below. revokeApiKey locks a key
   // row and then the audit chain, so the key rows are taken here, before

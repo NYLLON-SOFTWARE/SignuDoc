@@ -3213,7 +3213,7 @@ async function submitSigningOnce(
       await rememberSignedSignature(
         context.signer.email,
         parsedInput,
-        Boolean(embedded?.origin),
+        Boolean(embedded),
         database,
       );
 
@@ -3515,7 +3515,7 @@ async function submitSigningOnce(
     await rememberSignedSignature(
       context.signer.email,
       parsedInput,
-      Boolean(embedded?.origin),
+      Boolean(embedded),
       database,
     );
 

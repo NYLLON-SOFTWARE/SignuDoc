@@ -17,7 +17,8 @@ release says when it does.
   signer finishes; the signing link alone is enough, no sign-in needed. It
   is offered on later documents sent to that address, never on an embedded
   page. An account edits the one for its confirmed address in Settings,
-  Signature. Adds the `signer_signatures` table.
+  Signature. Closing an account deletes the one for its confirmed address.
+  Adds the `signer_signatures` table.
 
 ## [0.9.8] - 2026-12-06
 

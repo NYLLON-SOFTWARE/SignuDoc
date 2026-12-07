@@ -387,3 +387,14 @@ test("a signature the signer asked to remember is kept for their address", async
   await signEnvelope(notAsked);
   assert.equal(await readSignature(notAsked.signerEmail, database), null);
 });
+
+test("a signature from an embedded envelope is never kept, even when asked", async () => {
+  const envelope = await createSentEnvelope();
+
+  await database.query(
+    `update envelopes set delivery = 'embedded' where id = $1`,
+    [envelope.envelopeId],
+  );
+  await signEnvelope(envelope, { remember: true });
+  assert.equal(await readSignature(envelope.signerEmail, database), null);
+});

@@ -428,10 +428,16 @@ function createFakeRetentionPool(
       return queryResult(rows);
     }
 
-    if (sql === 'SELECT email FROM "user" WHERE id = $1') {
+    if (sql === 'SELECT email, "emailVerified" FROM "user" WHERE id = $1') {
       const user = state.users.find((row) => row.id === values[0]);
 
-      return queryResult(user ? [{ email: user.email }] : []);
+      return queryResult(
+        user ? [{ email: user.email, emailVerified: true }] : [],
+      );
+    }
+
+    if (sql === "delete from public.signer_signatures where email = $1") {
+      return queryResult([], 0);
     }
 
     if (sql === "SELECT id FROM api_keys WHERE user_id = $1 FOR UPDATE") {
