@@ -858,7 +858,8 @@ export function SigningLiveShell({
     if (!existingFieldEntry && reusableEntry) {
       setSignatureValues((current) => ({
         ...current,
-        [field.id]: reusableEntry,
+        // The field it came from already carries any choice to save it.
+        [field.id]: { ...reusableEntry, remember: false },
       }));
       return;
     }
@@ -1510,7 +1511,16 @@ export function SigningLiveShell({
               [signatureModal.type]: entry,
             }));
             setSignatureValues((current) => ({
-              ...current,
+              // One signature is kept per document: the one last chosen to
+              // save, so ticking Save here clears it on the other fields.
+              ...(entry.remember
+                ? Object.fromEntries(
+                    Object.entries(current).map(([id, value]) => [
+                      id,
+                      value.remember ? { ...value, remember: false } : value,
+                    ]),
+                  )
+                : current),
               [signatureModal.fieldId]: entry,
             }));
             setSubmitError(null);
