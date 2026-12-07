@@ -4,6 +4,11 @@ import { randomUUID } from "node:crypto";
 import { type Branding } from "./branding.ts";
 import { removeUnclaimedEnvelopeCertificates } from "./certificate-cleanup.ts";
 import {
+  type SignedInAccount,
+  saveSignature,
+  savedSignatureAccountForSigner,
+} from "./saved-signature.ts";
+import {
   type DbExecutor,
   type DbPool,
   getDb,
@@ -282,6 +287,8 @@ type SubmitSigningOptions = {
   /** Set when a signing provider signed: see provider-signing.ts. */
   providerSignature?: ProviderSignatureCompletion;
   requestMeta?: SigningRequestMeta;
+  /** The account this browser is signed in to, if any: see saved-signature.ts. */
+  signedInAccount?: SignedInAccount | null;
   storageService?: StorageService;
   /** The extra checks this browser has passed for the link (from its cookie). */
   verifiedMethods?: readonly SignerCheckMethod[];
@@ -2767,6 +2774,42 @@ export async function approveSigningForToken(
   );
 }
 
+/**
+ * Kept only for a browser signed in to the account that confirmed the
+ * signer's address, never from the link alone, and never when embedded: the
+ * framing site holds the link. Never fails the signing.
+ */
+async function rememberSignedSignature(
+  email: string,
+  account: SignedInAccount | null | undefined,
+  input: SigningSubmission,
+  embedded: boolean,
+  database: DbExecutor,
+): Promise<void> {
+  const userId = savedSignatureAccountForSigner(account, email);
+
+  const field = input.fields.find(
+    (entry) => entry.fieldId === input.rememberSignatureFieldId,
+  );
+
+  if (
+    embedded ||
+    !userId ||
+    !field ||
+    field.type !== "signature" ||
+    !("inputMethod" in field) ||
+    field.inputMethod !== "drawn"
+  ) {
+    return;
+  }
+
+  await saveSignature(userId, field.imageDataUrl, database).catch(
+    (error: unknown) => {
+      console.error("Failed to keep the signer's signature:", error);
+    },
+  );
+}
+
 async function submitSigningOnce(
   token: string,
   input: unknown,
@@ -2775,6 +2818,7 @@ async function submitSigningOnce(
     emailService: givenEmailService,
     providerSignature,
     requestMeta = {},
+    signedInAccount,
     storageService: givenStorageService,
     verifiedMethods = [],
     verifyPassword,
@@ -3184,6 +3228,14 @@ async function submitSigningOnce(
         }
       }
 
+      await rememberSignedSignature(
+        context.signer.email,
+        signedInAccount,
+        parsedInput,
+        Boolean(embedded),
+        database,
+      );
+
       return signingSubmitResponseSchema.parse({
         envelopeId: context.envelope.id,
         redirectPath: doneRedirectPath,
@@ -3478,6 +3530,14 @@ async function submitSigningOnce(
         error,
       );
     }
+
+    await rememberSignedSignature(
+      context.signer.email,
+      signedInAccount,
+      parsedInput,
+      Boolean(embedded),
+      database,
+    );
 
     return signingSubmitResponseSchema.parse({
       envelopeId: context.envelope.id,
