@@ -153,7 +153,8 @@ jobs:
             candidates+=("$shared")
           fi
           if [ "${#candidates[@]}" -eq 0 ]; then
-            mapfile -t roots < <(git rev-list --max-parents=0 HEAD)
+            roots=()
+            while IFS= read -r root; do roots+=("$root"); done < <(git rev-list --max-parents=0 HEAD)
             [ "${#roots[@]}" -eq 1 ] ||
               stop "This repository's history has ${#roots[@]} starting points, so the SignuDoc version it came from cannot be found. Update by hand (docs/self-hosting.md)."
             root_tree=$(git rev-parse "${roots[0]}^{tree}")
