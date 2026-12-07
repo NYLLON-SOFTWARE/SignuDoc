@@ -56,6 +56,12 @@ export const signingVisibleFieldSchema = signingFieldBaseSchema.extend({
 });
 
 export const signingDisclosureSchema = z.object({
+  /**
+   * The install asks for the agreement in the Finish dialog instead of
+   * before the document opens. The page still asks first for approvers,
+   * Part 11 envelopes and certificate signatures.
+   */
+  atFinish: z.boolean().default(false),
   sections: z.array(
     z.object({
       // Empty when the section is a plain paragraph with no heading.

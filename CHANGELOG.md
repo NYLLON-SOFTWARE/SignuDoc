@@ -8,6 +8,132 @@ release says when it does.
 
 ## [Unreleased]
 
+### Fixed
+
+- The document seal works when the organization or product name is not Latin
+  (Thai, for example). The seal's certificate stored the name in an encoding
+  that keeps one byte per character, so the certificate could not be read and
+  every signer's last step failed with "Unable to record the approval"
+  (and "Łukasz" became "Aukasz"). A stored certificate that cannot be read is
+  replaced with a new one the next time a document is sealed, and the signer
+  name, reason and contact in the seal's signature field are written as proper
+  PDF text.
+- Thai text is drawn correctly in finished PDFs, typed signatures, digital IDs
+  and the Certificate of Completion. Noto Sans Thai is bundled, and its tone
+  marks and vowels above and below the line are placed from the font's own
+  positioning rules, which the PDF library ignores (ที่, น้ำ and ปู่ were
+  overlapped or missing). Long words are cut between whole letters with their
+  marks, not between a letter and its mark.
+
+## [0.9.8] - 2026-12-06
+
+A sender who is also a signer can sign straight after sending, an
+administrator can let signers agree to electronic records at Finish, and a
+PDF that was digitally signed before upload keeps that signature. Contributed
+by @Hug0x0, @fortytwode and @thegoatofficial, from an idea by @angrinaldi.
+This release adds one database migration: see the end of this entry.
+
+### Sending and signing
+
+- When the sender is also a signer and every signer is in the same step of
+  the signing order, the review page offers "Sign now" right after sending.
+  It opens the same signing link that was emailed, so access codes, emailed
+  codes and the audit trail are exactly as when signing from the email, and
+  the invitation is still sent. "Later" goes to the envelope page as before.
+  Approvers, copy recipients, ordered envelopes, and sends through the API,
+  bulk send or embedded delivery are not offered it. (PR #317 by @Hug0x0,
+  issue #315 by @angrinaldi.)
+- An administrator can choose when signers agree to use electronic records
+  and signatures: before the document opens (the default, as before), or in
+  the Finish dialog after reading it. The Finish choice covers simple
+  signatures only; approvers, Part 11 envelopes and certificate signatures
+  still agree first. The signature is still refused until the agreement is
+  recorded. Under Settings, Organization, "When signers agree". Contributed
+  by @fortytwode (#310).
+
+### Fixed
+
+- A PDF that was digitally signed before it was uploaded (by a bank, or by
+  the other side's e-signing service) keeps that signature when its envelope
+  is finished. SignuDoc used to write the whole file again and flatten its
+  form, which broke the earlier signature and removed its field from the
+  document. The stamped values and SignuDoc's seal are now added after the
+  file's own bytes and its form is left as it is, so a PDF reader finds both
+  the earlier signature and the seal valid. Revision 0 of a document signed
+  with the signers' own certificates is the signed file as uploaded. The
+  seal's signature field takes a name no other field has (Signature2 where
+  Signature1 is taken). A signed file whose end cannot be read is finished
+  the old way, with a warning in the log. (PR #319 by @thegoatofficial.)
+
+### Upgrading
+
+This release adds one non-breaking migration:
+
+- `20261205120000_consent_at_finish.sql` adds
+  `app_settings.consent_at_finish` (default false, so nothing changes until
+  an administrator chooses it).
+
+On Vercel the production build applies the migration. On other hosts, run
+`npm run db:migrate` as on every deploy. No new environment variables.
+
+## [0.9.7] - 2026-12-04
+
+Two signers can share one email address, filled-in PDF forms keep their
+values in the signed copy, and the release SBOM lists every production
+package. Contributed by @ian-perservx, @untamed-jr and @andrewheberle. This
+release adds one database migration: see the end of this entry.
+
+### Sending and signing
+
+- Two signers of one envelope can share an email address, such as a couple
+  with one inbox, when their names differ. Each still gets their own signing
+  link, emailed code and fields, and the certificate names each of them.
+  Signers who share an address sign one after the other, never in the same
+  step of the signing order, so each gets their own invitation in turn. The
+  subjects of their invitations, reminders and emailed codes start with the
+  name of who each is for ("For Sam Lee: …"), and invitations and reminders
+  say the link is for that person only, so the two are not mixed up in the
+  one inbox. On the Add signers step a note says the address is shared and
+  recommends a different access code for each, given by phone (recommended,
+  not required). The same name at
+  the same address is still refused, and so is an address a copy recipient
+  has. The web app, templates, bulk send, correcting a signer after sending,
+  and the v1 API all follow the same rule; the API now matches each signer to
+  its `ref` by place in the list, not by email. Part 11 mode keeps one address
+  per signer, as each signs with their own account. Bulk send now tells
+  rows apart by each signer's name and address together, so two rows with
+  the same shared inbox and different people are both sent. (PR #307 by
+  @ian-perservx, issue #306.)
+
+### Fixed
+
+- A filled-in PDF form keeps its values in the signed copy. Some programs
+  that fill PDF forms save each field's appearance without `/Subtype /Form`.
+  Viewers forgive that on a live form, so it looks right while it is
+  prepared and signed, but once the form is flattened PDF readers skip
+  those appearances and most values came out blank. They are now labelled
+  as Form XObjects, and given a bounding box where they had none, just
+  before flattening (PR #300 by @untamed-jr).
+- The SBOM attached to each release lists every package a production
+  install puts on disk. `npm sbom --omit=dev` left out a production package
+  whenever a development package also depended on it, so the v0.9.5 SBOM
+  lacked zod and pg's protocol and type parsers (PR #304 by @andrewheberle).
+
+### Upgrading
+
+This release adds one non-breaking migration:
+
+- `20261203120000_shared_signer_email.sql` replaces the unique index on an
+  envelope's signer addresses (`idx_signers_envelope_email`) with one on the
+  address and the name together (`idx_signers_envelope_email_name`). Existing
+  envelopes already have one address per signer, so it cannot fail.
+
+On Vercel the production build applies the migration. On other hosts, run
+`npm run db:migrate` as on every deploy. No new settings.
+
+Thank you to @ian-perservx, @untamed-jr and @andrewheberle for their pull
+requests.
+
 ## [0.9.6] - 2026-12-02
 
 A date field that can stamp the time, a one-click Yes/No question, envelope
@@ -1126,6 +1252,8 @@ checked against the real services:
 
 SignuDoc is software, not legal advice. See the README's legal disclaimer.
 
+[0.9.8]: https://github.com/NYLLON-SOFTWARE/SignuDoc/releases/tag/v0.9.8
+[0.9.7]: https://github.com/NYLLON-SOFTWARE/SignuDoc/releases/tag/v0.9.7
 [0.9.6]: https://github.com/NYLLON-SOFTWARE/SignuDoc/releases/tag/v0.9.6
 [0.9.5]: https://github.com/NYLLON-SOFTWARE/SignuDoc/releases/tag/v0.9.5
 [0.9.4]: https://github.com/NYLLON-SOFTWARE/SignuDoc/releases/tag/v0.9.4

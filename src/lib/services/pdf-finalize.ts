@@ -24,6 +24,10 @@ import {
   type StoredPageSize,
 } from "./pdf-page-geometry.ts";
 import { sha256Hex } from "./pdf-seal.ts";
+import {
+  flattenFormUnlessSigned,
+  loadSourceDocument,
+} from "./pdf-signed-source.ts";
 import { getBranding } from "../settings.ts";
 import {
   finishSignerSignedPdf,
@@ -203,6 +207,8 @@ function formatAuditTimestamp(timestamp: number | null | undefined): string {
   return value.toISOString().replace(".000Z", " UTC");
 }
 
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
 function chunkLongWord(
   font: TextFace,
   size: number,
@@ -216,7 +222,9 @@ function chunkLongWord(
   const chunks: string[] = [];
   let buffer = "";
 
-  for (const character of word) {
+  // By grapheme cluster, not code point, so a Thai tone mark or vowel is
+  // never cut off from the letter it sits on.
+  for (const { segment: character } of graphemes.segment(word)) {
     const candidate = `${buffer}${character}`;
 
     if (buffer && font.widthOfTextAtSize(candidate, size) > maxWidth) {
@@ -2560,7 +2568,9 @@ export class SourceDocumentChangedError extends PdfFinalizeError {
 /**
  * The envelope's source PDF, parsed. Only the parsed document comes back:
  * pdf-lib copies what it reads, so the file's own bytes can be let go before
- * the document is stamped and sealed rather than held to the end.
+ * the document is stamped and sealed rather than held to the end. A source
+ * that carries a digital signature is the exception: its bytes are kept, as
+ * stamping and sealing add to them rather than write the file again.
  */
 async function loadSourcePdf(
   storageService: StorageService,
@@ -2575,7 +2585,7 @@ async function loadSourcePdf(
     throw new SourceDocumentChangedError();
   }
 
-  return PDFDocument.load(source.body);
+  return loadSourceDocument(source.body);
 }
 
 export async function renderFinalizedEnvelopePdf(
@@ -2741,11 +2751,7 @@ export async function renderFinalizedEnvelopePdf(
     }
   }
 
-  try {
-    pdfDocument.getForm().flatten();
-  } catch {
-    // Many source PDFs have no AcroForm. Stamping still produces the final locked view.
-  }
+  flattenFormUnlessSigned(pdfDocument);
 
   if (input.includeAuditTrail) {
     appendAuditTrailPages({

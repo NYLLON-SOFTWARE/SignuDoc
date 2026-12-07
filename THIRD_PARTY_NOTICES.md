@@ -30,6 +30,14 @@ replace the licenses for redistributed third-party files.
 - **Full license text:** `src/assets/fonts/LICENSE-NotoSansCJK-OFL.txt`
 - **Notes:** This is a modified version: fixed at weight 400, with only the default glyph of each character kept. The license file records how it was made.
 
+### 3a. Noto Sans Thai fonts
+
+- **Bundled paths:** `src/assets/fonts/NotoSansThai-Regular.ttf`, `src/assets/fonts/NotoSansThai-Bold.ttf`
+- **Source project:** https://github.com/notofonts/thai (release `NotoSansThai-v2.002`, static TTFs, unmodified)
+- **Used by:** `src/lib/services/pdf-fonts.ts` (Thai text on signed PDFs and audit certificates)
+- **License:** SIL Open Font License 1.1
+- **Full license text:** `src/assets/fonts/LICENSE-NotoSansThai-OFL.txt`
+
 ### 4. Mozilla PDF.js legacy worker asset
 
 - **Bundled path:** `public/pdfjs/5.5.207/legacy/build/pdf.worker.min.mjs`
