@@ -651,6 +651,7 @@ export function SigningLiveShell({
     });
   const [signatureModal, setSignatureModal] =
     useState<SignatureModalState | null>(null);
+  const [currentFieldId, setCurrentFieldId] = useState<string | null>(null);
   const [nextFieldTarget, setNextFieldTarget] = useState<{
     fieldId: string;
     page: number;
@@ -848,11 +849,12 @@ export function SigningLiveShell({
 
       target.focus({ preventScroll: true });
       target.scrollIntoView({
-        behavior: "smooth",
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "instant"
+          : "smooth",
         block: "center",
         inline: "center",
       });
-      lastFocusedFieldIdRef.current = nextFieldTarget.fieldId;
       setNextFieldTarget(null);
     });
 
@@ -955,6 +957,20 @@ export function SigningLiveShell({
     setZoomLevel(nextZoomLevel);
   }
 
+  function rememberFocusedField(fieldId: string) {
+    lastFocusedFieldIdRef.current = fieldId;
+    setCurrentFieldId(fieldId);
+  }
+
+  function navigateToField(fieldId: string, page: number) {
+    rememberFocusedField(fieldId);
+    setNextFieldTarget({ fieldId, page });
+    if (page !== activePage) {
+      setPdfRenderState("loading");
+      setActivePage(page);
+    }
+  }
+
   function goToNextRequiredField() {
     if (nextFieldTargets.length === 0) return;
 
@@ -970,12 +986,7 @@ export function SigningLiveShell({
 
     if (!nextField) return;
 
-    lastFocusedFieldIdRef.current = nextField.id;
-    setNextFieldTarget({ fieldId: nextField.id, page: nextField.page });
-    if (nextField.page !== activePage) {
-      setPdfRenderState("loading");
-      setActivePage(nextField.page);
-    }
+    navigateToField(nextField.id, nextField.page);
   }
 
   function handleSignatureFieldClick(field: SigningCurrentField) {
@@ -1432,7 +1443,7 @@ export function SigningLiveShell({
                     "[data-signing-field-id]",
                   );
                   const fieldId = field?.dataset.signingFieldId;
-                  if (fieldId) lastFocusedFieldIdRef.current = fieldId;
+                  if (fieldId) rememberFocusedField(fieldId);
                 }}
                 ref={paperGridRef}
               >
@@ -1630,14 +1641,20 @@ export function SigningLiveShell({
               <div className="mt-3 space-y-2">
                 {actionSummaryFields.map((field) => (
                   <FieldStatusRow
+                    fieldId={field.id}
                     isComplete={isFieldComplete(
                       field,
                       record.currentSignerFields,
                       enteredValues,
                     )}
+                    isCurrent={
+                      field.id === currentFieldId && field.page === activePage
+                    }
                     isInvalid={isInvalidEntry(field)}
                     key={field.id}
-                    label={`${getSummaryLabel(field)} · Page ${field.page}`}
+                    label={getSummaryLabel(field)}
+                    onActivate={navigateToField}
+                    page={field.page}
                     value={getCompletionValue(
                       field,
                       record.currentSignerFields,
@@ -2768,25 +2785,41 @@ function DialogFrame({
 }
 
 function FieldStatusRow({
+  fieldId,
   isComplete,
+  isCurrent,
   isInvalid,
   label,
+  onActivate,
+  page,
   value,
 }: {
+  fieldId: string;
   isComplete: boolean;
+  isCurrent: boolean;
   /** Filled in, but with something the field cannot take. */
   isInvalid: boolean;
   label: string;
+  onActivate: (fieldId: string, page: number) => void;
+  page: number;
   value: string;
 }) {
   return (
-    <div className="well flex items-center justify-between gap-3 rounded-xl px-3.5 py-3">
-      <div className="min-w-0">
-        <p className="text-xs font-semibold text-(--tertiary)">{label}</p>
-        <p className="mt-0.5 truncate text-sm font-semibold text-(--fg)">
+    <button
+      className={`well flex w-full items-center justify-between gap-3 rounded-xl px-3.5 py-3 text-left hover:bg-[rgb(var(--accent-rgb)/0.08)] focus-visible:outline-(--accent) ${
+        isCurrent ? "ring-1 ring-(--accent)" : ""
+      }`}
+      onClick={() => onActivate(fieldId, page)}
+      type="button"
+    >
+      <span className="min-w-0">
+        <span className="block text-xs font-semibold text-(--tertiary)">
+          {`${label} · Page ${page}`}
+        </span>
+        <span className="mt-0.5 block truncate text-sm font-semibold text-(--fg)">
           {value}
-        </p>
-      </div>
+        </span>
+      </span>
       <span
         className={`pill shrink-0 ${
           isInvalid
@@ -2798,6 +2831,7 @@ function FieldStatusRow({
       >
         {isInvalid ? "Fix this" : isComplete ? "Complete" : "Required"}
       </span>
-    </div>
+      {isCurrent ? <span className="sr-only">Current field</span> : null}
+    </button>
   );
 }
