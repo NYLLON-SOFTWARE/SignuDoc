@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 
 import { type Branding } from "./branding.ts";
 import { removeUnclaimedEnvelopeCertificates } from "./certificate-cleanup.ts";
+import { saveSignature } from "./saved-signature.ts";
 import {
   type DbExecutor,
   type DbPool,
@@ -2764,6 +2765,34 @@ export async function approveSigningForToken(
   );
 }
 
+/** Not when embedded: the framing site holds the link. Never fails the signing. */
+async function rememberSignedSignature(
+  email: string,
+  input: SigningSubmission,
+  embedded: boolean,
+  database: DbExecutor,
+): Promise<void> {
+  const field = input.fields.find(
+    (entry) => entry.fieldId === input.rememberSignatureFieldId,
+  );
+
+  if (
+    embedded ||
+    !field ||
+    field.type !== "signature" ||
+    !("inputMethod" in field) ||
+    field.inputMethod !== "drawn"
+  ) {
+    return;
+  }
+
+  await saveSignature(email, field.imageDataUrl, database).catch(
+    (error: unknown) => {
+      console.error("Failed to keep the signer's signature:", error);
+    },
+  );
+}
+
 async function submitSigningOnce(
   token: string,
   input: unknown,
@@ -3181,6 +3210,13 @@ async function submitSigningOnce(
         }
       }
 
+      await rememberSignedSignature(
+        context.signer.email,
+        parsedInput,
+        Boolean(embedded?.origin),
+        database,
+      );
+
       return signingSubmitResponseSchema.parse({
         envelopeId: context.envelope.id,
         redirectPath: doneRedirectPath,
@@ -3475,6 +3511,13 @@ async function submitSigningOnce(
         error,
       );
     }
+
+    await rememberSignedSignature(
+      context.signer.email,
+      parsedInput,
+      Boolean(embedded?.origin),
+      database,
+    );
 
     return signingSubmitResponseSchema.parse({
       envelopeId: context.envelope.id,

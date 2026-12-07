@@ -11,6 +11,7 @@ import type pg from "pg";
 import { afterStatement, openTestDatabase } from "./db/test-database.ts";
 import { ELECTRONIC_RECORDS_DISCLOSURE_VERSION } from "./electronic-records-disclosure.ts";
 import { sendDraftEnvelope, voidSentEnvelope } from "./envelopes.ts";
+import { readSignature, removeSignature } from "./saved-signature.ts";
 import { issueSigningLink } from "./services/signing-links.ts";
 import {
   createStorageService,
@@ -170,12 +171,18 @@ async function createSentEnvelope({ withSecondSigner = false } = {}) {
     { database },
   );
 
-  return { envelopeId, fieldId, token: link.token, userId };
+  return {
+    envelopeId,
+    fieldId,
+    signerEmail: `${signerId}@example.test`,
+    token: link.token,
+    userId,
+  };
 }
 
 type Envelope = Awaited<ReturnType<typeof createSentEnvelope>>;
 
-function signEnvelope(envelope: Envelope) {
+function signEnvelope(envelope: Envelope, { remember = false } = {}) {
   return submitSigningForToken(
     envelope.token,
     {
@@ -188,6 +195,7 @@ function signEnvelope(envelope: Envelope) {
           type: "signature",
         },
       ],
+      ...(remember ? { rememberSignatureFieldId: envelope.fieldId } : {}),
     },
     { database },
   );
@@ -360,4 +368,22 @@ test("an envelope voided while its invitation fails to send stays voided, link a
   // them, so their invitation still says it was voided.
   assert.equal(signer.rows[0]?.status, "notified");
   assert.ok(signer.rows[0]?.spent);
+});
+
+test("a signature the signer asked to remember is kept for their address", async () => {
+  for (const withSecondSigner of [false, true]) {
+    const envelope = await createSentEnvelope({ withSecondSigner });
+
+    await signEnvelope(envelope, { remember: true });
+    assert.equal(
+      await readSignature(envelope.signerEmail, database),
+      DRAWN_SIGNATURE,
+    );
+    await removeSignature(envelope.signerEmail, database);
+  }
+
+  const notAsked = await createSentEnvelope();
+
+  await signEnvelope(notAsked);
+  assert.equal(await readSignature(notAsked.signerEmail, database), null);
 });

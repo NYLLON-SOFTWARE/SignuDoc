@@ -49,6 +49,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import {
   SignatureModeTabs,
+  type SignatureMode,
   type SignatureModeTabsPrimitives,
 } from "@/components/signing/signature-mode-tabs";
 import { SigningStateScreen } from "@/components/signing/signing-state-screen";
@@ -65,6 +66,10 @@ import {
   NUMBER_ENTRY_MESSAGE,
 } from "@/lib/field-choices";
 import { getInitials } from "@/lib/initials";
+import {
+  SignatureImageError,
+  signatureImageFromFile,
+} from "@/lib/signature-image";
 import { truncateToWholeCharacters } from "@/lib/text-truncate";
 import { postToEmbedParent } from "./embed-parent-message";
 
@@ -73,13 +78,16 @@ const typedSignatureFont =
 
 type SignatureEntry = {
   imageDataUrl?: string | null;
+  /** Where an image came from; all of them are submitted as drawn. */
+  imageSource?: "drawn" | "saved" | "uploaded";
   inputMethod: "drawn" | "typed";
+  remember?: boolean;
   value: string;
 };
 
 type SignatureModalState = {
   fieldId: string;
-  mode: "drawn" | "typed";
+  mode: SignatureMode;
   type: "initials" | "signature";
 };
 
@@ -479,9 +487,17 @@ function buildSigningSubmissionPayload(
     }
   }
 
+  const remembered = record.currentSignerFields.find(
+    (field) =>
+      field.type === "signature" &&
+      signatureValues[field.id]?.remember &&
+      signatureValues[field.id]?.imageDataUrl,
+  );
+
   return {
     clientTimezoneOffsetMinutes: new Date().getTimezoneOffset(),
     fields,
+    ...(remembered ? { rememberSignatureFieldId: remembered.id } : {}),
   };
 }
 
@@ -505,16 +521,25 @@ function describeProviderProblem(
   }
 }
 
+function entryMode(entry: SignatureEntry | null | undefined) {
+  return entry ? (entry.imageSource ?? entry.inputMethod) : null;
+}
+
 export function SigningLiveShell({
   embedOrigin = null,
   record,
+  savedSignature: initialSavedSignature = null,
   signatureProblem = null,
+  canRememberSignature = false,
 }: {
   /** The site framing an embedded signing page, told when it is done. */
   embedOrigin?: string | null;
   record: SigningPayload;
+  savedSignature?: string | null;
   signatureProblem?: ProviderSignatureProblem | null;
+  canRememberSignature?: boolean;
 }) {
+  const savedSignature = initialSavedSignature;
   const [hasDeclined, setHasDeclined] = useState(false);
   const [activePage, setActivePage] = useState(
     record.currentSignerFields[0]?.page ??
@@ -841,9 +866,8 @@ export function SigningLiveShell({
     setSignatureModal({
       fieldId: field.id,
       mode:
-        existingFieldEntry?.inputMethod ??
-        reusableEntry?.inputMethod ??
-        "typed",
+        entryMode(existingFieldEntry ?? reusableEntry) ??
+        (savedSignature && fieldType === "signature" ? "saved" : "typed"),
       type: fieldType,
     });
   }
@@ -1506,7 +1530,9 @@ export function SigningLiveShell({
                 : null,
             )
           }
+          savedSignature={savedSignature}
           signatureMode={signatureModal.mode}
+          canRememberSignature={canRememberSignature}
           signerName={record.signer.name}
         />
       ) : null}
@@ -2162,7 +2188,9 @@ function SignatureModal({
   onClearDrawnSignature,
   onClose,
   onModeChange,
+  savedSignature,
   signatureMode,
+  canRememberSignature,
   signerName,
 }: {
   existingEntry?: SignatureEntry;
@@ -2171,17 +2199,46 @@ function SignatureModal({
   onApply: (entry: SignatureEntry) => void;
   onClearDrawnSignature: () => void;
   onClose: () => void;
-  onModeChange: (mode: "drawn" | "typed") => void;
-  signatureMode: "drawn" | "typed";
+  onModeChange: (mode: SignatureMode) => void;
+  savedSignature: string | null;
+  signatureMode: SignatureMode;
+  canRememberSignature: boolean;
   signerName: string;
 }) {
   const [drawnSignatureDataUrl, setDrawnSignatureDataUrl] = useState<
     string | null
   >(
-    existingEntry?.inputMethod === "drawn"
-      ? (existingEntry.imageDataUrl ?? null)
+    entryMode(existingEntry) === "drawn"
+      ? (existingEntry?.imageDataUrl ?? null)
       : null,
   );
+  const [uploadedSignatureDataUrl, setUploadedSignatureDataUrl] = useState<
+    string | null
+  >(
+    entryMode(existingEntry) === "uploaded"
+      ? (existingEntry?.imageDataUrl ?? null)
+      : null,
+  );
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [rememberSignature, setRememberSignature] = useState(
+    existingEntry?.remember ?? true,
+  );
+  const [isConverting, setIsConverting] = useState(false);
+  // Only the latest file chosen may become the uploaded image.
+  const uploadRequestRef = useRef(0);
+  const imageForMode =
+    signatureMode === "drawn"
+      ? drawnSignatureDataUrl
+      : signatureMode === "uploaded"
+        ? uploadedSignatureDataUrl
+        : signatureMode === "saved"
+          ? savedSignature
+          : null;
+  // Initials stay typed or drawn; one full signature is kept per address.
+  const canRemember =
+    canRememberSignature &&
+    fieldType === "signature" &&
+    (signatureMode === "drawn" || signatureMode === "uploaded");
   const [typedSignatureValue, setTypedSignatureValue] = useState(() => {
     if (existingEntry?.inputMethod === "typed" && existingEntry.value.trim()) {
       return existingEntry.value;
@@ -2201,9 +2258,65 @@ function SignatureModal({
     fieldType === "initials" ? "Type your initials" : "Type your signature";
   const normalizedTypedSignatureValue = typedSignatureValue.trim();
   const canApply =
-    signatureMode === "typed"
+    !isConverting &&
+    (signatureMode === "typed"
       ? normalizedTypedSignatureValue.length > 0
-      : Boolean(drawnSignatureDataUrl);
+      : Boolean(imageForMode));
+
+  async function handleUpload(file: File | undefined) {
+    if (!file) {
+      return;
+    }
+
+    const request = ++uploadRequestRef.current;
+
+    setUploadError(null);
+    setUploadedSignatureDataUrl(null);
+    setIsConverting(true);
+
+    try {
+      const dataUrl = await signatureImageFromFile(file);
+
+      if (request === uploadRequestRef.current) {
+        setUploadedSignatureDataUrl(dataUrl);
+      }
+    } catch (error) {
+      if (request === uploadRequestRef.current) {
+        setUploadError(
+          error instanceof SignatureImageError
+            ? error.message
+            : "We couldn't read this image. Choose another file.",
+        );
+      }
+    } finally {
+      if (request === uploadRequestRef.current) {
+        setIsConverting(false);
+      }
+    }
+  }
+
+  function handleApply() {
+    if (signatureMode === "typed") {
+      onApply({
+        imageDataUrl: null,
+        inputMethod: "typed",
+        value: normalizedTypedSignatureValue,
+      });
+      return;
+    }
+
+    if (!imageForMode) {
+      return;
+    }
+
+    onApply({
+      imageDataUrl: imageForMode,
+      imageSource: signatureMode,
+      inputMethod: "drawn",
+      remember: canRemember && rememberSignature,
+      value: fieldType === "initials" ? "Drawn initials" : "Drawn signature",
+    });
+  }
 
   function handleTypedSignatureValueChange(value: string) {
     if (fieldType === "initials") {
@@ -2248,8 +2361,55 @@ function SignatureModal({
           </>
         }
         mode={signatureMode}
-        onModeChange={onModeChange}
+        onModeChange={(mode) => {
+          setUploadError(null);
+          onModeChange(mode);
+        }}
         primitives={signatureModeTabsPrimitives}
+        savedPanel={
+          savedSignature && fieldType === "signature" ? (
+            <>
+              <div className="flex h-[220px] items-center justify-center rounded-xl border-2 border-dashed border-(--border-strong) bg-white p-4">
+                {/* eslint-disable-next-line @next/next/no-img-element -- a data URL from this page */}
+                <img
+                  alt="Your saved signature"
+                  className="max-h-full max-w-full object-contain"
+                  src={savedSignature}
+                />
+              </div>
+              <p className="text-xs text-(--tertiary)">
+                Kept from your last signature for this email address.
+              </p>
+            </>
+          ) : undefined
+        }
+        uploadedPanel={
+          <>
+            <div className="flex h-[220px] items-center justify-center rounded-xl border-2 border-dashed border-(--border-strong) bg-white p-4">
+              {uploadedSignatureDataUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element -- a data URL made in this browser
+                <img
+                  alt="Uploaded signature"
+                  className="max-h-full max-w-full object-contain"
+                  src={uploadedSignatureDataUrl}
+                />
+              ) : (
+                <p className="text-center text-sm text-(--tertiary)">
+                  A photo or scan of your signature, dark ink on light paper
+                </p>
+              )}
+            </div>
+            <label className="block">
+              <span className="sr-only">Choose a signature image</span>
+              <input
+                accept="image/png,image/jpeg,image/webp"
+                className="block w-full text-sm text-(--secondary) file:mr-3 file:rounded-lg file:border-0 file:bg-(--surface-strong) file:px-3 file:py-2 file:text-sm file:font-semibold"
+                onChange={(event) => void handleUpload(event.target.files?.[0])}
+                type="file"
+              />
+            </label>
+          </>
+        }
         typedPanel={
           <>
             <label className="grid gap-1.5">
@@ -2289,31 +2449,28 @@ function SignatureModal({
         }
       />
 
+      {canRemember ? (
+        <label className="flex items-center gap-2 text-sm text-(--secondary)">
+          <input
+            checked={rememberSignature}
+            onChange={(event) => setRememberSignature(event.target.checked)}
+            type="checkbox"
+          />
+          Remember this signature for next time
+        </label>
+      ) : null}
+
+      {uploadError ? (
+        <p className="notice notice-warning" role="alert">
+          {uploadError}
+        </p>
+      ) : null}
+
       <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
         <ShellButton onClick={onClose} variant="secondary">
           Cancel
         </ShellButton>
-        <ShellButton
-          disabled={!canApply}
-          onClick={() =>
-            onApply(
-              signatureMode === "drawn"
-                ? {
-                    imageDataUrl: drawnSignatureDataUrl,
-                    inputMethod: "drawn",
-                    value:
-                      fieldType === "initials"
-                        ? "Drawn initials"
-                        : "Drawn signature",
-                  }
-                : {
-                    imageDataUrl: null,
-                    inputMethod: "typed",
-                    value: normalizedTypedSignatureValue,
-                  },
-            )
-          }
-        >
+        <ShellButton disabled={!canApply} onClick={handleApply}>
           {fieldType === "initials" ? "Apply initials" : "Apply signature"}
         </ShellButton>
       </div>

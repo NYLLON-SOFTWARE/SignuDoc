@@ -2,6 +2,7 @@ import { cookies, headers } from "next/headers";
 
 import { SigningShell } from "@/components/signing/signing-shell";
 import { getDb } from "@/lib/db/connection";
+import { readSignature } from "@/lib/saved-signature";
 import {
   getClientIpAddress,
   getRequestUserAgent,
@@ -68,12 +69,19 @@ export default async function SignPage({
     }
   }
 
+  // Not on embedded pages: the framing site holds the link, so it could read the signature.
+  const savedSignature = record
+    ? await readSignature(record.signer.email).catch(() => null)
+    : null;
+
   return (
     <SigningShell
       initialState={initialState}
       key={token}
       record={record ?? undefined}
+      savedSignature={savedSignature}
       signatureProblem={signatureProblem}
+      canRememberSignature={Boolean(record)}
       token={token}
       verification={verification ?? undefined}
     />

@@ -8,6 +8,17 @@ release says when it does.
 
 ## [Unreleased]
 
+### Signing
+
+- Signers can upload a photo or scan of their signature. The page turns the
+  paper transparent, crops to the ink, and applies it as a drawn signature.
+- One signature is kept per email address. "Remember this signature for
+  next time" (on by default) keeps the drawn or uploaded signature once the
+  signer finishes; the signing link alone is enough, no sign-in needed. It
+  is offered on later documents sent to that address, never on an embedded
+  page. An account edits the one for its confirmed address in Settings,
+  Signature. Adds the `signer_signatures` table.
+
 ## [0.9.8] - 2026-12-06
 
 A sender who is also a signer can sign straight after sending, an
