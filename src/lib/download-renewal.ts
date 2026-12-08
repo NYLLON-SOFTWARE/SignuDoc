@@ -6,6 +6,7 @@ import {
 import { getBranding } from "./settings.ts";
 import { recordEmailSent } from "./services/audit.ts";
 import { createEmailService, type EmailService } from "./services/email.ts";
+import { emailButton, emailLink } from "./services/email-layout.ts";
 import { withUserEmailLegalFooter } from "./services/email-legal-footer.ts";
 import { RECIPIENT_DOWNLOAD_LINK_TTL_SECONDS } from "./types/domain.ts";
 import { escapeHtml } from "./utils/html.ts";
@@ -39,11 +40,14 @@ export async function sendFreshDownloadLinks(
       const htmlBody = [
         `<p>Hi ${escapeHtml(signer.name)},</p>`,
         `<p>Here are new download links for &ldquo;${escapeHtml(envelope.title)}&rdquo; in ${escapeHtml(branding.productName)}. They work for ${String(TTL_DAYS)} days.</p>`,
-        "<p>",
-        signedUrl
-          ? `<a href="${escapeHtml(signedUrl)}">Download signed PDF</a><br />`
-          : "",
-        `<a href="${escapeHtml(evidenceUrl)}">Download certificate</a></p>`,
+        // The signed PDF is the main thing to download; without one, the
+        // certificate is.
+        ...(signedUrl
+          ? [
+              emailButton(signedUrl, "Download signed PDF", branding),
+              `<p>${emailLink(evidenceUrl, "Download certificate", branding)}</p>`,
+            ]
+          : [emailButton(evidenceUrl, "Download certificate", branding)]),
         "<p>Download and keep the files: they are your copy of the record.</p>",
       ].join("");
       const body = withUserEmailLegalFooter({ htmlBody, textBody }, branding);

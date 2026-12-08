@@ -17,6 +17,20 @@ release says when it does.
   until it is met, and signing checks it again on the server. The API takes
   the rule as `selectionRule` and `selectionCount` on each box of a group.
 
+### Changed
+
+- Emails to people now have a layout of their own: a white card on a pale
+  page, with a band of the install's brand color along its top and its logo
+  (or, without one, its name) at the head. The main action in each email,
+  such as "Review and sign the document", is a button in the brand color,
+  and invitations and reminders show the document's title, sender and
+  deadline in a tinted box. A light brand color is darkened for the button
+  the same way as on the site, so its white text stays readable. The
+  layout uses tables and inline styles only, so it holds up in Outlook,
+  Gmail and Apple Mail, and the plain-text part of every email is
+  unchanged. Emails that are sent as plain text only, which all go to the
+  install's own people, are left as they are.
+
 ### Fixed
 
 - The document seal works when the organization or product name is not Latin
