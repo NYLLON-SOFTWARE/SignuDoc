@@ -40,7 +40,7 @@ test("the hosted service links to its own terms, privacy and contact pages", () 
   );
   assert.match(
     result.htmlBody,
-    /<a href="https:\/\/sign\.acme\.com\/terms">Terms of Service<\/a>/,
+    /<a href="https:\/\/sign\.acme\.com\/terms" style="[^"]*">Terms of Service<\/a>/,
   );
   assert.doesNotMatch(result.textBody, /Sent by|Sent using/);
 });
@@ -91,7 +91,7 @@ test("a neutral install links to the organization's own pages and support addres
   );
   assert.match(
     result.htmlBody,
-    /<a href="mailto:help@acme\.com">help@acme\.com<\/a>/,
+    /<a href="mailto:help@acme\.com" style="[^"]*">help@acme\.com<\/a>/,
   );
 });
 
@@ -139,12 +139,13 @@ test("an install with a logo puts it at the top of the HTML part only", () => {
     env,
   );
 
+  const logo =
+    '<img src="https://sign.acme.com/api/brand/logo?v=0123456789abcdef" alt="Acme &quot;Signing&quot; &amp; Co"';
+
+  assert.ok(result.htmlBody.includes(logo));
   assert.ok(
-    result.htmlBody.startsWith(
-      '<p style="margin:0 0 24px;"><img src="https://sign.acme.com/api/brand/logo?v=0123456789abcdef" alt="Acme &quot;Signing&quot; &amp; Co"',
-    ),
+    result.htmlBody.indexOf(logo) < result.htmlBody.indexOf("<p>Hello</p>"),
   );
-  assert.ok(result.htmlBody.includes("<p>Hello</p>"));
   assert.doesNotMatch(result.textBody, /logo/);
 });
 

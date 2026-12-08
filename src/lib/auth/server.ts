@@ -15,6 +15,7 @@ import {
   type EmailService,
   type TransactionalEmailMessage,
 } from "../services/email.ts";
+import { emailButton } from "../services/email-layout.ts";
 import { withUserEmailLegalFooter } from "../services/email-legal-footer.ts";
 import { consumeRateLimit } from "../security/rate-limit.ts";
 import {
@@ -116,7 +117,7 @@ function buildEmailVerificationMessage(input: {
   const htmlBody = [
     `<p>Hi ${escapeHtml(input.name)},</p>`,
     `<p>Verify your email address to finish setting up your ${escapeHtml(productName)} sender account.</p>`,
-    `<p><a href="${escapeHtml(input.url)}">Verify your email</a></p>`,
+    emailButton(input.url, "Verify your email", input.branding),
     "<p>If you didn't request this, you can ignore this email.</p>",
   ].join("");
   const legalFooter = withUserEmailLegalFooter(
@@ -153,7 +154,7 @@ function buildChangeEmailConfirmationMessage(input: {
   const htmlBody = [
     `<p>Hi ${escapeHtml(input.name)},</p>`,
     `<p>Confirm that you want to change your ${escapeHtml(productName)} sender email to ${escapeHtml(input.newEmail)}.</p>`,
-    `<p><a href="${escapeHtml(input.url)}">Confirm this email change</a></p>`,
+    emailButton(input.url, "Confirm this email change", input.branding),
     "<p>If you didn't request this, you can ignore this email.</p>",
   ].join("");
   const legalFooter = withUserEmailLegalFooter(
@@ -189,7 +190,7 @@ function buildPasswordResetMessage(input: {
   const htmlBody = [
     `<p>Hi ${escapeHtml(input.name)},</p>`,
     `<p>Use the link below to reset your ${escapeHtml(productName)} password.</p>`,
-    `<p><a href="${escapeHtml(input.url)}">Reset your password</a></p>`,
+    emailButton(input.url, "Reset your password", input.branding),
     "<p>If you didn't request this reset, you can ignore this email.</p>",
   ].join("");
   const legalFooter = withUserEmailLegalFooter(

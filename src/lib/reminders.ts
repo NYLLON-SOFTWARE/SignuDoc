@@ -38,6 +38,7 @@ import {
 } from "./services/signing-invitation-email.ts";
 import { findSignersSharingEmailOrNone } from "./signers-sharing-email.ts";
 import { isEmbeddedEnvelope } from "./embedding.ts";
+import { emailButton, emailDocumentBox } from "./services/email-layout.ts";
 import { withUserEmailLegalFooter } from "./services/email-legal-footer.ts";
 import {
   formatReminderAvailableAt,
@@ -304,9 +305,13 @@ function buildReminderEmail(input: {
   const htmlBody = [
     `<p>Hi ${escapeHtml(input.signerName)},</p>`,
     `<p>${escapeHtml(introLine)}</p>`,
-    `<p><a href="${escapeHtml(input.signingUrl)}">${escapeHtml(action.linkText)}</a></p>`,
+    emailDocumentBox(
+      input.envelopeTitle,
+      [`From ${input.senderName}`, ...(deadlineLine ? [deadlineLine] : [])],
+      input.branding,
+    ),
+    emailButton(input.signingUrl, action.linkText, input.branding),
     sharedAddressLine ? `<p>${escapeHtml(sharedAddressLine)}</p>` : "",
-    deadlineLine ? `<p>${escapeHtml(deadlineLine)}</p>` : "",
     `<p>${escapeHtml(accountLine)}</p>`,
     "<p>If you receive a newer invitation or reminder link, use the newest one.</p>",
   ].join("");

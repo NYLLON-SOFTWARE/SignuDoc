@@ -1,6 +1,7 @@
 import { type Branding } from "../branding.ts";
 import { formatDeadline } from "../envelope-deadline.ts";
 import { escapeHtml } from "../utils/html.ts";
+import { emailButton, emailDocumentBox } from "./email-layout.ts";
 import { withUserEmailLegalFooter } from "./email-legal-footer.ts";
 import { type TransactionalEmailMessage } from "./email.ts";
 
@@ -128,9 +129,13 @@ export function buildSigningInvitationEmail(
   const htmlBody = [
     `<p>Hi ${escapeHtml(input.signerName)},</p>`,
     `<p>${escapeHtml(input.senderName)} sent you &ldquo;${escapeHtml(input.envelopeTitle)}&rdquo; through ${escapeHtml(productName)}.</p>`,
-    `<p><a href="${escapeHtml(input.signingUrl)}">${escapeHtml(action.linkText)}</a></p>`,
+    emailDocumentBox(
+      input.envelopeTitle,
+      [`From ${input.senderName}`, ...(deadlineLine ? [deadlineLine] : [])],
+      input.branding,
+    ),
+    emailButton(input.signingUrl, action.linkText, input.branding),
     sharedAddressLine ? `<p>${escapeHtml(sharedAddressLine)}</p>` : "",
-    deadlineLine ? `<p>${escapeHtml(deadlineLine)}</p>` : "",
     `<p>${escapeHtml(accountLine)}</p>`,
     "<p>If you receive a newer invitation or reminder link, use the newest one.</p>",
   ].join("");

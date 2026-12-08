@@ -75,6 +75,7 @@ import {
   type EmailAttachment,
   type EmailService,
 } from "./services/email.ts";
+import { emailButton, emailLink } from "./services/email-layout.ts";
 import { withUserEmailLegalFooter } from "./services/email-legal-footer.ts";
 import { hashOpaqueToken } from "./services/opaque-tokens.ts";
 import {
@@ -428,7 +429,7 @@ function buildCompletionSenderEmail(input: {
     `<p>Hi ${escapeHtml(input.senderName)},</p>`,
     `<p>&ldquo;${escapeHtml(input.envelopeTitle)}&rdquo; has been fully signed in ${escapeHtml(input.branding.productName)}.</p>`,
     "<p>The final signed PDF and certificate are ready in your dashboard.</p>",
-    `<p><a href="${escapeHtml(completedUrl)}">Review the completed envelope</a></p>`,
+    emailButton(completedUrl, "Review the completed envelope", input.branding),
   ].join("");
   const legalFooter = withUserEmailLegalFooter(
     {
@@ -480,7 +481,7 @@ function buildDeclineNotificationEmail(input: {
     reasonLine
       ? `<p><strong>Reason provided:</strong> ${escapeHtml(input.declineReason!.trim())}</p>`
       : "",
-    `<p><a href="${escapeHtml(envelopeUrl)}">Review the envelope</a></p>`,
+    emailButton(envelopeUrl, "Review the envelope", input.branding),
   ].join("");
   const legalFooter = withUserEmailLegalFooter(
     {
@@ -538,7 +539,8 @@ function buildCompletionSignerEmail(input: {
       ? "<p>The completed document and its certificate are attached. Keep them: they are your copy of the agreement.</p>"
       : "<p>The completed document and its certificate are ready.</p>",
     `<p>Download links are available for ${RECIPIENT_DOWNLOAD_LINK_TTL_DAYS} days. An expired link offers to send a new one.</p>`,
-    `<p><a href="${escapeHtml(input.signedDownloadUrl)}">Download signed PDF</a><br /><a href="${escapeHtml(input.evidenceDownloadUrl)}">Download redacted certificate</a></p>`,
+    emailButton(input.signedDownloadUrl, "Download signed PDF", input.branding),
+    `<p>${emailLink(input.evidenceDownloadUrl, "Download redacted certificate", input.branding)}</p>`,
   ].join("");
   const legalFooter = withUserEmailLegalFooter(
     {
