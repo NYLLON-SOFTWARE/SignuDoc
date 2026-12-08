@@ -1,5 +1,6 @@
 import { SavedSignaturePanel } from "@/components/settings/saved-signature-panel";
 import { OrganizationSettings } from "@/components/settings/organization-settings";
+import { TeamsPanel } from "@/components/settings/teams-panel";
 import { SettingsShell } from "@/components/settings/settings-shell";
 import { UpdatesPanel } from "@/components/settings/updates-panel";
 import { isAdminUser } from "@/lib/auth/admin";
@@ -14,6 +15,7 @@ import {
   resolveSettings,
 } from "@/lib/settings";
 import { userHasPassword, usesTwoFactor } from "@/lib/sign-in-security";
+import { isFolderAdminUser } from "@/lib/teams";
 import { getUpdateStatus } from "@/lib/software-update";
 
 export default async function SettingsPage() {
@@ -31,6 +33,10 @@ export default async function SettingsPage() {
         : null,
     ]);
   const sso = readSsoConfig();
+  const isFolderAdmin =
+    session && !isAdmin && !settings.hosted
+      ? await isFolderAdminUser(session.user.id)
+      : false;
 
   return (
     <div className="space-y-8">
@@ -58,6 +64,17 @@ export default async function SettingsPage() {
             resolveSettings(await readStoredSettings()),
           )}
         />
+      ) : null}
+      {isFolderAdmin ? (
+        <section
+          className="panel scroll-mt-6 space-y-4 p-6 sm:p-8"
+          data-animate="enter"
+          data-animate-delay="2"
+          id="folders"
+        >
+          <p className="section-eyebrow">Folder admin</p>
+          <TeamsPanel kind="folder" initialManageAll={false} />
+        </section>
       ) : null}
       {isAdmin ? <UpdatesPanel initialStatus={getUpdateStatus(null)} /> : null}
     </div>
