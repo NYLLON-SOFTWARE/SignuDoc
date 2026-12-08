@@ -1,4 +1,5 @@
 // Browser-only: makes an uploaded image the same transparent, size-capped PNG a drawn signature is.
+// A stamp keeps its colors: only its white background is made transparent.
 
 import { MAX_DRAWN_SIGNATURE_BYTES } from "./schemas/field.ts";
 
@@ -140,6 +141,124 @@ export async function signatureImageFromFile(file: File): Promise<string> {
   if (dataUrlBytes(dataUrl) > MAX_DRAWN_SIGNATURE_BYTES) {
     throw new SignatureImageError(
       "This image is too detailed. Crop it to the signature.",
+    );
+  }
+
+  return dataUrl;
+}
+
+const MAX_STAMP_SIDE = 600;
+// A pixel this light on every channel, and nearly grey, is the white page
+// around a stamp. colored ink (a red or blue stamp) is never cleared.
+const STAMP_PAPER_LIGHTNESS = 235;
+const STAMP_INK_LIGHTNESS = 205;
+const STAMP_PAPER_TINT = 24;
+
+/**
+ * A stamp's white background becomes transparent, its colors untouched;
+ * returns the stamp's bounds, or null when the image is only white.
+ */
+export function clearStampBackground(
+  pixels: Uint8ClampedArray,
+  width: number,
+  height: number,
+): { bottom: number; left: number; right: number; top: number } | null {
+  let left = width;
+  let right = -1;
+  let top = height;
+  let bottom = -1;
+
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const offset = (y * width + x) * 4;
+      const red = pixels[offset];
+      const green = pixels[offset + 1];
+      const blue = pixels[offset + 2];
+      const lightness = Math.min(red, green, blue);
+      const tint = Math.max(red, green, blue) - lightness;
+      const inkAlpha =
+        tint > STAMP_PAPER_TINT || lightness <= STAMP_INK_LIGHTNESS
+          ? 1
+          : lightness >= STAMP_PAPER_LIGHTNESS
+            ? 0
+            : (STAMP_PAPER_LIGHTNESS - lightness) /
+              (STAMP_PAPER_LIGHTNESS - STAMP_INK_LIGHTNESS);
+      const alpha = Math.round(pixels[offset + 3] * inkAlpha);
+
+      pixels[offset + 3] = alpha;
+
+      if (alpha > 32) {
+        left = Math.min(left, x);
+        right = Math.max(right, x);
+        top = Math.min(top, y);
+        bottom = Math.max(bottom, y);
+      }
+    }
+  }
+
+  return right < 0 ? null : { bottom, left, right, top };
+}
+
+/** An uploaded stamp as a transparent, size-capped PNG, in its own colors. */
+export async function stampImageFromFile(file: File): Promise<string> {
+  if (!file.type.startsWith("image/")) {
+    throw new SignatureImageError("Choose an image file (PNG or JPEG).");
+  }
+
+  const image = await loadImage(file);
+  const scale = Math.min(
+    1,
+    (MAX_STAMP_SIDE * 2) / image.naturalWidth,
+    (MAX_STAMP_SIDE * 2) / image.naturalHeight,
+  );
+  const work = document.createElement("canvas");
+
+  work.width = Math.max(1, Math.round(image.naturalWidth * scale));
+  work.height = Math.max(1, Math.round(image.naturalHeight * scale));
+
+  const context = work.getContext("2d", { willReadFrequently: true });
+
+  if (!context) {
+    throw new SignatureImageError("This browser cannot prepare the image.");
+  }
+
+  context.drawImage(image, 0, 0, work.width, work.height);
+
+  const data = context.getImageData(0, 0, work.width, work.height);
+  const bounds = clearStampBackground(data.data, work.width, work.height);
+
+  if (!bounds) {
+    throw new SignatureImageError(
+      "No stamp found in this image. Use a photo or scan of the stamp.",
+    );
+  }
+
+  context.putImageData(data, 0, 0);
+
+  const padding = 4;
+  const cropLeft = Math.max(0, bounds.left - padding);
+  const cropTop = Math.max(0, bounds.top - padding);
+  const cropped = document.createElement("canvas");
+
+  cropped.width = Math.min(work.width, bounds.right + padding + 1) - cropLeft;
+  cropped.height = Math.min(work.height, bounds.bottom + padding + 1) - cropTop;
+  cropped.getContext("2d")!.drawImage(work, -cropLeft, -cropTop);
+
+  let fit = Math.min(
+    1,
+    MAX_STAMP_SIDE / cropped.width,
+    MAX_STAMP_SIDE / cropped.height,
+  );
+  let dataUrl = toPngDataUrl(cropped, fit);
+
+  while (dataUrlBytes(dataUrl) > MAX_DRAWN_SIGNATURE_BYTES && fit > 0.1) {
+    fit *= 0.75;
+    dataUrl = toPngDataUrl(cropped, fit);
+  }
+
+  if (dataUrlBytes(dataUrl) > MAX_DRAWN_SIGNATURE_BYTES) {
+    throw new SignatureImageError(
+      "This image is too detailed. Crop it to the stamp.",
     );
   }
 

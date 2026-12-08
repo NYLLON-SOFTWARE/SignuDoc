@@ -56,6 +56,7 @@ test("interactive non-signature fields may be optional", () => {
       required: false,
       type: "radio" as const,
     },
+    { ...placement, required: false, type: "stamp" as const },
   ]) {
     assert.equal(
       fieldPlacementSchema.safeParse(candidate).success,
@@ -228,4 +229,34 @@ test("the boxes of a checkbox group agree on their signer and their rule", () =>
     accepts(Array.from({ length: 21 }, (_, index) => box({ y: index / 30 }))),
     false,
   );
+});
+
+test("a stamp is submitted as an image, and only as one", () => {
+  const image =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+
+  assert.equal(
+    signingFieldSubmissionSchema.safeParse({
+      fieldId: "stamp-1",
+      imageDataUrl: image,
+      type: "stamp",
+    }).success,
+    true,
+  );
+
+  for (const candidate of [
+    { fieldId: "stamp-1", type: "stamp" },
+    { fieldId: "stamp-1", type: "stamp", value: "ACME Ltd" },
+    {
+      fieldId: "stamp-1",
+      imageDataUrl: `data:image/png;base64,${"A".repeat(400 * 1024)}`,
+      type: "stamp",
+    },
+  ]) {
+    assert.equal(
+      signingFieldSubmissionSchema.safeParse(candidate).success,
+      false,
+      JSON.stringify(candidate).slice(0, 80),
+    );
+  }
 });

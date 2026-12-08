@@ -6,8 +6,11 @@ import type pg from "pg";
 
 import { openTestDatabase } from "./db/test-database.ts";
 import {
+  readAccountImage,
   readSignature,
+  removeAccountImage,
   removeSignature,
+  saveAccountImage,
   saveSignature,
 } from "./saved-signature.ts";
 
@@ -49,8 +52,24 @@ test("a saved signature is read back, replaced and removed by account", async ()
   assert.equal(await readSignature(userId, database), null);
 });
 
-test("a saved signature goes with its account", async () => {
+test("a saved stamp is kept apart from the saved signature", async () => {
+  await saveSignature(userId, PNG, database, 1);
+  assert.equal(await readAccountImage("stamp", userId, database), null);
+
+  await saveAccountImage("stamp", userId, PNG, database, 2);
+  assert.equal(await readAccountImage("stamp", userId, database), PNG);
+
+  await removeAccountImage("stamp", userId, database);
+  assert.equal(await readAccountImage("stamp", userId, database), null);
+  assert.equal(await readSignature(userId, database), PNG);
+
+  await removeSignature(userId, database);
+});
+
+test("a saved signature and stamp go with their account", async () => {
   await saveSignature(userId, PNG, database, 3);
+  await saveAccountImage("stamp", userId, PNG, database, 3);
   await database.query(`delete from public."user" where id = $1`, [userId]);
   assert.equal(await readSignature(userId, database), null);
+  assert.equal(await readAccountImage("stamp", userId, database), null);
 });

@@ -6,14 +6,51 @@ import { ShellButton } from "@/components/shared/form-shell";
 import {
   SignatureImageError,
   signatureImageFromFile,
+  stampImageFromFile,
 } from "@/lib/signature-image";
+
+type SavedImageKind = "signature" | "stamp";
+
+const PANEL_TEXT: Record<
+  SavedImageKind,
+  { description: string; title: string }
+> = {
+  signature: {
+    description:
+      "Upload a photo or scan of your signature, dark ink on light paper. It is offered when you sign a document sent to your account's address while signed in.",
+    title: "Signature",
+  },
+  stamp: {
+    description:
+      "Upload a photo or scan of your stamp or seal. Its white background is removed and its colors are kept. It is offered for stamp fields when you sign a document sent to your account's address while signed in.",
+    title: "Stamp",
+  },
+};
 
 export function SavedSignaturePanel({
   initialSignature,
 }: {
   initialSignature: string | null;
 }) {
-  const [signature, setSignature] = useState(initialSignature);
+  return <SavedImagePanel initialImage={initialSignature} kind="signature" />;
+}
+
+export function SavedStampPanel({
+  initialStamp,
+}: {
+  initialStamp: string | null;
+}) {
+  return <SavedImagePanel initialImage={initialStamp} kind="stamp" />;
+}
+
+function SavedImagePanel({
+  initialImage,
+  kind,
+}: {
+  initialImage: string | null;
+  kind: SavedImageKind;
+}) {
+  const [signature, setSignature] = useState(initialImage);
   const [error, setError] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
 
@@ -26,8 +63,11 @@ export function SavedSignaturePanel({
     setIsBusy(true);
 
     try {
-      const imageDataUrl = await signatureImageFromFile(file);
-      const response = await fetch("/api/account/signature", {
+      const imageDataUrl =
+        kind === "stamp"
+          ? await stampImageFromFile(file)
+          : await signatureImageFromFile(file);
+      const response = await fetch(`/api/account/${kind}`, {
         body: JSON.stringify({ imageDataUrl }),
         headers: { "Content-Type": "application/json" },
         method: "PUT",
@@ -38,7 +78,7 @@ export function SavedSignaturePanel({
           error?: string;
         } | null;
 
-        setError(payload?.error ?? "We couldn't save your signature.");
+        setError(payload?.error ?? `We couldn't save your ${kind}.`);
         return;
       }
 
@@ -47,7 +87,7 @@ export function SavedSignaturePanel({
       setError(
         uploadError instanceof SignatureImageError
           ? uploadError.message
-          : "We couldn't save your signature.",
+          : `We couldn't save your ${kind}.`,
       );
     } finally {
       setIsBusy(false);
@@ -58,7 +98,7 @@ export function SavedSignaturePanel({
     setError(null);
     setIsBusy(true);
 
-    const response = await fetch("/api/account/signature", {
+    const response = await fetch(`/api/account/${kind}`, {
       method: "DELETE",
     }).catch(() => null);
 
@@ -67,25 +107,23 @@ export function SavedSignaturePanel({
     if (response?.ok) {
       setSignature(null);
     } else {
-      setError("We couldn't remove your signature.");
+      setError(`We couldn't remove your ${kind}.`);
     }
   }
 
   return (
     <section className="panel space-y-5 p-6 sm:p-8">
       <h2 className="text-xl font-extrabold tracking-[-0.02em] text-(--fg)">
-        Signature
+        {PANEL_TEXT[kind].title}
       </h2>
       <p className="max-w-2xl text-sm leading-6 text-(--secondary)">
-        Upload a photo or scan of your signature, dark ink on light paper. It is
-        offered when you sign a document sent to your account&apos;s address
-        while signed in.
+        {PANEL_TEXT[kind].description}
       </p>
       {signature ? (
         <div className="flex h-[140px] max-w-md items-center justify-center rounded-xl border border-(--border-strong) bg-white p-4">
           {/* eslint-disable-next-line @next/next/no-img-element -- a data URL */}
           <img
-            alt="Your saved signature"
+            alt={`Your saved ${kind}`}
             className="max-h-full max-w-full object-contain"
             src={signature}
           />
@@ -93,7 +131,7 @@ export function SavedSignaturePanel({
       ) : null}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <label className="block">
-          <span className="sr-only">Choose a signature image</span>
+          <span className="sr-only">Choose a {kind} image</span>
           <input
             accept="image/png,image/jpeg,image/webp"
             className="block w-full text-sm text-(--secondary) file:mr-3 file:rounded-lg file:border-0 file:bg-(--surface-strong) file:px-3 file:py-2 file:text-sm file:font-semibold"

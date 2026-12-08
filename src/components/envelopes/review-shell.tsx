@@ -55,6 +55,7 @@ type ReviewFieldSummaryLabel =
   | "Initials"
   | "Name"
   | "Signature"
+  | "Stamp"
   | "Text";
 
 type ReviewSigner = {

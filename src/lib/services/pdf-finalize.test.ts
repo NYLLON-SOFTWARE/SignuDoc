@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { PDFDocument } from "pdf-lib";
+import { PDFDict, PDFDocument, PDFName, PDFRawStream } from "pdf-lib";
 
 import type { AuditEventRecord, EnvelopeRecord } from "../schemas/envelope.ts";
 import type { FieldRecord } from "../schemas/field.ts";
@@ -2133,4 +2133,77 @@ test("a Part 11 signature touched directly above and below places its manifestat
   assert.ok(joined.includes(`Signed by ${longName}`), joined);
   assert.ok(joined.includes("2026-11-22 14:30:00 UTC"), joined);
   assert.ok(joined.includes("Meaning: Review"), joined);
+});
+
+test("a stamp is drawn as an image in its box, and an empty one is not", async () => {
+  const fixture = await makeFixture();
+  const source = await PDFDocument.create();
+
+  source.addPage([612, 792]);
+
+  const sourcePdf = await source.save();
+  const stampPng = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+    "base64",
+  );
+  const storageService = {
+    getObject: async (key: string) =>
+      key === "stamps/one.png"
+        ? { body: stampPng, contentLength: stampPng.byteLength }
+        : {
+            body: sourcePdf,
+            contentLength: sourcePdf.byteLength,
+            contentType: "application/pdf",
+          },
+  } as unknown as StorageService;
+  const stamp: FieldRecord = {
+    createdAt: 1_800_000_000,
+    envelopeId: fixture.envelope.id,
+    height: 0.1,
+    id: "stamp-1",
+    imageKey: "stamps/one.png",
+    page: 1,
+    required: false,
+    signerId: "signer-1",
+    submittedAt: 1_800_000_000,
+    type: "stamp",
+    updatedAt: 1_800_000_000,
+    width: 0.16,
+    x: 0.6,
+    y: 0.7,
+  };
+  const imagesOnPage = async (fields: FieldRecord[]) => {
+    const pdfBytes = await renderFinalizedEnvelopePdf(
+      {
+        auditEvents: fixture.auditEvents,
+        completedAt: fixture.envelope.completedAt!,
+        envelope: { ...fixture.envelope, sourcePdfHash: sha256Hex(sourcePdf) },
+        fields,
+        pages: [LETTER_PAGE],
+        signers: fixture.signers,
+        sourcePdfKey: fixture.envelope.sourcePdfKey,
+      },
+      { seal: saveUnsealed, storageService },
+    );
+    const document = await PDFDocument.load(pdfBytes);
+    const xObjects = document
+      .getPage(0)
+      .node.Resources()
+      ?.lookupMaybe(PDFName.of("XObject"), PDFDict);
+
+    return (xObjects?.keys() ?? []).filter((name) => {
+      const object = xObjects!.lookup(name);
+
+      return (
+        object instanceof PDFRawStream &&
+        object.dict.get(PDFName.of("Subtype")) === PDFName.of("Image")
+      );
+    }).length;
+  };
+
+  assert.equal(await imagesOnPage([stamp]), 1);
+  assert.equal(
+    await imagesOnPage([{ ...stamp, imageKey: null, submittedAt: null }]),
+    0,
+  );
 });

@@ -365,6 +365,18 @@ const drawnSignatureSubmissionSchema = z.object({
     ),
 });
 
+// A stamp is an image the signer uploads or keeps in their account, sent the
+// same way as an uploaded signature.
+const stampSubmissionSchema = z.object({
+  fieldId: idSchema,
+  type: z.literal("stamp"),
+  imageDataUrl: z
+    .string()
+    .trim()
+    .min(1)
+    .max(MAX_DRAWN_SIGNATURE_DATA_URL_LENGTH, "The stamp image is too large."),
+});
+
 const textSubmissionSchema = z.object({
   fieldId: idSchema,
   type: z.literal("text"),
@@ -400,6 +412,7 @@ const radioSubmissionSchema = z.object({
 export const signingFieldSubmissionSchema = z.union([
   typedSignatureSubmissionSchema,
   drawnSignatureSubmissionSchema,
+  stampSubmissionSchema,
   textSubmissionSchema,
   checkboxSubmissionSchema,
   numberSubmissionSchema,
@@ -411,6 +424,8 @@ export const signingSubmissionSchema = z.object({
   clientTimezoneOffsetMinutes: z.number().int().min(-840).max(840),
   fields: z.array(signingFieldSubmissionSchema),
   rememberSignatureFieldId: idSchema.optional(),
+  /** The stamp field whose image the signer chose to keep in their account. */
+  rememberStampFieldId: idSchema.optional(),
   // Part 11 envelopes: both parts of the signer's electronic signature,
   // given again for this signature (21 CFR 11.200(a)), and their confirmation
   // of what it means.

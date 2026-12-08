@@ -62,6 +62,7 @@ export const fieldTypes = [
   "number",
   "dropdown",
   "radio",
+  "stamp",
 ] as const;
 
 /**

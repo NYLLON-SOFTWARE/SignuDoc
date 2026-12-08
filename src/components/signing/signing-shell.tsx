@@ -24,6 +24,8 @@ type SigningShellProps = {
   initialState?: SigningUnavailableState;
   record?: SigningPayload;
   savedSignature?: string | null;
+  /** The signed-in account's saved stamp, offered for stamp fields. */
+  savedStamp?: string | null;
   /** Set when the signer came back from a signing provider without signing. */
   signatureProblem?: ProviderSignatureProblem | null;
   canRememberSignature?: boolean;
@@ -71,6 +73,7 @@ export function SigningShell({
   initialState,
   record,
   savedSignature = null,
+  savedStamp = null,
   signatureProblem,
   canRememberSignature = false,
   token,
@@ -82,6 +85,7 @@ export function SigningShell({
         embedOrigin={embedOrigin}
         record={record}
         savedSignature={savedSignature}
+        savedStamp={savedStamp}
         signatureProblem={signatureProblem}
         canRememberSignature={canRememberSignature}
       />

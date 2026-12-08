@@ -829,6 +829,32 @@ async function drawFieldValue(
 
       return;
     }
+    case "stamp": {
+      if (!field.imageKey) {
+        return;
+      }
+
+      // Kept whole and centred in its box, in its own proportions.
+      const image = await getEmbeddedPng(
+        field.imageKey,
+        imageCache,
+        pdfDocument,
+        storageService,
+      );
+      const scaled = image.scaleToFit(
+        Math.max(4, rect.widthPt - padding * 2),
+        Math.max(4, rect.heightPt - padding * 2),
+      );
+
+      page.drawImage(image, {
+        height: scaled.height,
+        width: scaled.width,
+        x: rect.xPt + (rect.widthPt - scaled.width) / 2,
+        y: rect.yPt + (rect.heightPt - scaled.height) / 2,
+      });
+
+      return;
+    }
     case "date":
     case "name":
     case "text":

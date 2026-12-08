@@ -166,7 +166,10 @@ Things to know:
   its top left corner: `"x": 0.1, "y": 0.8` is 10% in from the left and 80%
   down. Types: `signature`, `initials`, `date`, `name` (filled in with the
   signer's name when they sign), `text`, `checkbox`, `number`, `dropdown`
-  (with `options`), `radio` (buttons with one `groupId` are one question).
+  (with `options`), `radio` (buttons with one `groupId` are one question),
+  `stamp` (the signer uploads an image of their stamp or seal, or uses the
+  one saved in their account, and it is placed in the box in its own
+  proportions).
   Checkboxes may share a `groupId` too: the boxes of a group are one question,
   and each of them carries the group's `selectionRule` (`at_least`,
   `at_most`, `exactly` or `all`) and, except for `all`, a `selectionCount`
@@ -177,8 +180,8 @@ Things to know:
   and a rule it can meet before the envelope is sent.
   `required` defaults to `true`. `signature`, `initials`, `date` and `name`
   fields are always required (`"required": false` is refused with 400); only
-  `text`, `checkbox`, `number`, `dropdown` and `radio` fields may be set to
-  `"required": false`. Every signer needs at least one `signature` field
+  `text`, `checkbox`, `number`, `dropdown`, `radio` and `stamp` fields may be
+  set to `"required": false`. Every signer needs at least one `signature` field
   before the envelope is sent. A draft (no `send`) is kept without one, but
   sending it is refused until each signer has one. The API cannot change a
   draft's fields, so add the missing ones in the web app, or delete the draft

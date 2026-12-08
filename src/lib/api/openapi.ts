@@ -285,7 +285,7 @@ export function buildOpenApiDocument(
             required: {
               default: true,
               description:
-                "Whether the signer must complete this field. Always required for signature, initials, date and name fields (false is refused with 400); text, checkbox, number, dropdown and radio fields may set false. Ignored for grouped checkboxes, whose selectionRule decides it.",
+                "Whether the signer must complete this field. Always required for signature, initials, date and name fields (false is refused with 400); text, checkbox, number, dropdown, radio and stamp fields may set false. Ignored for grouped checkboxes, whose selectionRule decides it.",
               type: "boolean",
             },
             selectionCount: {

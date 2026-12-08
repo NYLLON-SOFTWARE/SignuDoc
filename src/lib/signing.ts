@@ -5,6 +5,7 @@ import { type Branding } from "./branding.ts";
 import { removeUnclaimedEnvelopeCertificates } from "./certificate-cleanup.ts";
 import {
   type SignedInAccount,
+  saveAccountImage,
   saveSignature,
   savedSignatureAccountForSigner,
 } from "./saved-signature.ts";
@@ -1049,6 +1050,7 @@ function isFieldSubmissionComplete(
     case "initials":
     case "date":
     case "name":
+    case "stamp":
       return typeof update.submittedAt === "number";
     case "text":
     case "number":
@@ -2644,6 +2646,43 @@ function buildSignerSubmission(
       continue;
     }
 
+    // A stamp is stored like an uploaded signature: an image beside the
+    // document, drawn into it when it is finished.
+    if (field.type === "stamp") {
+      if (submission?.type !== "stamp") {
+        fieldUpdates.set(field.id, {
+          checked: null,
+          fieldId: field.id,
+          imageKey: null,
+          inputMethod: null,
+          submittedAt: null,
+          value: null,
+        });
+        continue;
+      }
+
+      const imageKey = buildSignatureImageKey({
+        envelopeId: context.envelope.id,
+        fieldId: field.id,
+        submissionId,
+        userId: context.envelope.userId,
+      });
+
+      drawnSignatureUploads.push({
+        body: parsePngDataUrl(submission.imageDataUrl),
+        imageKey,
+      });
+      fieldUpdates.set(field.id, {
+        checked: null,
+        fieldId: field.id,
+        imageKey,
+        inputMethod: null,
+        submittedAt,
+        value: null,
+      });
+      continue;
+    }
+
     if (field.type === "date") {
       fieldUpdates.set(field.id, {
         checked: null,
@@ -2812,7 +2851,8 @@ export async function approveSigningForToken(
 /**
  * Kept only for a browser signed in to the account that confirmed the
  * signer's address, never from the link alone, and never when embedded: the
- * framing site holds the link. Never fails the signing.
+ * framing site holds the link. Never fails the signing. The same goes for a
+ * stamp the signer chose to keep.
  */
 async function rememberSignedSignature(
   email: string,
@@ -2823,26 +2863,40 @@ async function rememberSignedSignature(
 ): Promise<void> {
   const userId = savedSignatureAccountForSigner(account, email);
 
-  const field = input.fields.find(
+  if (embedded || !userId) {
+    return;
+  }
+
+  const signatureField = input.fields.find(
     (entry) => entry.fieldId === input.rememberSignatureFieldId,
   );
 
   if (
-    embedded ||
-    !userId ||
-    !field ||
-    field.type !== "signature" ||
-    !("inputMethod" in field) ||
-    field.inputMethod !== "drawn"
+    signatureField?.type === "signature" &&
+    "inputMethod" in signatureField &&
+    signatureField.inputMethod === "drawn"
   ) {
-    return;
+    await saveSignature(userId, signatureField.imageDataUrl, database).catch(
+      (error: unknown) => {
+        console.error("Failed to keep the signer's signature:", error);
+      },
+    );
   }
 
-  await saveSignature(userId, field.imageDataUrl, database).catch(
-    (error: unknown) => {
-      console.error("Failed to keep the signer's signature:", error);
-    },
+  const stampField = input.fields.find(
+    (entry) => entry.fieldId === input.rememberStampFieldId,
   );
+
+  if (stampField?.type === "stamp") {
+    await saveAccountImage(
+      "stamp",
+      userId,
+      stampField.imageDataUrl,
+      database,
+    ).catch((error: unknown) => {
+      console.error("Failed to keep the signer's stamp:", error);
+    });
+  }
 }
 
 async function submitSigningOnce(

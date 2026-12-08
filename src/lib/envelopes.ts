@@ -338,7 +338,8 @@ function shouldCountFieldForSignerSummary(
     field.type === "name" ||
     field.type === "text" ||
     field.type === "number" ||
-    field.type === "dropdown"
+    field.type === "dropdown" ||
+    field.type === "stamp"
   ) {
     return true;
   }
@@ -394,6 +395,7 @@ type ReviewFieldSummary =
   | "Number"
   | "Radio group"
   | "Signature"
+  | "Stamp"
   | "Text";
 
 export type ReviewSignerSummary = {
@@ -608,6 +610,7 @@ const FIELD_TYPE_SUMMARY_LABELS: Record<
   number: "Number",
   radio: "Radio group",
   signature: "Signature",
+  stamp: "Stamp",
   text: "Text",
 };
 
@@ -620,6 +623,7 @@ const FIELD_TYPE_SORT_ORDER: Record<FieldRecord["type"], number> = {
   number: 5,
   radio: 8,
   signature: 0,
+  stamp: 9,
   text: 4,
 };
 

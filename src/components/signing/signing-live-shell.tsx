@@ -75,6 +75,7 @@ import { getInitials } from "@/lib/initials";
 import {
   SignatureImageError,
   signatureImageFromFile,
+  stampImageFromFile,
 } from "@/lib/signature-image";
 import { truncateToWholeCharacters } from "@/lib/text-truncate";
 import { postToEmbedParent } from "./embed-parent-message";
@@ -83,7 +84,10 @@ const typedSignatureFont = typedSignatureFontFamily;
 
 type SignatureEntry = {
   imageDataUrl?: string | null;
-  /** Where an image came from; all of them are submitted as drawn. */
+  /**
+   * Where an image came from; a signature's are all submitted as drawn, and
+   * a stamp is always an image.
+   */
   imageSource?: "drawn" | "saved" | "uploaded";
   inputMethod: "drawn" | "typed";
   remember?: boolean;
@@ -93,7 +97,7 @@ type SignatureEntry = {
 type SignatureModalState = {
   fieldId: string;
   mode: SignatureMode;
-  type: "initials" | "signature";
+  type: "initials" | "signature" | "stamp";
 };
 
 type ReusableSignatureEntries = Record<
@@ -175,6 +179,8 @@ function getCanvasFieldLabel(
       return "Choose";
     case "radio":
       return "Option";
+    case "stamp":
+      return "Stamp";
     default:
       return "Field";
   }
@@ -183,7 +189,11 @@ function getCanvasFieldLabel(
 function getSignatureFieldType(
   field: Pick<SigningCurrentField, "type">,
 ): SignatureModalState["type"] | null {
-  if (field.type === "initials" || field.type === "signature") {
+  if (
+    field.type === "initials" ||
+    field.type === "signature" ||
+    field.type === "stamp"
+  ) {
     return field.type;
   }
 
@@ -216,6 +226,8 @@ function getFieldLabel(
       return "Choose one";
     case "radio":
       return "Option";
+    case "stamp":
+      return "Add your stamp";
     default:
       return "Field";
   }
@@ -345,13 +357,19 @@ function getSummaryLabel(field: SigningCurrentField) {
       return "Dropdown";
     case "radio":
       return "Choice";
+    case "stamp":
+      return "Stamp";
     default:
       return "Field";
   }
 }
 
 function isActionSummaryField(field: SigningCurrentField) {
-  if (field.type === "signature" || field.type === "initials") {
+  if (
+    field.type === "signature" ||
+    field.type === "initials" ||
+    field.type === "stamp"
+  ) {
     return true;
   }
 
@@ -391,6 +409,14 @@ function getCompletionValue(
 ) {
   if (field.type === "signature" || field.type === "initials") {
     return signatureValues[field.id]?.value ?? "Tap to sign";
+  }
+
+  if (field.type === "stamp") {
+    return signatureValues[field.id]?.imageDataUrl
+      ? "Stamp added"
+      : field.required
+        ? "Tap to add your stamp"
+        : "Optional";
   }
 
   if (field.type === "name") {
@@ -448,6 +474,10 @@ function isFieldComplete(
 ) {
   if (field.type === "signature" || field.type === "initials") {
     return Boolean(signatureValues[field.id]?.value);
+  }
+
+  if (field.type === "stamp") {
+    return !field.required || Boolean(signatureValues[field.id]?.imageDataUrl);
   }
 
   if (field.type === "number" && hasInvalidNumber(field, textValues)) {
@@ -539,6 +569,16 @@ function buildSigningSubmissionPayload(
       continue;
     }
 
+    if (field.type === "stamp") {
+      const imageDataUrl = signatureValues[field.id]?.imageDataUrl;
+
+      if (imageDataUrl) {
+        fields.push({ fieldId: field.id, imageDataUrl, type: "stamp" });
+      }
+
+      continue;
+    }
+
     if (
       field.type === "text" ||
       field.type === "number" ||
@@ -566,17 +606,21 @@ function buildSigningSubmissionPayload(
     }
   }
 
-  const remembered = record.currentSignerFields.find(
-    (field) =>
-      field.type === "signature" &&
-      signatureValues[field.id]?.remember &&
-      signatureValues[field.id]?.imageDataUrl,
-  );
+  const rememberedOfType = (type: "signature" | "stamp") =>
+    record.currentSignerFields.find(
+      (field) =>
+        field.type === type &&
+        signatureValues[field.id]?.remember &&
+        signatureValues[field.id]?.imageDataUrl,
+    );
+  const remembered = rememberedOfType("signature");
+  const rememberedStamp = rememberedOfType("stamp");
 
   return {
     clientTimezoneOffsetMinutes: new Date().getTimezoneOffset(),
     fields,
     ...(remembered ? { rememberSignatureFieldId: remembered.id } : {}),
+    ...(rememberedStamp ? { rememberStampFieldId: rememberedStamp.id } : {}),
   };
 }
 
@@ -608,6 +652,7 @@ export function SigningLiveShell({
   embedOrigin = null,
   record,
   savedSignature: initialSavedSignature = null,
+  savedStamp = null,
   signatureProblem = null,
   canRememberSignature = false,
 }: {
@@ -615,6 +660,8 @@ export function SigningLiveShell({
   embedOrigin?: string | null;
   record: SigningPayload;
   savedSignature?: string | null;
+  /** The signed-in account's saved stamp, offered for stamp fields. */
+  savedStamp?: string | null;
   signatureProblem?: ProviderSignatureProblem | null;
   canRememberSignature?: boolean;
 }) {
@@ -672,6 +719,7 @@ export function SigningLiveShell({
     useState<ReusableSignatureEntries>({
       initials: null,
       signature: null,
+      stamp: null,
     });
   const [signatureModal, setSignatureModal] =
     useState<SignatureModalState | null>(null);
@@ -935,6 +983,39 @@ export function SigningLiveShell({
     setZoomLevel(nextZoomLevel);
   }
 
+  function applySignatureEntry(
+    fieldId: string,
+    type: SignatureModalState["type"],
+    entry: SignatureEntry,
+  ) {
+    const fieldTypes = new Map(
+      record.currentSignerFields.map((field) => [field.id, field.type]),
+    );
+
+    setReusableSignatureEntries((current) => ({
+      ...current,
+      [type]: entry,
+    }));
+    setSignatureValues((current) => ({
+      // One signature and one stamp are kept per document: the one last
+      // chosen to save, so ticking Save here clears it on the other fields
+      // of the same kind.
+      ...(entry.remember
+        ? Object.fromEntries(
+            Object.entries(current).map(([id, value]) => [
+              id,
+              value.remember && fieldTypes.get(id) === type
+                ? { ...value, remember: false }
+                : value,
+            ]),
+          )
+        : current),
+      [fieldId]: entry,
+    }));
+    setSubmitError(null);
+    setSignatureModal(null);
+  }
+
   function handleSignatureFieldClick(field: SigningCurrentField) {
     const fieldType = getSignatureFieldType(field);
 
@@ -961,7 +1042,13 @@ export function SigningLiveShell({
       fieldId: field.id,
       mode:
         entryMode(existingFieldEntry ?? reusableEntry) ??
-        (savedSignature && fieldType === "signature" ? "saved" : "typed"),
+        (fieldType === "stamp"
+          ? savedStamp
+            ? "saved"
+            : "uploaded"
+          : savedSignature && fieldType === "signature"
+            ? "saved"
+            : "typed"),
       type: fieldType,
     });
   }
@@ -1598,7 +1685,45 @@ export function SigningLiveShell({
 
       <PublicLegalFooter />
 
-      {signatureModal ? (
+      {signatureModal?.type === "stamp" ? (
+        <StampModal
+          canRememberStamp={canRememberSignature}
+          existingEntry={
+            signatureValues[signatureModal.fieldId] ??
+            reusableSignatureEntries.stamp ??
+            undefined
+          }
+          mode={signatureModal.mode === "saved" ? "saved" : "uploaded"}
+          onApply={(entry) =>
+            applySignatureEntry(signatureModal.fieldId, "stamp", entry)
+          }
+          onClose={() => setSignatureModal(null)}
+          onModeChange={(mode) =>
+            setSignatureModal((current) =>
+              current ? { ...current, mode } : null,
+            )
+          }
+          // An optional stamp the signer added can be taken off again.
+          onRemove={
+            signatureValues[signatureModal.fieldId] &&
+            !record.currentSignerFields.find(
+              (field) => field.id === signatureModal.fieldId,
+            )?.required
+              ? () => {
+                  setSignatureValues((current) => {
+                    const next = { ...current };
+
+                    delete next[signatureModal.fieldId];
+
+                    return next;
+                  });
+                  setSignatureModal(null);
+                }
+              : undefined
+          }
+          savedStamp={savedStamp}
+        />
+      ) : signatureModal ? (
         <SignatureModal
           existingEntry={
             signatureValues[signatureModal.fieldId] ??
@@ -1607,27 +1732,13 @@ export function SigningLiveShell({
           }
           drawnSignatureVersion={drawnSignatureVersion}
           fieldType={signatureModal.type}
-          onApply={(entry) => {
-            setReusableSignatureEntries((current) => ({
-              ...current,
-              [signatureModal.type]: entry,
-            }));
-            setSignatureValues((current) => ({
-              // One signature is kept per document: the one last chosen to
-              // save, so ticking Save here clears it on the other fields.
-              ...(entry.remember
-                ? Object.fromEntries(
-                    Object.entries(current).map(([id, value]) => [
-                      id,
-                      value.remember ? { ...value, remember: false } : value,
-                    ]),
-                  )
-                : current),
-              [signatureModal.fieldId]: entry,
-            }));
-            setSubmitError(null);
-            setSignatureModal(null);
-          }}
+          onApply={(entry) =>
+            applySignatureEntry(
+              signatureModal.fieldId,
+              signatureModal.type,
+              entry,
+            )
+          }
           onClearDrawnSignature={() =>
             setDrawnSignatureVersion((current) => current + 1)
           }
@@ -1966,7 +2077,11 @@ function CurrentSignerField({
   const frame = getFieldFrame(field);
   const showInlineLabel = shouldShowInlineFieldLabel(field);
 
-  if (field.type === "signature" || field.type === "initials") {
+  if (
+    field.type === "signature" ||
+    field.type === "initials" ||
+    field.type === "stamp"
+  ) {
     return (
       <button
         aria-label={getSummaryLabel(field)}
@@ -1985,7 +2100,7 @@ function CurrentSignerField({
           signatureEntry.imageDataUrl ? (
             <span className="relative block h-full w-full">
               <Image
-                alt={`${field.type === "initials" ? "Initials" : "Signature"} preview`}
+                alt={`${getSummaryLabel(field)} preview`}
                 className="object-contain p-1"
                 fill
                 src={signatureEntry.imageDataUrl}
@@ -2248,7 +2363,9 @@ function VisibleFieldStamp({ field }: { field: SigningVisibleField }) {
   }
 
   if (
-    (field.type === "signature" || field.type === "initials") &&
+    (field.type === "signature" ||
+      field.type === "initials" ||
+      field.type === "stamp") &&
     field.imageDataUrl
   ) {
     return (
@@ -2598,6 +2715,187 @@ function SignatureModal({
         </ShellButton>
         <ShellButton disabled={!canApply} onClick={handleApply}>
           {fieldType === "initials" ? "Apply initials" : "Apply signature"}
+        </ShellButton>
+      </div>
+    </DialogFrame>
+  );
+}
+
+function StampModal({
+  canRememberStamp,
+  existingEntry,
+  mode,
+  onApply,
+  onClose,
+  onModeChange,
+  onRemove,
+  savedStamp,
+}: {
+  canRememberStamp: boolean;
+  existingEntry?: SignatureEntry;
+  mode: "saved" | "uploaded";
+  onApply: (entry: SignatureEntry) => void;
+  onClose: () => void;
+  onModeChange: (mode: SignatureMode) => void;
+  /** Set for an optional stamp already added: clears it. */
+  onRemove?: () => void;
+  savedStamp: string | null;
+}) {
+  const [uploadedStampDataUrl, setUploadedStampDataUrl] = useState<
+    string | null
+  >(
+    entryMode(existingEntry) === "uploaded"
+      ? (existingEntry?.imageDataUrl ?? null)
+      : null,
+  );
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [rememberStamp, setRememberStamp] = useState(
+    existingEntry?.remember ?? false,
+  );
+  const [isConverting, setIsConverting] = useState(false);
+  // Only the latest file chosen may become the stamp.
+  const uploadRequestRef = useRef(0);
+  const activeMode = mode === "saved" && savedStamp ? "saved" : "uploaded";
+  const imageForMode =
+    activeMode === "saved" ? savedStamp : uploadedStampDataUrl;
+  const canRemember = canRememberStamp && activeMode === "uploaded";
+
+  async function handleUpload(file: File | undefined) {
+    if (!file) {
+      return;
+    }
+
+    const request = ++uploadRequestRef.current;
+
+    setUploadError(null);
+    setUploadedStampDataUrl(null);
+    setIsConverting(true);
+
+    try {
+      const dataUrl = await stampImageFromFile(file);
+
+      if (request === uploadRequestRef.current) {
+        setUploadedStampDataUrl(dataUrl);
+      }
+    } catch (error) {
+      if (request === uploadRequestRef.current) {
+        setUploadError(
+          error instanceof SignatureImageError
+            ? error.message
+            : "We couldn't read this image. Choose another file.",
+        );
+      }
+    } finally {
+      if (request === uploadRequestRef.current) {
+        setIsConverting(false);
+      }
+    }
+  }
+
+  function handleApply() {
+    if (!imageForMode) {
+      return;
+    }
+
+    onApply({
+      imageDataUrl: imageForMode,
+      imageSource: activeMode,
+      inputMethod: "drawn",
+      remember: canRemember && rememberStamp,
+      value: "Stamp added",
+    });
+  }
+
+  return (
+    <DialogFrame
+      description="Upload a photo or scan of your stamp or seal. It is placed on the document in this field."
+      title="Add your stamp"
+      onClose={onClose}
+    >
+      <SignatureModeTabs
+        mode={activeMode}
+        onModeChange={(nextMode) => {
+          setUploadError(null);
+          onModeChange(nextMode);
+        }}
+        primitives={signatureModeTabsPrimitives}
+        savedPanel={
+          savedStamp ? (
+            <>
+              <div className="flex h-[220px] items-center justify-center rounded-xl border-2 border-dashed border-(--border-strong) bg-white p-4">
+                {/* eslint-disable-next-line @next/next/no-img-element -- a data URL from this page */}
+                <img
+                  alt="Your saved stamp"
+                  className="max-h-full max-w-full object-contain"
+                  src={savedStamp}
+                />
+              </div>
+              <p className="text-xs text-(--tertiary)">
+                The stamp kept in your account.
+              </p>
+            </>
+          ) : undefined
+        }
+        uploadedPanel={
+          <>
+            <div className="flex h-[220px] items-center justify-center rounded-xl border-2 border-dashed border-(--border-strong) bg-white p-4">
+              {uploadedStampDataUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element -- a data URL made in this browser
+                <img
+                  alt="Uploaded stamp"
+                  className="max-h-full max-w-full object-contain"
+                  src={uploadedStampDataUrl}
+                />
+              ) : (
+                <p className="text-center text-sm text-(--tertiary)">
+                  A PNG or JPEG of your stamp. Its white background is removed.
+                </p>
+              )}
+            </div>
+            <label className="block">
+              <span className="sr-only">Choose a stamp image</span>
+              <input
+                accept="image/png,image/jpeg,image/webp"
+                className="block w-full text-sm text-(--secondary) file:mr-3 file:rounded-lg file:border-0 file:bg-(--surface-strong) file:px-3 file:py-2 file:text-sm file:font-semibold"
+                onChange={(event) => void handleUpload(event.target.files?.[0])}
+                type="file"
+              />
+            </label>
+          </>
+        }
+      />
+
+      {canRemember ? (
+        <label className="flex items-center gap-2 text-sm text-(--secondary)">
+          <input
+            checked={rememberStamp}
+            onChange={(event) => setRememberStamp(event.target.checked)}
+            type="checkbox"
+          />
+          Save this stamp to my account
+        </label>
+      ) : null}
+
+      {uploadError ? (
+        <p className="notice notice-warning" role="alert">
+          {uploadError}
+        </p>
+      ) : null}
+
+      <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+        {onRemove ? (
+          <ShellButton onClick={onRemove} variant="ghost">
+            Remove stamp
+          </ShellButton>
+        ) : null}
+        <ShellButton onClick={onClose} variant="secondary">
+          Cancel
+        </ShellButton>
+        <ShellButton
+          disabled={isConverting || !imageForMode}
+          onClick={handleApply}
+        >
+          Apply stamp
         </ShellButton>
       </div>
     </DialogFrame>

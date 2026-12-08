@@ -8,6 +8,23 @@ release says when it does.
 
 ## [Unreleased]
 
+### Sending and signing
+
+- A new Stamp field. The sender places it and resizes it like any other
+  field, and may make it optional. The signer uploads a PNG or JPEG of their
+  stamp or seal: the page removes its white background, keeps its colors, and
+  the finished PDF shows it whole and centered in the box. The API takes
+  `stamp` as a field type. (Issue #342 by @azheartbeats.)
+- A signed-in account can keep one stamp, like its signature: in Settings,
+  Stamp, or by ticking "Save this stamp to my account" while signing a
+  document sent to the account's confirmed address. It is offered again only
+  on signing pages opened while signed in to that account, never from a
+  signing link alone and never on an embedded page, and it is deleted with
+  the account.
+
+This adds one database migration, `20261208120000_stamp_fields.sql`: it
+allows the `stamp` field type and adds the `saved_stamps` table.
+
 ## [0.9.9] - 2026-12-08
 
 Thai works from end to end, senders can group checkboxes with a rule, signers

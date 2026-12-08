@@ -5,6 +5,7 @@ import { getDb } from "@/lib/db/connection";
 import { getAuthSession } from "@/lib/auth/server";
 import { isEmbeddedEnvelope } from "@/lib/embedding";
 import {
+  readAccountImage,
   readSignature,
   savedSignatureAccountForSigner,
 } from "@/lib/saved-signature";
@@ -91,6 +92,12 @@ export default async function SignPage({
     canRememberSignature && signatureAccount
       ? await readSignature(signatureAccount).catch(() => null)
       : null;
+  const savedStamp =
+    canRememberSignature &&
+    signatureAccount &&
+    record?.currentSignerFields.some((field) => field.type === "stamp")
+      ? await readAccountImage("stamp", signatureAccount).catch(() => null)
+      : null;
 
   return (
     <SigningShell
@@ -98,6 +105,7 @@ export default async function SignPage({
       key={token}
       record={record ?? undefined}
       savedSignature={savedSignature}
+      savedStamp={savedStamp}
       signatureProblem={signatureProblem}
       canRememberSignature={canRememberSignature}
       token={token}

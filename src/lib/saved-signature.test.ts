@@ -6,7 +6,7 @@ import {
   parseSignatureDataUrl,
   savedSignatureAccountForSigner,
 } from "./saved-signature.ts";
-import { clearPaper } from "./signature-image.ts";
+import { clearPaper, clearStampBackground } from "./signature-image.ts";
 
 const ONE_PIXEL_PNG =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
@@ -44,10 +44,7 @@ test("a saved signature is offered only to the signed-in owner of the address", 
   assert.equal(savedSignatureAccountForSigner(user, " ana@example.com "), "u1");
   // The link alone, someone else's account, or an unconfirmed address.
   assert.equal(savedSignatureAccountForSigner(null, "ana@example.com"), null);
-  assert.equal(
-    savedSignatureAccountForSigner(user, "bo@example.com"),
-    null,
-  );
+  assert.equal(savedSignatureAccountForSigner(user, "bo@example.com"), null);
   assert.equal(
     savedSignatureAccountForSigner(
       { ...user, emailVerified: false },
@@ -77,6 +74,40 @@ test("paper turns transparent and the ink's bounds are found", () => {
 test("an image without ink has no bounds", () => {
   assert.equal(
     clearPaper(new Uint8ClampedArray([250, 250, 250, 255]), 1, 1),
+    null,
+  );
+});
+
+test("a stamp's refusals name the stamp", () => {
+  assert.throws(
+    () => parseSignatureDataUrl("", "stamp"),
+    /The stamp must be a PNG image/,
+  );
+});
+
+test("a stamp keeps its colors and loses only its white background", () => {
+  // White paper, a red stamp, a pale grey edge and a pale blue ink.
+  const pixels = new Uint8ClampedArray([
+    255, 255, 255, 255, 200, 20, 30, 255, 220, 220, 220, 255, 180, 200, 250,
+    255,
+  ]);
+
+  assert.deepEqual(clearStampBackground(pixels, 4, 1), {
+    bottom: 0,
+    left: 1,
+    right: 3,
+    top: 0,
+  });
+  // The white is cleared, the colors are kept as they are.
+  assert.equal(pixels[3], 0);
+  assert.deepEqual([...pixels.slice(4, 8)], [200, 20, 30, 255]);
+  assert.equal(pixels[11], 128);
+  assert.deepEqual([...pixels.slice(12, 16)], [180, 200, 250, 255]);
+});
+
+test("an all-white image has no stamp", () => {
+  assert.equal(
+    clearStampBackground(new Uint8ClampedArray([250, 250, 250, 255]), 1, 1),
     null,
   );
 });

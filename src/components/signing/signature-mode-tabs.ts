@@ -18,13 +18,14 @@ export type SignatureModeTabsPrimitives = {
 };
 
 export type SignatureModeTabsProps = {
-  drawnPanel: ReactNode;
+  drawnPanel?: ReactNode;
   mode: SignatureMode;
   onModeChange: (mode: SignatureMode) => void;
   primitives?: SignatureModeTabsPrimitives;
-  // The Upload and Saved tabs are shown only when their panel is given.
+  // Each tab is shown only when its panel is given: a stamp has no Type or
+  // Draw tab, and Upload and Saved depend on the page.
   savedPanel?: ReactNode;
-  typedPanel: ReactNode;
+  typedPanel?: ReactNode;
   uploadedPanel?: ReactNode;
 };
 
@@ -54,20 +55,25 @@ export function SignatureModeTabs({
   typedPanel,
   uploadedPanel,
 }: SignatureModeTabsProps) {
-  const panels: Panel[] = [
-    {
+  const panels: Panel[] = [];
+
+  if (typedPanel !== undefined) {
+    panels.push({
       className: "min-w-0 space-y-4",
       label: "Type",
       node: typedPanel,
       value: "typed",
-    },
-    {
+    });
+  }
+
+  if (drawnPanel !== undefined) {
+    panels.push({
       className: "well min-w-0 p-3",
       label: "Draw",
       node: drawnPanel,
       value: "drawn",
-    },
-  ];
+    });
+  }
 
   if (uploadedPanel !== undefined) {
     panels.push({
