@@ -1,0 +1,26 @@
+{
+  "name": "signudoc",
+  "description": "Agent skills marketplace for SignuDoc",
+  "owner": {
+    "name": "Nyllon Software",
+    "url": "https://github.com/NYLLON-SOFTWARE"
+  },
+  "plugins": [
+    {
+      "name": "signudoc",
+      "displayName": "SignuDoc",
+      "source": "./",
+      "description": "Deploy SignuDoc, integrate its API and webhooks, and develop the app locally.",
+      "category": "productivity",
+      "keywords": [
+        "signudoc",
+        "e-signature",
+        "pdf",
+        "api",
+        "webhooks",
+        "vercel",
+        "agent-skills"
+      ]
+    }
+  ]
+}

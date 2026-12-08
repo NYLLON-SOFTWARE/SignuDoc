@@ -260,6 +260,30 @@ For FDA 21 CFR Part 11 records, an administrator can turn on **Part 11 mode** un
 
 Your install carries your organization's name, and your organization is responsible for how it is used: linking your own terms and privacy policy, keeping the support address pointed at a mailbox someone reads, choosing how long documents are kept, and answering signers' data requests. [Your responsibilities](docs/self-hosting.md#your-responsibilities) has the details.
 
+## Agent skills
+
+This repository ships an agent-agnostic skills marketplace at
+[`.agents/plugins/marketplace.json`](.agents/plugins/marketplace.json). The
+bundled skills cover deploying an install, calling `/api/v1` (including
+webhooks and embedded signing), and developing the app locally. Any agent that
+reads that marketplace can install the `signudoc` plugin; Codex and Claude Code
+manifests live under `.codex-plugin/` and `.claude-plugin/`.
+
+```sh
+# Codex
+codex plugin marketplace add NYLLON-SOFTWARE/SignuDoc
+codex plugin add signudoc@signudoc
+
+# Claude Code
+claude plugin marketplace add NYLLON-SOFTWARE/SignuDoc
+claude plugin install signudoc@signudoc
+```
+
+Or copy the folders under [`skills/`](skills/) into your agent's skills
+directory. Copied skills link to the upstream guides under
+[`docs/`](https://github.com/NYLLON-SOFTWARE/SignuDoc/tree/main/docs) on
+`NYLLON-SOFTWARE/SignuDoc`, so they stay usable without a full checkout.
+
 ## Learn more
 
 - [Self-hosting guide](docs/self-hosting.md): deploying, first-run setup, what it costs, your own domain, updates, sign-in security and single sign-on, the EU, the seal, cleanup, rate limits, bot protection and every optional setting.
