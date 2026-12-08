@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { DEFAULT_BRAND_COLOR } from "../brand-color.ts";
+import { contrastRatio, DEFAULT_BRAND_COLOR } from "../brand-color.ts";
 import { type Branding } from "../branding.ts";
 import {
+  PAGE_BACKGROUND,
+  SECONDARY,
   buildEmailLayout,
   emailButton,
   emailDocumentBox,
@@ -70,6 +72,23 @@ test("a light brand color is darkened so the button's white text stays readable"
 
   assert.doesNotMatch(button, /#f5c518/);
   assert.match(button, /color:#ffffff/);
+});
+
+test("the button keeps its padding in Outlook, which ignores it on links", () => {
+  assert.match(
+    emailButton("https://x.test", "Go", branding),
+    /<td [^>]*style="[^"]*mso-padding-alt:13px 24px;/,
+  );
+});
+
+test("the footer's small text is readable on the page behind it", () => {
+  const html = buildEmailLayout(
+    { content: "", footerLines: ["Sent using SignuDoc."], logoSource: null },
+    branding,
+  );
+
+  assert.match(html, new RegExp(`font-size:12px;[^"]*color:${SECONDARY};`));
+  assert.ok(contrastRatio(SECONDARY, PAGE_BACKGROUND) >= 4.5);
 });
 
 test("addresses, labels and titles are escaped", () => {

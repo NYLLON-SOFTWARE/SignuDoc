@@ -22,9 +22,13 @@ import { escapeHtml } from "../utils/html.ts";
 const PAGE = "#f3f4f8";
 const PAPER = "#ffffff";
 const INK = "#1c1d2b";
-const SECONDARY = "#575a6e";
-const TERTIARY = "#6e7183";
-const PLACEHOLDER = "#8b8ea0";
+/**
+ * Text and links in the footer, which sits on PAGE in small type. Of the
+ * app's grays this is the palest that is still readable there (WCAG AA,
+ * 4.5:1); email-layout.test.ts checks it.
+ */
+export const SECONDARY = "#575a6e";
+export const PAGE_BACKGROUND = PAGE;
 
 /** No web fonts: few email programs load them. */
 export const EMAIL_FONT_STACK =
@@ -57,7 +61,9 @@ export function emailButton(
 
   return [
     '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:24px 0;">',
-    `<tr><td bgcolor="${accent}" style="background:${accent};border-radius:8px;">`,
+    // mso-padding-alt is read by Outlook alone, which ignores the link's
+    // padding; everyone else uses the link's and so does not get it twice.
+    `<tr><td bgcolor="${accent}" style="background:${accent};border-radius:8px;mso-padding-alt:13px 24px;">`,
     `<a href="${escapeHtml(href)}" style="display:inline-block;padding:13px 24px;font-family:${EMAIL_FONT_STACK};font-size:15px;font-weight:600;line-height:20px;color:#ffffff;text-decoration:none;border-radius:8px;">${escapeHtml(label)}</a>`,
     "</td></tr></table>",
   ].join("");
@@ -98,7 +104,7 @@ export function emailDocumentBox(
 
 /** The muted style for links in the footer under the card. */
 export function emailFooterLinkStyle(): string {
-  return `color:${TERTIARY};`;
+  return `color:${SECONDARY};`;
 }
 
 type EmailLayoutInput = {
@@ -133,7 +139,7 @@ export function buildEmailLayout(
   const footer = footerLines.length
     ? [
         `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:${String(CARD_WIDTH)}px;">`,
-        `<tr><td align="center" style="padding:20px 16px 0;font-family:${EMAIL_FONT_STACK};font-size:12px;line-height:19px;color:${PLACEHOLDER};text-align:center;">`,
+        `<tr><td align="center" style="padding:20px 16px 0;font-family:${EMAIL_FONT_STACK};font-size:12px;line-height:19px;color:${SECONDARY};text-align:center;">`,
         footerLines.join("<br />"),
         "</td></tr></table>",
       ].join("")
