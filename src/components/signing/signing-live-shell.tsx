@@ -1439,9 +1439,9 @@ export function SigningLiveShell({
                 onPointerMove={handleDocumentPanMove}
                 onPointerUp={endDocumentPan}
                 onFocusCapture={(event: ReactFocusEvent<HTMLDivElement>) => {
-                  const field = (event.target as HTMLElement).closest<HTMLElement>(
-                    "[data-signing-field-id]",
-                  );
+                  const field = (
+                    event.target as HTMLElement
+                  ).closest<HTMLElement>("[data-signing-field-id]");
                   const fieldId = field?.dataset.signingFieldId;
                   if (fieldId) rememberFocusedField(fieldId);
                 }}
