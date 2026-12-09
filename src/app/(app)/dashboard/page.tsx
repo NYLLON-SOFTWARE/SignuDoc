@@ -14,10 +14,8 @@ import {
   listTeamEnvelopesForUser,
   type DashboardEnvelopePage,
 } from "@/lib/envelopes";
-import {
-  listIncomingForUser,
-  type IncomingDocument,
-} from "@/lib/incoming-signing";
+import { dashboardViewsFor, incomingBadge } from "@/lib/dashboard-views";
+import { listIncoming, type IncomingDocument } from "@/lib/incoming-signing";
 import { listTeamsForUser } from "@/lib/teams";
 
 /** Envelopes on one page of the dashboard. */
@@ -59,10 +57,6 @@ function buildDashboardHref({
   return query ? `/dashboard?${query}` : "/dashboard";
 }
 
-function readyCount(documents: readonly IncomingDocument[]): number {
-  return documents.filter((document) => document.state === "ready").length;
-}
-
 export default async function DashboardPage({
   searchParams,
 }: DashboardPageProps) {
@@ -84,29 +78,34 @@ export default async function DashboardPage({
   let view: DashboardView = "mine";
   // Envelopes sent to this person, only for a verified email address.
   let incoming: IncomingDocument[] = [];
+  // More were waiting than the list holds.
+  let incomingTruncated = false;
 
   try {
     if (session) {
-      const [isAdmin, teams, incomingDocuments] = await Promise.all([
+      const emailVerified = session.user.emailVerified === true;
+      const [isAdmin, teams, incomingList] = await Promise.all([
         isAdminUser(session.user.id, database),
         listTeamsForUser(session.user.id, database),
-        listIncomingForUser(
+        listIncoming(
           {
             email: session.user.email,
-            emailVerified: session.user.emailVerified === true,
+            emailVerified,
             userId: session.user.id,
           },
           database,
         ),
       ]);
 
-      incoming = incomingDocuments;
-      views = [
-        "mine",
-        ...(incoming.length > 0 ? (["incoming"] as const) : []),
-        ...(teams.length > 0 ? (["team"] as const) : []),
-        ...(isAdmin ? (["all"] as const) : []),
-      ];
+      incoming = incomingList.documents;
+      incomingTruncated = incomingList.truncated;
+      views = dashboardViewsFor({
+        emailVerified,
+        hasIncoming: incoming.length > 0,
+        isAdmin,
+        onTeam: teams.length > 0,
+        requestedView,
+      });
       view = views.includes(requestedView) ? requestedView : "mine";
     }
 
@@ -134,15 +133,18 @@ export default async function DashboardPage({
     initialState = "error";
   }
 
+  const badge = incomingBadge(incoming, incomingTruncated);
+
   if (session && view === "incoming" && initialState !== "error") {
     return (
       <div className="space-y-5">
         <DashboardDocumentsHeader
-          incomingCount={readyCount(incoming)}
+          incomingCount={badge.ready}
+          incomingCountIsFloor={badge.more}
           view={view}
           views={views}
         />
-        <IncomingPanel documents={incoming} />
+        <IncomingPanel documents={incoming} truncated={incomingTruncated} />
       </div>
     );
   }
@@ -163,7 +165,8 @@ export default async function DashboardPage({
           ? buildDashboardHref({ page: page + 1, search, view })
           : undefined,
       }}
-      incomingCount={readyCount(incoming)}
+      incomingCount={badge.ready}
+      incomingCountIsFloor={badge.more}
       view={views.length > 1 ? view : undefined}
       views={views}
     />

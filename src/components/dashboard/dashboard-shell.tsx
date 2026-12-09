@@ -20,6 +20,8 @@ import { ShellButton } from "@/components/shared/form-shell";
 type DashboardShellProps = {
   /** Incoming documents ready for this person, shown on their tab. */
   incomingCount?: number;
+  /** The count is a floor: the list was cut short. */
+  incomingCountIsFloor?: boolean;
   envelopes?: readonly DashboardEnvelopeListItem[];
   /** The search the page was loaded with, run on the server. */
   initialSearch?: string;
@@ -34,6 +36,7 @@ type DashboardShellProps = {
 export function DashboardShell({
   envelopes: providedEnvelopes,
   incomingCount,
+  incomingCountIsFloor,
   initialSearch = "",
   initialState = "default",
   pagination,
@@ -93,6 +96,7 @@ export function DashboardShell({
     <div className="space-y-5">
       <DashboardDocumentsHeader
         incomingCount={incomingCount}
+        incomingCountIsFloor={incomingCountIsFloor}
         view={view}
         views={views}
       />

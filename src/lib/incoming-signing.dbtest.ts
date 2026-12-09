@@ -8,6 +8,7 @@ import { openTestDatabase } from "./db/test-database.ts";
 import {
   IncomingSigningError,
   issueIncomingSigningLink,
+  listIncoming,
   listIncomingForUser,
   type IncomingViewer,
 } from "./incoming-signing.ts";
@@ -390,6 +391,56 @@ test("history is kept per document when several are ready at once", async () => 
     items.map((item) => item.approvals.map((a) => a.name)).sort(),
     [[], ["One Signer"]],
   );
+});
+
+test("a list cut short says so, with ready documents first", async () => {
+  const viewer = viewerAt();
+
+  // Two ready, one waiting behind someone else.
+  await createEnvelope([{ email: viewer.email, step: 1, status: "notified" }]);
+  await createEnvelope([{ email: viewer.email, step: 1, status: "notified" }]);
+  await createEnvelope([
+    { email: `a-${randomUUID()}@x.test`, step: 1, status: "notified" },
+    { email: viewer.email, step: 2, status: "pending" },
+  ]);
+
+  const cut = await listIncoming(viewer, database, { limit: 2 });
+
+  assert.equal(cut.documents.length, 2);
+  assert.equal(cut.truncated, true);
+  // Ready ones come first, so what is left out is the waiting one.
+  assert.deepEqual(
+    cut.documents.map((document) => document.state),
+    ["ready", "ready"],
+  );
+
+  const whole = await listIncoming(viewer, database, { limit: 3 });
+
+  assert.equal(whole.documents.length, 3);
+  assert.equal(whole.truncated, false);
+
+  // The plain list is the same documents, as before.
+  assert.equal((await listIncomingForUser(viewer, database)).length, 3);
+});
+
+test("a list of exactly the limit is not cut short, and an unverified account gets nothing", async () => {
+  const viewer = viewerAt();
+
+  await createEnvelope([{ email: viewer.email, step: 1, status: "notified" }]);
+  await createEnvelope([{ email: viewer.email, step: 1, status: "notified" }]);
+
+  const exact = await listIncoming(viewer, database, { limit: 2 });
+
+  assert.equal(exact.documents.length, 2);
+  assert.equal(exact.truncated, false);
+
+  const unverified = await listIncoming(
+    { ...viewer, emailVerified: false },
+    database,
+    { limit: 1 },
+  );
+
+  assert.deepEqual(unverified, { documents: [], truncated: false });
 });
 
 test("signers of the same step are not counted as earlier", async () => {

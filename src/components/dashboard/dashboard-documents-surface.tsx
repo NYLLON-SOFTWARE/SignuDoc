@@ -96,6 +96,8 @@ const statusPillClasses: Record<EnvelopeStatus, string> = {
 type DashboardDocumentsHeaderProps = {
   /** How many incoming documents are ready for this person to act on. */
   incomingCount?: number;
+  /** More than that many may be ready: the list was cut short. */
+  incomingCountIsFloor?: boolean;
   interactive?: boolean;
   /** Shown when there is more than one view to choose from. */
   view?: DashboardView;
@@ -135,6 +137,7 @@ type ErrorBannerProps = {
 
 export function DashboardDocumentsHeader({
   incomingCount = 0,
+  incomingCountIsFloor = false,
   interactive = true,
   view,
   views = [],
@@ -192,10 +195,11 @@ export function DashboardDocumentsHeader({
               {viewLabels[option]}
               {option === "incoming" && incomingCount > 0 ? (
                 <span
-                  aria-label={`${String(incomingCount)} ready for you`}
+                  aria-label={`${String(incomingCount)}${incomingCountIsFloor ? " or more" : ""} ready for you`}
                   className="pill pill-accent ml-2"
                 >
                   {incomingCount}
+                  {incomingCountIsFloor ? "+" : ""}
                 </span>
               ) : null}
             </Link>

@@ -134,20 +134,31 @@ export function toIncomingDocument(
   };
 }
 
+/** The incoming documents one list shows, and whether more were left out. */
+export type IncomingList = {
+  documents: IncomingDocument[];
+  /** More than the limit were waiting; the oldest of them are not shown. */
+  truncated: boolean;
+};
+
 /**
  * The envelopes waiting on this person: ones where they can act now first,
  * then ones still waiting for an earlier signer. Nothing for an account
- * whose email address is not verified.
+ * whose email address is not verified. When more than `limit` are waiting,
+ * the first `limit` are returned and `truncated` says so, so the page can
+ * tell the person instead of cutting the list off silently.
  */
-export async function listIncomingForUser(
+export async function listIncoming(
   viewer: IncomingViewer,
   database: DbExecutor = getDb(),
-  now: number = Math.floor(Date.now() / 1000),
-): Promise<IncomingDocument[]> {
+  options: { limit?: number; now?: number } = {},
+): Promise<IncomingList> {
   const email = normalizeIncomingEmail(viewer.email);
+  const limit = Math.max(1, options.limit ?? MAX_INCOMING_DOCUMENTS);
+  const now = options.now ?? Math.floor(Date.now() / 1000);
 
   if (viewer.emailVerified !== true || !email) {
-    return [];
+    return { documents: [], truncated: false };
   }
 
   const rows = await queryMany<IncomingRow>(
@@ -193,19 +204,32 @@ export async function listIncomingForUser(
         (s.status = 'notified') DESC,
         COALESCE(s.last_notified_at, s.turn_started_at, e.sent_at) DESC NULLS LAST,
         s.id
-      LIMIT ${String(MAX_INCOMING_DOCUMENTS)}
+      LIMIT $3
     `,
-    [email, now],
+    // One more than shown, to know whether anything was left out.
+    [email, now, limit + 1],
   );
-
+  const shown = rows.slice(0, limit);
   const approvals = await listApprovalsForReady(
     database,
-    rows.filter((row) => row.status === "notified").map((row) => row.signerId),
+    shown.filter((row) => row.status === "notified").map((row) => row.signerId),
   );
 
-  return rows.map((row) =>
-    toIncomingDocument(row, approvals.get(row.signerId) ?? []),
-  );
+  return {
+    documents: shown.map((row) =>
+      toIncomingDocument(row, approvals.get(row.signerId) ?? []),
+    ),
+    truncated: rows.length > limit,
+  };
+}
+
+/** The same list, without the note on whether it was cut short. */
+export async function listIncomingForUser(
+  viewer: IncomingViewer,
+  database: DbExecutor = getDb(),
+  now: number = Math.floor(Date.now() / 1000),
+): Promise<IncomingDocument[]> {
+  return (await listIncoming(viewer, database, { now })).documents;
 }
 
 /**

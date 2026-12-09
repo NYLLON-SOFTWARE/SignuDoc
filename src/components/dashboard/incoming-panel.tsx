@@ -42,8 +42,11 @@ function describeWaiting(count: number): string {
 
 export function IncomingPanel({
   documents,
+  truncated = false,
 }: {
   documents: readonly IncomingDocument[];
+  /** More were waiting than the list holds. */
+  truncated?: boolean;
 }) {
   if (documents.length === 0) {
     return (
@@ -71,6 +74,13 @@ export function IncomingPanel({
           </li>
         ))}
       </ul>
+      {truncated ? (
+        <p className="mt-3 text-[0.8125rem] text-(--secondary)" role="status">
+          Showing the first {documents.length} documents. More are waiting for
+          you but are not listed here; use the links in your emails for the
+          rest.
+        </p>
+      ) : null}
     </section>
   );
 }
