@@ -1,5 +1,6 @@
 import { apiError } from "@/lib/api/http";
 import { handleApi } from "@/lib/api/route";
+import { acceptSignedLink } from "@/lib/api/signed-link-auth";
 import { createDownloadResponse } from "@/lib/download-response";
 import { getSenderEnvelopeDownload } from "@/lib/downloads";
 
@@ -11,6 +12,8 @@ const FILE_TYPES = { certificate: "evidence", signed: "signed" } as const;
 // completed, declined or voided).
 export async function GET(request: Request, context: Context) {
   const { file, id } = await context.params;
+
+  await acceptSignedLink(request);
 
   return handleApi(
     request,

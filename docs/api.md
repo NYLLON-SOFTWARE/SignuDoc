@@ -337,13 +337,27 @@ trail records the key that sent them.
 ## MCP
 
 `/api/mcp` serves the API to AI assistants over the Model Context Protocol
-(Streamable HTTP, stateless). It takes the same API keys; a `read` key can
-only use the tools that read. In Claude Code:
+(Streamable HTTP, stateless). An assistant connects in one of two ways:
 
-```sh
-claude mcp add --transport http signudoc https://sign.example.com/api/mcp \
-  --header "Authorization: Bearer sdk_…"
-```
+- **Signing in in the browser (OAuth).** Add the URL alone; the assistant
+  opens SignuDoc, the person signs in and approves it, and it acts as them
+  with what a `write` key can do. Only administrators can approve one, as
+  only they can make API keys. Tokens last an hour and renew themselves.
+  The install must be served over HTTPS.
+
+  ```sh
+  claude mcp add --transport http signudoc https://sign.example.com/api/mcp
+  ```
+
+- **An API key.** A `read` key can only use the tools that read.
+
+  ```sh
+  claude mcp add --transport http signudoc https://sign.example.com/api/mcp \
+    --header "Authorization: Bearer sdk_…"
+  ```
+
+Assistants register themselves (RFC 7591) and find the server from the
+endpoint's 401 (RFC 9728, `/.well-known/oauth-protected-resource/api/mcp`).
 
 The tools: `upload_pdf`, `pdf_text` (the text of an upload with where each
 line is, to choose where fields go), `create_envelope` (fields by anchor or
@@ -352,7 +366,9 @@ by `x` and `y`), `send_envelope`, `list_envelopes`, `get_envelope`,
 `list_templates`, `create_from_template`, `download_file` and `whoami`.
 Each runs the matching endpoint above, with its rules and rate limits.
 `upload_pdf` takes a small PDF as base64, or answers with a `curl` command
-that uploads a local file.
+that uploads a local file. For an assistant signed in with OAuth, that
+command, and the one `download_file` gives for a large file, carries a link
+signed for the person for ten minutes instead of the key.
 
 ## Webhooks
 

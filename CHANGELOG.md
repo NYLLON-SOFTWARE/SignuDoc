@@ -16,7 +16,8 @@ release says when it does.
   changes, and for a hidden tag like `{{sig:client}}` in a generated PDF.
 - An MCP endpoint, `/api/mcp`, lets AI assistants such as Claude upload a
   PDF, see where its text is, create and send envelopes, follow them and
-  download the signed file, with an API key.
+  download the signed file. The assistant signs in in the browser, where
+  an administrator approves it, or uses an API key.
 - `POST /api/v1/uploads` works on every install. Where files are not in
   Vercel Blob, the PDF is sent to `PUT /api/v1/uploads/{id}` with the API key.
 

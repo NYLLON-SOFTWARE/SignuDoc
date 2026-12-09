@@ -1,9 +1,15 @@
 import { MAX_JSON_BODY_BYTES, readBodyWithin } from "@/lib/api/body";
 import { apiError, apiJson, bodyTooLarge } from "@/lib/api/http";
 import { handleApi } from "@/lib/api/route";
+import { signLink } from "@/lib/api/signed-links";
 import { pendingUploadKeyFor } from "@/lib/api/uploads";
 import { authenticateApiKey, readBearerToken } from "@/lib/api-keys";
-import { requireApiKey } from "@/lib/auth/api-key";
+import { actAs, delegatedPrincipal, requireApiKey } from "@/lib/auth/api-key";
+import { protectedResourceMetadataUrl } from "@/lib/auth/mcp-oauth";
+import {
+  authenticateMcpAccessToken,
+  getMcpOAuthServer,
+} from "@/lib/auth/mcp-token";
 import { TOOLS } from "@/lib/mcp/tools";
 import { readPendingUpload } from "@/lib/services/pending-uploads";
 import { extractPdfText, findPdfText } from "@/lib/services/pdf-text";
@@ -24,9 +30,9 @@ import * as uploadById from "../v1/uploads/[id]/route";
 import * as uploads from "../v1/uploads/route";
 
 // MCP over Streamable HTTP, stateless: every POST carries one JSON-RPC
-// message and gets one JSON answer. The bearer key is the API key, and each
-// tool runs the matching /api/v1 handler, so scopes, limits and audit
-// records are the API's own.
+// message and gets one JSON answer. The bearer is an API key or an OAuth
+// access token. Each tool runs the matching /api/v1 handler, so scopes,
+// limits and audit records are the API's own.
 
 const PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const SERVER_INFO = { name: "signudoc", version: "1" };
@@ -67,12 +73,15 @@ export async function POST(request: Request) {
   // the key's limit. A missing or bad key gets requireApiKey's 401, which
   // counts the failed attempt.
   const token = readBearerToken(request.headers);
+  const oauth = token ? await authenticateMcpAccessToken(token) : null;
 
-  if (!token || !(await authenticateApiKey(token))) {
+  if (oauth) {
+    actAs(request, oauth);
+  } else if (!token || !(await authenticateApiKey(token))) {
     const refused = await requireApiKey(request, "read");
 
     if (refused instanceof Response) {
-      return refused;
+      return withOAuthChallenge(refused);
     }
   }
 
@@ -207,13 +216,50 @@ async function forward(
     headers.set("idempotency-key", init.idempotencyKey);
   }
 
+  const principal = delegatedPrincipal(original);
+
+  if (principal) {
+    headers.delete("authorization");
+  }
+
   const request = new Request(new URL(init.path, original.url), {
     body: init.body,
     headers,
     method: init.method,
   });
 
+  if (principal) {
+    actAs(request, principal);
+  }
+
   return handler(request, { params: Promise.resolve(init.params ?? {}) });
+}
+
+// RFC 9728: the resource_metadata pointer is how MCP clients discover OAuth.
+async function withOAuthChallenge(response: Response): Promise<Response> {
+  if (response.status !== 401) {
+    return response;
+  }
+
+  const server = await getMcpOAuthServer();
+
+  if (!server) {
+    return response;
+  }
+
+  const headers = new Headers(response.headers);
+  const metadata = protectedResourceMetadataUrl(server.resource);
+
+  headers.set(
+    "www-authenticate",
+    `Bearer realm="signudoc", resource_metadata="${metadata}"`,
+  );
+
+  return new Response(response.body, {
+    headers,
+    status: response.status,
+    statusText: response.statusText,
+  });
 }
 
 /** A tool result from an API response: its JSON, or its error message. */
@@ -403,8 +449,13 @@ async function callTool(
       if (!bytes || bytes.byteLength > MAX_EMBEDDED_FILE_BYTES) {
         await response.body?.cancel().catch(() => undefined);
 
+        const principal = delegatedPrincipal(request);
+        const curl = principal
+          ? `curl -fsS -o ${file}.pdf "${signLink(new URL(path, request.url), principal.user.id).toString()}"`
+          : `curl -fsS -H "Authorization: Bearer $SIGNUDOC_API_KEY" -o ${file}.pdf "${new URL(path, request.url).toString()}"`;
+
         return text({
-          curl: `curl -fsS -H "Authorization: Bearer $SIGNUDOC_API_KEY" -o ${file}.pdf "${new URL(path, request.url).toString()}"`,
+          curl,
           next: "The file is too large to return here; download it with this command.",
         });
       }

@@ -1,6 +1,8 @@
 import { readBodyWithin } from "@/lib/api/body";
 import { apiError, apiJson, bodyTooLarge } from "@/lib/api/http";
 import { applyAccountLimit, handleApi } from "@/lib/api/route";
+import { acceptSignedLink } from "@/lib/api/signed-link-auth";
+import { checkLink } from "@/lib/api/signed-links";
 import {
   appUploadSecret,
   checkAppUpload,
@@ -16,11 +18,20 @@ export async function PUT(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  await acceptSignedLink(request);
+
   return handleApi(request, "write", "api_upload_failure", async (context) => {
     const { id } = await params;
     const key = pendingUploadKeyFor(context.actor.userId, id);
+    const url = new URL(request.url);
 
-    if (!key || !checkAppUpload(appUploadSecret(), id, new URL(request.url))) {
+    if (
+      !key ||
+      !(
+        checkAppUpload(appUploadSecret(), id, url) ||
+        checkLink(url) === context.actor.userId
+      )
+    ) {
       return apiError(
         404,
         "not_found",
