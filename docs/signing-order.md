@@ -28,6 +28,7 @@ A template keeps each role's step, so roles that signed at the same time still d
 - **Deadline.** One deadline for the whole envelope, as before. Changing it moves the links of everyone whose turn it is. The notice that an envelope expired names everyone it was waiting on.
 - **Decline.** One signer declining ends the envelope for everyone, including the others in the same step, as before.
 - **Void.** Voiding tells everyone whose turn it was.
+- **Incoming documents.** Someone with an account whose email address is verified sees the envelopes sent to that address under **Action required** on the dashboard. Signers whose turn it is have a **Sign now** button (approvers, **Review and approve**); the others are greyed out with how many earlier signers are left, and no names. The button makes a new link for that signer, which replaces the one in the invitation email, and the audit trail records "signing_link_issued". Two signers at the same address are listed separately.
 - **Correcting a signer** works on each waiting signer separately: the corrected person gets a new invitation and the old link stops working.
 - **Certificate and audit trail.** The certificate numbers each signer by their step. When some share a step it says that signers with the same number were asked to sign at the same time. The envelope's audit trail records the step of each signature and decline, and the "sent" event names everyone invited at once.
 

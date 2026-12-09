@@ -14,15 +14,21 @@ import { PageHeader } from "@/components/shared/page-header";
 export type DashboardShellState = "default" | "empty" | "error";
 
 /**
- * Whose envelopes the dashboard lists: one's own, one's teams' too, or, for
- * an administrator, everyone's.
+ * What the dashboard lists: one's own envelopes, one's teams' too, or, for
+ * an administrator, everyone's; or the ones sent to one for action.
  */
-export type DashboardView = "all" | "mine" | "team";
+export type DashboardView = "all" | "incoming" | "mine" | "team";
 
-const dashboardViews: readonly DashboardView[] = ["mine", "team", "all"];
+const dashboardViews: readonly DashboardView[] = [
+  "mine",
+  "incoming",
+  "team",
+  "all",
+];
 
 const viewLabels: Record<DashboardView, string> = {
   all: "Everyone's",
+  incoming: "Action required",
   mine: "Mine",
   team: "My team",
 };
@@ -88,6 +94,8 @@ const statusPillClasses: Record<EnvelopeStatus, string> = {
 };
 
 type DashboardDocumentsHeaderProps = {
+  /** How many incoming documents are ready for this person to act on. */
+  incomingCount?: number;
   interactive?: boolean;
   /** Shown when there is more than one view to choose from. */
   view?: DashboardView;
@@ -126,6 +134,7 @@ type ErrorBannerProps = {
 };
 
 export function DashboardDocumentsHeader({
+  incomingCount = 0,
   interactive = true,
   view,
   views = [],
@@ -156,14 +165,18 @@ export function DashboardDocumentsHeader({
             ? "Every envelope in your organization, whoever sent it."
             : view === "team"
               ? "Your envelopes, and the ones your teammates have sent."
-              : documentsDescription
+              : view === "incoming"
+                ? "Documents sent to you to sign or approve."
+                : documentsDescription
         }
         title={
           view === "all"
             ? "All envelopes"
             : view === "team"
               ? "Team envelopes"
-              : "Documents"
+              : view === "incoming"
+                ? "Action required"
+                : "Documents"
         }
       />
       {view && interactive && views.length > 1 ? (
@@ -177,6 +190,14 @@ export function DashboardDocumentsHeader({
               key={option}
             >
               {viewLabels[option]}
+              {option === "incoming" && incomingCount > 0 ? (
+                <span
+                  aria-label={`${String(incomingCount)} ready for you`}
+                  className="pill pill-accent ml-2"
+                >
+                  {incomingCount}
+                </span>
+              ) : null}
             </Link>
           ))}
         </nav>

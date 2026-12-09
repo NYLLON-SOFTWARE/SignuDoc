@@ -18,6 +18,8 @@ import { DocumentThumbnail } from "@/components/shared/document-thumbnail";
 import { ShellButton } from "@/components/shared/form-shell";
 
 type DashboardShellProps = {
+  /** Incoming documents ready for this person, shown on their tab. */
+  incomingCount?: number;
   envelopes?: readonly DashboardEnvelopeListItem[];
   /** The search the page was loaded with, run on the server. */
   initialSearch?: string;
@@ -31,6 +33,7 @@ type DashboardShellProps = {
 
 export function DashboardShell({
   envelopes: providedEnvelopes,
+  incomingCount,
   initialSearch = "",
   initialState = "default",
   pagination,
@@ -88,7 +91,11 @@ export function DashboardShell({
 
   return (
     <div className="space-y-5">
-      <DashboardDocumentsHeader view={view} views={views} />
+      <DashboardDocumentsHeader
+        incomingCount={incomingCount}
+        view={view}
+        views={views}
+      />
 
       {initialState === "empty" ? (
         view === "all" ? (

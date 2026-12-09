@@ -1,8 +1,10 @@
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 import {
+  DashboardDocumentsHeader,
   parseDashboardView,
   type DashboardView,
 } from "@/components/dashboard/dashboard-documents-surface";
+import { IncomingPanel } from "@/components/dashboard/incoming-panel";
 import { isAdminUser } from "@/lib/auth/admin";
 import { getAuthSession } from "@/lib/auth/server";
 import { getDb } from "@/lib/db/connection";
@@ -12,6 +14,10 @@ import {
   listTeamEnvelopesForUser,
   type DashboardEnvelopePage,
 } from "@/lib/envelopes";
+import {
+  listIncomingForUser,
+  type IncomingDocument,
+} from "@/lib/incoming-signing";
 import { listTeamsForUser } from "@/lib/teams";
 
 /** Envelopes on one page of the dashboard. */
@@ -53,6 +59,10 @@ function buildDashboardHref({
   return query ? `/dashboard?${query}` : "/dashboard";
 }
 
+function readyCount(documents: readonly IncomingDocument[]): number {
+  return documents.filter((document) => document.state === "ready").length;
+}
+
 export default async function DashboardPage({
   searchParams,
 }: DashboardPageProps) {
@@ -72,16 +82,28 @@ export default async function DashboardPage({
   // on a team, and every sent one for an administrator.
   let views: DashboardView[] = ["mine"];
   let view: DashboardView = "mine";
+  // Envelopes sent to this person, only for a verified email address.
+  let incoming: IncomingDocument[] = [];
 
   try {
     if (session) {
-      const [isAdmin, teams] = await Promise.all([
+      const [isAdmin, teams, incomingDocuments] = await Promise.all([
         isAdminUser(session.user.id, database),
         listTeamsForUser(session.user.id, database),
+        listIncomingForUser(
+          {
+            email: session.user.email,
+            emailVerified: session.user.emailVerified === true,
+            userId: session.user.id,
+          },
+          database,
+        ),
       ]);
 
+      incoming = incomingDocuments;
       views = [
         "mine",
+        ...(incoming.length > 0 ? (["incoming"] as const) : []),
         ...(teams.length > 0 ? (["team"] as const) : []),
         ...(isAdmin ? (["all"] as const) : []),
       ];
@@ -94,13 +116,14 @@ export default async function DashboardPage({
       ...(search ? { search } : {}),
     };
 
-    result = !session
-      ? { envelopes: [], hasMore: false }
-      : view === "all"
-        ? await listAllEnvelopesForAdmin(session.user.id, filters, database)
-        : view === "team"
-          ? await listTeamEnvelopesForUser(session.user.id, filters, database)
-          : await listEnvelopesForUser(session.user.id, filters, database);
+    result =
+      !session || view === "incoming"
+        ? { envelopes: [], hasMore: false }
+        : view === "all"
+          ? await listAllEnvelopesForAdmin(session.user.id, filters, database)
+          : view === "team"
+            ? await listTeamEnvelopesForUser(session.user.id, filters, database)
+            : await listEnvelopesForUser(session.user.id, filters, database);
     // Nothing at all yet, as opposed to nothing that matches or nothing
     // on this page.
     initialState =
@@ -109,6 +132,19 @@ export default async function DashboardPage({
         : "default";
   } catch {
     initialState = "error";
+  }
+
+  if (session && view === "incoming" && initialState !== "error") {
+    return (
+      <div className="space-y-5">
+        <DashboardDocumentsHeader
+          incomingCount={readyCount(incoming)}
+          view={view}
+          views={views}
+        />
+        <IncomingPanel documents={incoming} />
+      </div>
+    );
   }
 
   return (
@@ -127,6 +163,7 @@ export default async function DashboardPage({
           ? buildDashboardHref({ page: page + 1, search, view })
           : undefined,
       }}
+      incomingCount={readyCount(incoming)}
       view={views.length > 1 ? view : undefined}
       views={views}
     />
