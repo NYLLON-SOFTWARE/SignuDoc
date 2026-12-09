@@ -109,30 +109,28 @@ export function appUploadSecret(): string {
   return secret;
 }
 
+// The PUT also needs the API key, and stores under that key's account, so
+// the signature only has to vouch for the id and the deadline.
 function signAppUpload(
   secret: string,
-  userId: string,
   uploadId: string,
   expires: number,
 ): string {
   return createHmac("sha256", secret)
-    .update(`api-upload:${userId}:${uploadId}:${String(expires)}`)
+    .update(`api-upload:${uploadId}:${String(expires)}`)
     .digest("base64url");
 }
 
-/** True when the URL's expiry and signature are this account's, and current. */
+/** True when the URL carries this install's signature and has not expired. */
 export function checkAppUpload(
   secret: string,
-  userId: string,
   uploadId: string,
   url: URL,
   now = Date.now(),
 ): boolean {
   const expires = Number(url.searchParams.get("expires"));
   const given = Buffer.from(url.searchParams.get("sig") ?? "");
-  const expected = Buffer.from(
-    signAppUpload(secret, userId, uploadId, expires),
-  );
+  const expected = Buffer.from(signAppUpload(secret, uploadId, expires));
 
   return (
     Number.isSafeInteger(expires) &&
@@ -145,7 +143,6 @@ export function checkAppUpload(
 /** An upload to the app itself, for installs whose storage is not Blob. */
 export function issueAppUpload(
   appUrl: string,
-  userId: string,
   secret: string,
   now = Date.now(),
 ): ApiUpload {
@@ -154,7 +151,7 @@ export function issueAppUpload(
   const url = new URL(`/api/v1/uploads/${uploadId}`, appUrl);
 
   url.searchParams.set("expires", String(expires));
-  url.searchParams.set("sig", signAppUpload(secret, userId, uploadId, expires));
+  url.searchParams.set("sig", signAppUpload(secret, uploadId, expires));
 
   return {
     apiKeyRequired: true,

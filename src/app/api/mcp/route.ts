@@ -2,6 +2,7 @@ import { MAX_JSON_BODY_BYTES, readBodyWithin } from "@/lib/api/body";
 import { apiError, apiJson, bodyTooLarge } from "@/lib/api/http";
 import { handleApi } from "@/lib/api/route";
 import { pendingUploadKeyFor } from "@/lib/api/uploads";
+import { authenticateApiKey, readBearerToken } from "@/lib/api-keys";
 import { requireApiKey } from "@/lib/auth/api-key";
 import { TOOLS } from "@/lib/mcp/tools";
 import { readPendingUpload } from "@/lib/services/pending-uploads";
@@ -62,10 +63,17 @@ const MAX_EMBEDDED_FILE_BYTES = 3 * 1024 * 1024;
 export async function POST(request: Request) {
   // The key is checked before the body is read, so only a key holder can
   // make the install read a large one.
-  const principal = await requireApiKey(request, "read");
+  // Only looked up here: each tool's own handler counts the request against
+  // the key's limit. A missing or bad key gets requireApiKey's 401, which
+  // counts the failed attempt.
+  const token = readBearerToken(request.headers);
 
-  if (principal instanceof Response) {
-    return principal;
+  if (!token || !(await authenticateApiKey(token))) {
+    const refused = await requireApiKey(request, "read");
+
+    if (refused instanceof Response) {
+      return refused;
+    }
   }
 
   const raw = await readBodyWithin(request, MAX_MESSAGE_BYTES);

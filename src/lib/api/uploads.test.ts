@@ -48,31 +48,20 @@ test("an upload id that is not ours does not name a file", () => {
   assert.equal(pendingUploadKeyFor(USER, "not-a-uuid"), null);
 });
 
-test("an upload to the app is signed for one account and expires", () => {
+test("an upload to the app is signed by the install and expires", () => {
   const now = Date.UTC(2026, 11, 9, 12);
-  const upload = issueAppUpload(
-    "https://sign.example.com",
-    USER,
-    "secret",
-    now,
-  );
+  const upload = issueAppUpload("https://sign.example.com", "secret", now);
   const url = new URL(upload.url);
 
   assert.equal(url.pathname, `/api/v1/uploads/${upload.uploadId}`);
   assert.equal(upload.apiKeyRequired, true);
-  assert.equal(checkAppUpload("secret", USER, upload.uploadId, url, now), true);
+  assert.equal(checkAppUpload("secret", upload.uploadId, url, now), true);
   assert.equal(
-    checkAppUpload("secret", "someone-else", upload.uploadId, url, now),
+    checkAppUpload("secret", upload.uploadId, url, now + 11 * 60 * 1000),
     false,
   );
-  assert.equal(
-    checkAppUpload("secret", USER, upload.uploadId, url, now + 11 * 60 * 1000),
-    false,
-  );
-  assert.equal(checkAppUpload("other", USER, upload.uploadId, url, now), false);
+  assert.equal(checkAppUpload("other", upload.uploadId, url, now), false);
+  assert.equal(checkAppUpload("secret", USER, url, now), false);
   url.searchParams.delete("sig");
-  assert.equal(
-    checkAppUpload("secret", USER, upload.uploadId, url, now),
-    false,
-  );
+  assert.equal(checkAppUpload("secret", upload.uploadId, url, now), false);
 });

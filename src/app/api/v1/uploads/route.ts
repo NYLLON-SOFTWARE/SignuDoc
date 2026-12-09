@@ -18,7 +18,6 @@ export async function POST(request: Request) {
       return apiJson(
         issueAppUpload(
           resolveAppUrl() ?? new URL(request.url).origin,
-          context.actor.userId,
           appUploadSecret(),
         ),
         { status: 201 },

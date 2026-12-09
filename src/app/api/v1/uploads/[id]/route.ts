@@ -20,15 +20,7 @@ export async function PUT(
     const { id } = await params;
     const key = pendingUploadKeyFor(context.actor.userId, id);
 
-    if (
-      !key ||
-      !checkAppUpload(
-        appUploadSecret(),
-        context.actor.userId,
-        id,
-        new URL(request.url),
-      )
-    ) {
+    if (!key || !checkAppUpload(appUploadSecret(), id, new URL(request.url))) {
       return apiError(
         404,
         "not_found",
