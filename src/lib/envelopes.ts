@@ -640,6 +640,7 @@ const TIMELINE_TONE_MAP: Record<
   reauthentication_failed: "danger",
   reminded_auto: "neutral",
   signer_corrected: "neutral",
+  signing_link_issued: "neutral",
   reminded_manual: "neutral",
   sent: "neutral",
   signed: "success",
@@ -1955,6 +1956,8 @@ export function buildTimelineDescription(event: AuditEventRecord): string {
       return "Deadline passed before everyone signed";
     case "signer_corrected":
       return describeSignerCorrectedEvent(event.metadata);
+    case "signing_link_issued":
+      return `${targetLabel} opened a new signing link from their account. The link in the invitation email no longer works`;
     default:
       return event.event;
   }

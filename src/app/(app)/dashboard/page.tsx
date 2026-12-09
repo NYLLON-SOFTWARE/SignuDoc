@@ -1,8 +1,10 @@
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 import {
+  DashboardDocumentsHeader,
   parseDashboardView,
   type DashboardView,
 } from "@/components/dashboard/dashboard-documents-surface";
+import { IncomingPanel } from "@/components/dashboard/incoming-panel";
 import { isAdminUser } from "@/lib/auth/admin";
 import { getAuthSession } from "@/lib/auth/server";
 import { getDb } from "@/lib/db/connection";
@@ -12,6 +14,8 @@ import {
   listTeamEnvelopesForUser,
   type DashboardEnvelopePage,
 } from "@/lib/envelopes";
+import { dashboardViewsFor, incomingBadge } from "@/lib/dashboard-views";
+import { listIncoming, type IncomingDocument } from "@/lib/incoming-signing";
 import { listTeamsForUser } from "@/lib/teams";
 
 /** Envelopes on one page of the dashboard. */
@@ -72,19 +76,36 @@ export default async function DashboardPage({
   // on a team, and every sent one for an administrator.
   let views: DashboardView[] = ["mine"];
   let view: DashboardView = "mine";
+  // Envelopes sent to this person, only for a verified email address.
+  let incoming: IncomingDocument[] = [];
+  // More were waiting than the list holds.
+  let incomingTruncated = false;
 
   try {
     if (session) {
-      const [isAdmin, teams] = await Promise.all([
+      const emailVerified = session.user.emailVerified === true;
+      const [isAdmin, teams, incomingList] = await Promise.all([
         isAdminUser(session.user.id, database),
         listTeamsForUser(session.user.id, database),
+        listIncoming(
+          {
+            email: session.user.email,
+            emailVerified,
+            userId: session.user.id,
+          },
+          database,
+        ),
       ]);
 
-      views = [
-        "mine",
-        ...(teams.length > 0 ? (["team"] as const) : []),
-        ...(isAdmin ? (["all"] as const) : []),
-      ];
+      incoming = incomingList.documents;
+      incomingTruncated = incomingList.truncated;
+      views = dashboardViewsFor({
+        emailVerified,
+        hasIncoming: incoming.length > 0,
+        isAdmin,
+        onTeam: teams.length > 0,
+        requestedView,
+      });
       view = views.includes(requestedView) ? requestedView : "mine";
     }
 
@@ -94,13 +115,14 @@ export default async function DashboardPage({
       ...(search ? { search } : {}),
     };
 
-    result = !session
-      ? { envelopes: [], hasMore: false }
-      : view === "all"
-        ? await listAllEnvelopesForAdmin(session.user.id, filters, database)
-        : view === "team"
-          ? await listTeamEnvelopesForUser(session.user.id, filters, database)
-          : await listEnvelopesForUser(session.user.id, filters, database);
+    result =
+      !session || view === "incoming"
+        ? { envelopes: [], hasMore: false }
+        : view === "all"
+          ? await listAllEnvelopesForAdmin(session.user.id, filters, database)
+          : view === "team"
+            ? await listTeamEnvelopesForUser(session.user.id, filters, database)
+            : await listEnvelopesForUser(session.user.id, filters, database);
     // Nothing at all yet, as opposed to nothing that matches or nothing
     // on this page.
     initialState =
@@ -109,6 +131,22 @@ export default async function DashboardPage({
         : "default";
   } catch {
     initialState = "error";
+  }
+
+  const badge = incomingBadge(incoming, incomingTruncated);
+
+  if (session && view === "incoming" && initialState !== "error") {
+    return (
+      <div className="space-y-5">
+        <DashboardDocumentsHeader
+          incomingCount={badge.ready}
+          incomingCountIsFloor={badge.more}
+          view={view}
+          views={views}
+        />
+        <IncomingPanel documents={incoming} truncated={incomingTruncated} />
+      </div>
+    );
   }
 
   return (
@@ -127,6 +165,8 @@ export default async function DashboardPage({
           ? buildDashboardHref({ page: page + 1, search, view })
           : undefined,
       }}
+      incomingCount={badge.ready}
+      incomingCountIsFloor={badge.more}
       view={views.length > 1 ? view : undefined}
       views={views}
     />

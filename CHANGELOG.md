@@ -8,6 +8,27 @@ release says when it does.
 
 ## [Unreleased]
 
+### Added
+
+- An "Action required" view on the dashboard lists the documents sent to the
+  signed-in person (#341): the ones they can sign or approve now, with a
+  **Sign now** or **Review and approve** button, and the ones still waiting
+  on earlier signers, greyed out with how many. It shows only for an account
+  with a verified email address, matches the address exactly (not by domain),
+  lists two signers who share the address separately, and leaves out voided,
+  declined, expired and embedded envelopes. The button opens a new signing
+  link made on the spot and checked again on the server, so the link in the
+  invitation email stops working, as after a reminder, and the envelope's
+  audit trail records "signing_link_issued". The access code, emailed code
+  and identity checks on the signing page are unchanged. Needs a migration.
+  Once it is a signer's turn, the row also lists who of the earlier steps
+  has signed or approved, with the time, behind "Approved by N people" (the
+  same names and times the completion certificate will show; nothing for a
+  row still waiting, and never a later signer or a copy recipient). A
+  deadline within three days gets a "Due today", "Due tomorrow" or "Due in N
+  days" badge, and a note says that opening a document here replaces the
+  link in the invitation email.
+
 ## [0.9.9] - 2026-12-08
 
 Thai works from end to end, senders can group checkboxes with a rule, signers
