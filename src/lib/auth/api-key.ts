@@ -22,9 +22,19 @@ const UNAUTHORIZED_MESSAGE =
 
 // Keyed by Request object, so no incoming header can forge a delegation.
 const delegatedPrincipals = new WeakMap<Request, ApiKeyPrincipal>();
+// Requests an outer request already counted against the key's limit.
+const alreadyCounted = new WeakSet<Request>();
 
-export function actAs(request: Request, principal: ApiKeyPrincipal): Request {
+export function actAs(
+  request: Request,
+  principal: ApiKeyPrincipal,
+  { counted = false }: { counted?: boolean } = {},
+): Request {
   delegatedPrincipals.set(request, principal);
+
+  if (counted) {
+    alreadyCounted.add(request);
+  }
 
   return request;
 }
@@ -66,11 +76,15 @@ export async function requireApiKey(
     return refuseBadKey(request, ipAddress);
   }
 
-  const decision = await consumeRateLimit({
+  const limitInput = {
     key: `api-key:${principal.apiKey.id}`,
     limit: API_KEY_RATE_LIMIT,
     windowMs: API_KEY_RATE_WINDOW_MS,
-  });
+  };
+  // Its headers never reach the client, which saw the outer request's.
+  const decision = alreadyCounted.has(request)
+    ? { allowed: true, count: 0, retryAfterSeconds: 1 }
+    : await consumeRateLimit(limitInput);
   const rateLimit: RateLimitState = {
     limit: API_KEY_RATE_LIMIT,
     remaining: Math.max(0, API_KEY_RATE_LIMIT - decision.count),

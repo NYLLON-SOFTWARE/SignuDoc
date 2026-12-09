@@ -9,7 +9,10 @@ import { createApiKey } from "../api-keys.ts";
 import { replaceDbPoolForTests } from "../db/connection.ts";
 import { openTestDatabase } from "../db/test-database.ts";
 import { clearRateLimit } from "../security/rate-limit.ts";
-import type { requireApiKey as RequireApiKey } from "./api-key.ts";
+import type {
+  actAs as ActAs,
+  requireApiKey as RequireApiKey,
+} from "./api-key.ts";
 
 // The /api/v1 auth path against a real Postgres. Run with `npm run test:db`.
 
@@ -28,12 +31,13 @@ registerHooks({
 let database: pg.Pool;
 let replaced: pg.Pool | null = null;
 let requireApiKey: typeof RequireApiKey;
+let actAs: typeof ActAs;
 const createdUsers: string[] = [];
 
 before(async () => {
   database = await openTestDatabase();
   replaced = replaceDbPoolForTests(database);
-  ({ requireApiKey } = await import("./api-key.ts"));
+  ({ actAs, requireApiKey } = await import("./api-key.ts"));
 });
 
 after(async () => {
@@ -137,4 +141,28 @@ test("a read-only key is let in to read and refused for writing", async () => {
       message: "This key is read-only. Use a key with write access.",
     },
   });
+});
+
+test("a request made on behalf of one already counted is not counted again", async () => {
+  const admin = await createAdmin();
+  const { key } = await createApiKey(
+    admin,
+    { expiresInDays: 30, name: "Assistant", scope: "read" },
+    database,
+  );
+
+  const outer = await requireApiKey(apiRequest(key), "read");
+
+  assert.ok(!(outer instanceof Response));
+  assert.equal(outer.rateLimit.remaining, 599);
+
+  const inner = new Request("https://sign.example.test/api/v1/envelopes");
+
+  actAs(inner, outer, { counted: true });
+  assert.ok(!(await requireApiKey(inner, "read") instanceof Response));
+
+  const next = await requireApiKey(apiRequest(key), "read");
+
+  assert.ok(!(next instanceof Response));
+  assert.equal(next.rateLimit.remaining, 598);
 });

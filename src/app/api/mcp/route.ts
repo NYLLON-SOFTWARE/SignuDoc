@@ -3,7 +3,7 @@ import { apiError, apiJson, bodyTooLarge } from "@/lib/api/http";
 import { handleApi } from "@/lib/api/route";
 import { signLink } from "@/lib/api/signed-links";
 import { pendingUploadKeyFor } from "@/lib/api/uploads";
-import { authenticateApiKey, readBearerToken } from "@/lib/api-keys";
+import { readBearerToken } from "@/lib/api-keys";
 import { actAs, delegatedPrincipal, requireApiKey } from "@/lib/auth/api-key";
 import { protectedResourceMetadataUrl } from "@/lib/auth/mcp-oauth";
 import {
@@ -67,23 +67,22 @@ const MAX_LINES_RETURNED = 2000;
 const MAX_EMBEDDED_FILE_BYTES = 3 * 1024 * 1024;
 
 export async function POST(request: Request) {
-  // The key is checked before the body is read, so only a key holder can
-  // make the install read a large one.
-  // Only looked up here: each tool's own handler counts the request against
-  // the key's limit. A missing or bad key gets requireApiKey's 401, which
-  // counts the failed attempt.
+  // The key is checked and counted before the body is read, so only a key
+  // holder within its limit can make the install read a large one.
   const token = readBearerToken(request.headers);
   const oauth = token ? await authenticateMcpAccessToken(token) : null;
 
   if (oauth) {
     actAs(request, oauth);
-  } else if (!token || !(await authenticateApiKey(token))) {
-    const refused = await requireApiKey(request, "read");
-
-    if (refused instanceof Response) {
-      return withOAuthChallenge(refused);
-    }
   }
+
+  const principal = await requireApiKey(request, "read");
+
+  if (principal instanceof Response) {
+    return withOAuthChallenge(principal);
+  }
+
+  actAs(request, principal, { counted: true });
 
   const raw = await readBodyWithin(request, MAX_MESSAGE_BYTES);
 
@@ -229,7 +228,7 @@ async function forward(
   });
 
   if (principal) {
-    actAs(request, principal);
+    actAs(request, principal, { counted: true });
   }
 
   return handler(request, { params: Promise.resolve(init.params ?? {}) });
