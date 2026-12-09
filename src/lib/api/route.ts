@@ -22,7 +22,7 @@ import {
 } from "../security/request.ts";
 import { DocumentImportError } from "../services/document-import.ts";
 import { PendingUploadError } from "../services/pending-uploads.ts";
-import { AnchorNotFoundError } from "../services/pdf-text.ts";
+import { PdfTextError } from "../services/pdf-text.ts";
 import { TemplateError } from "../templates.ts";
 import { scheduleWebhookDrainIfDue } from "../webhooks/deliver.ts";
 import { describeZodError, type ApiActor } from "./envelopes.ts";
@@ -67,10 +67,7 @@ export function apiErrorFor(error: unknown): Response | null {
     );
   }
 
-  if (
-    error instanceof PendingUploadError ||
-    error instanceof AnchorNotFoundError
-  ) {
+  if (error instanceof PendingUploadError || error instanceof PdfTextError) {
     return apiError(400, "invalid_request", error.message);
   }
 

@@ -7,6 +7,7 @@ import {
   AnchorNotFoundError,
   extractPdfText,
   findPdfText,
+  PdfTextError,
   resolveAnchoredFields,
 } from "./pdf-text.ts";
 
@@ -50,7 +51,9 @@ test("finds text on the shown page, ignoring case and spacing", async () => {
 });
 
 test("groups text into lines", async () => {
-  const [page] = await extractPdfText(await makePdf());
+  const {
+    pages: [page],
+  } = await extractPdfText(await makePdf());
 
   assert.ok(page!.lines.some((line) => line.text === "Page one"));
 });
@@ -134,5 +137,12 @@ test("says which field's anchor is missing", async () => {
       },
     ]),
     /appears 2 time\(s\), not 3/,
+  );
+});
+
+test("a file pdf.js cannot read is a PdfTextError", async () => {
+  await assert.rejects(
+    findPdfText(new TextEncoder().encode("%PDF-1.7 not really"), "x"),
+    PdfTextError,
   );
 });

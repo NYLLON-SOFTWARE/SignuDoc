@@ -9,6 +9,14 @@ import { resolveAppUrl } from "@/lib/utils/env";
 // with the same API key.
 export async function POST(request: Request) {
   return handleApi(request, "write", "api_upload_failure", async (context) => {
+    // The PUT to the app is what is limited there; issuing its URL costs nothing.
+    if (!supportsDirectUploads()) {
+      return apiJson(
+        issueAppUpload(resolveAppUrl() ?? new URL(request.url).origin),
+        { status: 201 },
+      );
+    }
+
     const limited = await applyAccountLimit(context, {
       key: "api-upload",
       limit: 60,
@@ -17,13 +25,6 @@ export async function POST(request: Request) {
 
     if (limited) {
       return limited;
-    }
-
-    if (!supportsDirectUploads()) {
-      return apiJson(
-        issueAppUpload(resolveAppUrl() ?? new URL(request.url).origin),
-        { status: 201 },
-      );
     }
 
     return apiJson(await issueApiUpload(context.actor.userId), { status: 201 });

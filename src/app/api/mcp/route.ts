@@ -1,4 +1,5 @@
-import { apiError, apiJson } from "@/lib/api/http";
+import { MAX_JSON_BODY_BYTES, readBodyWithin } from "@/lib/api/body";
+import { apiError, apiJson, bodyTooLarge } from "@/lib/api/http";
 import { handleApi } from "@/lib/api/route";
 import { pendingUploadKeyFor } from "@/lib/api/uploads";
 import { requireApiKey } from "@/lib/auth/api-key";
@@ -52,11 +53,30 @@ type Handler = (
   context: { params: Promise<Record<string, string>> },
 ) => Promise<Response>;
 
+// A base64 PDF at the upload limit, and the rest of the message.
+const MAX_MESSAGE_BYTES =
+  Math.ceil(MAX_UPLOAD_SIZE_BYTES / 3) * 4 + MAX_JSON_BODY_BYTES;
+const MAX_LINES_RETURNED = 2000;
+
 export async function POST(request: Request) {
+  // The key is checked before the body is read, so only a key holder can
+  // make the install read a large one.
+  const principal = await requireApiKey(request, "read");
+
+  if (principal instanceof Response) {
+    return principal;
+  }
+
+  const raw = await readBodyWithin(request, MAX_MESSAGE_BYTES);
+
+  if (!raw) {
+    return bodyTooLarge();
+  }
+
   let message: RpcMessage;
 
   try {
-    message = (await request.json()) as RpcMessage;
+    message = JSON.parse(new TextDecoder().decode(raw)) as RpcMessage;
   } catch {
     return rpcError(null, -32700, "Parse error");
   }
@@ -69,14 +89,6 @@ export async function POST(request: Request) {
 
   if (message.id === undefined) {
     return new Response(null, { status: 202 });
-  }
-
-  if (message.method !== "tools/call") {
-    const principal = await requireApiKey(request, "read");
-
-    if (principal instanceof Response) {
-      return principal;
-    }
   }
 
   switch (message.method) {
@@ -499,18 +511,32 @@ async function pdfText(
           })),
         });
       } else {
-        const pages = (await extractPdfText(pdf)).filter(
-          (entry) => page === undefined || entry.page === page,
-        );
+        const read = await extractPdfText(pdf);
+        let budget = MAX_LINES_RETURNED;
+        let truncated = read.truncated;
+        const pages = read.pages
+          .filter((entry) => page === undefined || entry.page === page)
+          .map((entry) => {
+            const lines = entry.lines.slice(0, Math.max(budget, 0));
+
+            truncated ||= lines.length < entry.lines.length;
+            budget -= lines.length;
+
+            return {
+              lines: lines.map((line) => ({ text: line.text, ...box(line) })),
+              page: entry.page,
+            };
+          })
+          .filter((entry) => entry.lines.length > 0);
 
         result = text({
-          pages: pages.map((entry) => ({
-            lines: entry.lines.map((line) => ({
-              text: line.text,
-              ...box(line),
-            })),
-            page: entry.page,
-          })),
+          pages,
+          ...(truncated
+            ? {
+                truncated:
+                  "Not every line is listed: ask for one page, or search for the text.",
+              }
+            : {}),
         });
       }
 

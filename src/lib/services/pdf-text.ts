@@ -1,3 +1,6 @@
+import path from "node:path";
+import { Worker } from "node:worker_threads";
+
 // Text of a PDF as a reader shows it, with each piece's box in fractions of
 // the shown page (origin top left, y down), the same units fields use.
 
@@ -24,134 +27,77 @@ type PageText = {
   page: number;
 };
 
-type TextItem = {
-  hasEOL?: boolean;
-  str?: string;
-  transform?: number[];
-  width?: number;
-};
+type ReadResult = { pages: PageText[]; truncated: boolean };
 
-const MAX_PAGES_READ = 200;
-
-async function readPages(pdf: Uint8Array): Promise<PageText[]> {
-  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
-  const document = await pdfjs.getDocument({
-    data: new Uint8Array(pdf),
-    isEvalSupported: false,
-    useSystemFonts: false,
-    verbosity: 0,
-  }).promise;
-
-  try {
-    const pages: PageText[] = [];
-
-    for (
-      let number = 1;
-      number <= Math.min(document.numPages, MAX_PAGES_READ);
-      number += 1
-    ) {
-      const page = await document.getPage(number);
-      const viewport = page.getViewport({ scale: 1 });
-      const content = await page.getTextContent();
-      const glyphs: Glyph[] = [];
-      const lines: PdfTextLine[] = [];
-      let line: { boxes: TextBox[]; text: string; baseline: number } | null =
-        null;
-
-      const closeLine = () => {
-        if (line && line.text.trim()) {
-          lines.push({ ...union(line.boxes), text: line.text.trim() });
-        }
-
-        line = null;
-      };
-
-      for (const item of content.items as TextItem[]) {
-        if (!item.transform || typeof item.str !== "string") {
-          continue;
-        }
-
-        const shown = pdfjs.Util.transform(viewport.transform, item.transform);
-        const fontHeight = Math.hypot(shown[2]!, shown[3]!);
-        const alongLength = Math.hypot(shown[0]!, shown[1]!) || 1;
-        // pdf.js gives the width in page units; the viewport is at scale 1.
-        const widthPt = item.width ?? 0;
-        const origin = { x: shown[4]!, y: shown[5]! };
-        const along = {
-          x: (shown[0]! / alongLength) * widthPt,
-          y: (shown[1]! / alongLength) * widthPt,
-        };
-        const up = { x: shown[2]!, y: shown[3]! };
-        const boxAt = (from: number, to: number): TextBox =>
-          toFractions(
-            [
-              { x: origin.x + along.x * from, y: origin.y + along.y * from },
-              { x: origin.x + along.x * to, y: origin.y + along.y * to },
-            ].flatMap((point) => [
-              point,
-              { x: point.x + up.x, y: point.y + up.y },
-            ]),
-            viewport,
-          );
-        const box = boxAt(0, 1);
-        // Pieces on one line share the distance along the text's up direction.
-        const baseline =
-          (origin.x * up.x + origin.y * up.y) / Math.max(fontHeight, 1e-9);
-
-        if (item.str.length > 0) {
-          if (line && Math.abs(line.baseline - baseline) > fontHeight / 2) {
-            closeLine();
-          }
-
-          line ??= { baseline, boxes: [], text: "" };
-          line.text += item.str;
-          line.boxes.push(box);
-
-          // Characters are spread evenly over the item: pdf.js gives no
-          // per-glyph widths, and anchors only need the phrase's extent.
-          const chars = Array.from(item.str);
-
-          for (const [index, char] of chars.entries()) {
-            if (!/\s/u.test(char)) {
-              glyphs.push({
-                box: boxAt(index / chars.length, (index + 1) / chars.length),
-                char,
-              });
-            }
-          }
-        }
-
-        if (item.hasEOL) {
-          closeLine();
-        }
-      }
-
-      closeLine();
-      pages.push({ glyphs, lines, page: number });
-      page.cleanup();
-    }
-
-    return pages;
-  } finally {
-    await document.destroy();
+/** A PDF whose text could not be read within the limits. */
+export class PdfTextError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "PdfTextError";
   }
 }
 
-function toFractions(
-  points: Array<{ x: number; y: number }>,
-  page: { height: number; width: number },
-): TextBox {
-  const xs = points.map((point) => point.x);
-  const ys = points.map((point) => point.y);
-  const left = Math.min(...xs);
-  const top = Math.min(...ys);
+const WORKER_PATH = path.join(
+  process.cwd(),
+  "src/lib/services/pdf-text-worker.mjs",
+);
+const READ_TIMEOUT_MS = 20_000;
 
-  return {
-    height: (Math.max(...ys) - top) / page.height,
-    width: (Math.max(...xs) - left) / page.width,
-    x: left / page.width,
-    y: top / page.height,
-  };
+/** Reads the PDF in a worker with capped memory and time: the PDF is untrusted. */
+function readPages(pdf: Uint8Array): Promise<ReadResult> {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(WORKER_PATH, {
+      resourceLimits: {
+        maxOldGenerationSizeMb: 512,
+        maxYoungGenerationSizeMb: 64,
+      },
+    });
+    // Sent as a message rather than workerData, which arrives empty under
+    // the Next.js server; the copy's buffer is handed over, not cloned.
+    const copy = new Uint8Array(pdf);
+
+    worker.postMessage(copy, [copy.buffer]);
+    let settled = false;
+    const finish = (outcome: () => void) => {
+      if (!settled) {
+        settled = true;
+        clearTimeout(timer);
+        void worker.terminate();
+        outcome();
+      }
+    };
+    const timer = setTimeout(() => {
+      finish(() =>
+        reject(new PdfTextError("The PDF's text took too long to read.")),
+      );
+    }, READ_TIMEOUT_MS);
+
+    worker.once(
+      "message",
+      (message: { error?: string; result?: ReadResult }) => {
+        if (message.error) {
+          console.warn("pdf.js could not read a PDF's text:", message.error);
+        }
+
+        finish(() =>
+          message.result
+            ? resolve(message.result)
+            : reject(new PdfTextError("The PDF's text could not be read.")),
+        );
+      },
+    );
+    worker.once("error", (error) => {
+      console.warn("The PDF text worker failed:", error);
+      finish(() =>
+        reject(new PdfTextError("The PDF's text could not be read.")),
+      );
+    });
+    worker.once("exit", () => {
+      finish(() =>
+        reject(new PdfTextError("The PDF's text could not be read.")),
+      );
+    });
+  });
 }
 
 function union(boxes: TextBox[]): TextBox {
@@ -169,15 +115,22 @@ function fold(text: string): string[] {
   );
 }
 
-export async function extractPdfText(pdf: Uint8Array): Promise<PdfTextPage[]> {
-  return (await readPages(pdf)).map(({ lines, page }) => ({ lines, page }));
+export async function extractPdfText(
+  pdf: Uint8Array,
+): Promise<{ pages: PdfTextPage[]; truncated: boolean }> {
+  const { pages, truncated } = await readPages(pdf);
+
+  return {
+    pages: pages.map(({ lines, page }) => ({ lines, page })),
+    truncated,
+  };
 }
 
 export type AnchorMatch = TextBox & { page: number };
 
 /** Every place the text appears, page by page; case and spacing are ignored. */
 export function findAnchorMatches(
-  pages: Awaited<ReturnType<typeof readPages>>,
+  pages: PageText[],
   text: string,
   onlyPage?: number,
 ): AnchorMatch[] {
@@ -234,7 +187,7 @@ export type Anchor = {
   text: string;
 };
 
-export class AnchorNotFoundError extends Error {
+export class AnchorNotFoundError extends PdfTextError {
   constructor(message: string) {
     super(message);
     this.name = "AnchorNotFoundError";
@@ -296,7 +249,7 @@ export async function resolveAnchoredFields<
     return fields as Array<F & { page: number; x: number; y: number }>;
   }
 
-  const pages = await readPages(pdf);
+  const { pages } = await readPages(pdf);
 
   return fields.map((field, index) => {
     const anchor = field.anchor;
@@ -326,5 +279,5 @@ export async function findPdfText(
   text: string,
   page?: number,
 ): Promise<AnchorMatch[]> {
-  return findAnchorMatches(await readPages(pdf), text, page);
+  return findAnchorMatches((await readPages(pdf)).pages, text, page);
 }

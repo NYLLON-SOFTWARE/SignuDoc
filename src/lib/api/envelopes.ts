@@ -293,7 +293,6 @@ export async function createEnvelopeForApi(
     onCreated?: (envelopeId: string) => Promise<void>;
   } = {},
 ): Promise<ApiEnvelope> {
-  const fields = await resolveAnchoredFields(sourcePdf.body, input.fields);
   const draft = await createDraftEnvelope(
     actor.userId,
     { sourcePdf, title: input.title },
@@ -302,6 +301,9 @@ export async function createEnvelopeForApi(
   const envelopeId = draft.envelope.id;
 
   try {
+    // After the draft is made, so the PDF has passed the import checks.
+    const fields = await resolveAnchoredFields(sourcePdf.body, input.fields);
+
     for (const [index, field] of fields.entries()) {
       if (field.page > draft.envelope.pageCount) {
         throw new EnvelopeMutationError(
