@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 
 import {
   issueSignedToken,
@@ -11,6 +11,7 @@ import {
   isPendingUploadKey,
 } from "../services/storage-keys.ts";
 import { MAX_UPLOAD_SIZE_BYTES } from "../types/domain.ts";
+import { resolveAuthSecret } from "../utils/env.ts";
 
 // Large PDFs for the API. A request to a Vercel Function is capped at
 // 4.5 MB, so a bigger file goes straight to Vercel Blob: the API hands out a
@@ -98,17 +99,70 @@ export async function issueApiUpload(
   };
 }
 
+export function appUploadSecret(): string {
+  const secret = resolveAuthSecret();
+
+  if (!secret) {
+    throw new Error("No auth secret to sign upload URLs with.");
+  }
+
+  return secret;
+}
+
+function signAppUpload(
+  secret: string,
+  userId: string,
+  uploadId: string,
+  expires: number,
+): string {
+  return createHmac("sha256", secret)
+    .update(`api-upload:${userId}:${uploadId}:${String(expires)}`)
+    .digest("base64url");
+}
+
+/** True when the URL's expiry and signature are this account's, and current. */
+export function checkAppUpload(
+  secret: string,
+  userId: string,
+  uploadId: string,
+  url: URL,
+  now = Date.now(),
+): boolean {
+  const expires = Number(url.searchParams.get("expires"));
+  const given = Buffer.from(url.searchParams.get("sig") ?? "");
+  const expected = Buffer.from(
+    signAppUpload(secret, userId, uploadId, expires),
+  );
+
+  return (
+    Number.isSafeInteger(expires) &&
+    expires * 1000 > now &&
+    given.length === expected.length &&
+    timingSafeEqual(given, expected)
+  );
+}
+
 /** An upload to the app itself, for installs whose storage is not Blob. */
-export function issueAppUpload(appUrl: string, now = Date.now()): ApiUpload {
+export function issueAppUpload(
+  appUrl: string,
+  userId: string,
+  secret: string,
+  now = Date.now(),
+): ApiUpload {
   const uploadId = randomUUID();
+  const expires = Math.floor((now + UPLOAD_URL_LIFETIME_MS) / 1000);
+  const url = new URL(`/api/v1/uploads/${uploadId}`, appUrl);
+
+  url.searchParams.set("expires", String(expires));
+  url.searchParams.set("sig", signAppUpload(secret, userId, uploadId, expires));
 
   return {
     apiKeyRequired: true,
-    expiresAt: new Date(now + UPLOAD_URL_LIFETIME_MS).toISOString(),
+    expiresAt: new Date(expires * 1000).toISOString(),
     headers: { "content-type": "application/pdf" },
     maxBytes: MAX_UPLOAD_SIZE_BYTES,
     method: "PUT",
     uploadId,
-    url: new URL(`/api/v1/uploads/${uploadId}`, appUrl).toString(),
+    url: url.toString(),
   };
 }

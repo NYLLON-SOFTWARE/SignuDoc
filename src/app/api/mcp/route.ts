@@ -57,6 +57,7 @@ type Handler = (
 const MAX_MESSAGE_BYTES =
   Math.ceil(MAX_UPLOAD_SIZE_BYTES / 3) * 4 + MAX_JSON_BODY_BYTES;
 const MAX_LINES_RETURNED = 2000;
+const MAX_EMBEDDED_FILE_BYTES = 3 * 1024 * 1024;
 
 export async function POST(request: Request) {
   // The key is checked before the body is read, so only a key holder can
@@ -275,7 +276,8 @@ async function callTool(
     case "send_envelope":
       return fromApi(
         await forward(request, send.POST as Handler, {
-          ...json(without(args, "id")),
+          ...json(without(args, "id", "idempotencyKey")),
+          idempotencyKey: str(args.idempotencyKey) || undefined,
           method: "POST",
           params: { id: str(args.id) },
           path: `/api/v1/envelopes/${id}/send`,
@@ -381,7 +383,23 @@ async function callTool(
         return fromApi(response);
       }
 
-      const bytes = new Uint8Array(await response.arrayBuffer());
+      const path = `/api/v1/envelopes/${id}/files/${encodeURIComponent(file)}`;
+      const size = Number(response.headers.get("content-length") ?? NaN);
+      const bytes =
+        size > MAX_EMBEDDED_FILE_BYTES
+          ? null
+          : new Uint8Array(await response.arrayBuffer());
+
+      // Base64 in a buffered JSON answer grows by a third; a larger file is
+      // fetched from the file endpoint, which streams it.
+      if (!bytes || bytes.byteLength > MAX_EMBEDDED_FILE_BYTES) {
+        await response.body?.cancel().catch(() => undefined);
+
+        return text({
+          curl: `curl -fsS -H "Authorization: Bearer $SIGNUDOC_API_KEY" -o ${file}.pdf "${new URL(path, request.url).toString()}"`,
+          next: "The file is too large to return here; download it with this command.",
+        });
+      }
 
       return {
         content: [
@@ -390,10 +408,7 @@ async function callTool(
               blob: Buffer.from(bytes).toString("base64"),
               mimeType:
                 response.headers.get("content-type") ?? "application/pdf",
-              uri: new URL(
-                `/api/v1/envelopes/${id}/files/${encodeURIComponent(file)}`,
-                request.url,
-              ).toString(),
+              uri: new URL(path, request.url).toString(),
             },
             type: "resource",
           },
@@ -449,7 +464,7 @@ async function uploadPdf(
         contentType: "application/pdf",
         method: "PUT",
         params: { id: upload.uploadId },
-        path: `/api/v1/uploads/${upload.uploadId}`,
+        path: `${new URL(upload.url).pathname}${new URL(upload.url).search}`,
       })
     : await fetch(upload.url, {
         body,

@@ -1,12 +1,17 @@
 import { readBodyWithin } from "@/lib/api/body";
 import { apiError, apiJson, bodyTooLarge } from "@/lib/api/http";
 import { applyAccountLimit, handleApi } from "@/lib/api/route";
-import { pendingUploadKeyFor } from "@/lib/api/uploads";
+import {
+  appUploadSecret,
+  checkAppUpload,
+  pendingUploadKeyFor,
+} from "@/lib/api/uploads";
 import { createStorageService } from "@/lib/services/storage";
 import { MAX_UPLOAD_SIZE_BYTES } from "@/lib/types/domain";
 
 // Takes the PDF for an uploadId from POST /api/v1/uploads on installs whose
-// storage is not Vercel Blob. The file is checked when the envelope is made.
+// storage is not Vercel Blob, at the signed URL it gave out. The file is
+// checked when the envelope is made.
 export async function PUT(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
@@ -15,8 +20,20 @@ export async function PUT(
     const { id } = await params;
     const key = pendingUploadKeyFor(context.actor.userId, id);
 
-    if (!key) {
-      return apiError(404, "not_found", "Upload not found.");
+    if (
+      !key ||
+      !checkAppUpload(
+        appUploadSecret(),
+        context.actor.userId,
+        id,
+        new URL(request.url),
+      )
+    ) {
+      return apiError(
+        404,
+        "not_found",
+        "Upload not found, or its URL has expired. Ask POST /api/v1/uploads for a new one.",
+      );
     }
 
     const limited = await applyAccountLimit(context, {

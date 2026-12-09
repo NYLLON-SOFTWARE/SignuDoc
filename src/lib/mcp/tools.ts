@@ -227,6 +227,7 @@ export const TOOLS: ToolDefinition[] = [
       properties: {
         ...(sendOptions.properties as object),
         id: id("Envelope id"),
+        idempotencyKey,
       },
       required: ["id", "permittedUseConfirmed"],
       type: "object",
@@ -339,7 +340,7 @@ export const TOOLS: ToolDefinition[] = [
   {
     annotations: readOnly,
     description:
-      "Download the signed PDF (once completed) or the certificate of completion.",
+      "Download the signed PDF (once completed) or the certificate of completion. A file over 3 MB comes back as a curl command instead.",
     inputSchema: {
       properties: {
         file: { enum: ["signed", "certificate"] },

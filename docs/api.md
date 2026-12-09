@@ -240,9 +240,10 @@ curl https://sign.example.com/api/v1/envelopes \
 
 The upload URL works for 10 minutes, and an upload that is never used is
 deleted after a day. On installs that do not keep files in Vercel Blob, the
-URL is `PUT /api/v1/uploads/{uploadId}` on the install itself, the answer
-has `"apiKeyRequired": true`, and the PUT carries the same
-`Authorization` header. There an unused upload stays until the storage's
+URL is `PUT /api/v1/uploads/{uploadId}?expires=…&sig=…` on the install
+itself, signed for the key's account and good for 10 minutes; the answer has
+`"apiKeyRequired": true`, and the PUT carries the same `Authorization`
+header. There an unused upload stays until the storage's
 own expiry rule removes it.
 
 ## The envelope

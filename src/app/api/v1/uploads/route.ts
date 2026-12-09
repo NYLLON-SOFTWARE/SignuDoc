@@ -1,6 +1,10 @@
 import { apiJson } from "@/lib/api/http";
 import { applyAccountLimit, handleApi } from "@/lib/api/route";
-import { issueApiUpload, issueAppUpload } from "@/lib/api/uploads";
+import {
+  appUploadSecret,
+  issueApiUpload,
+  issueAppUpload,
+} from "@/lib/api/uploads";
 import { supportsDirectUploads } from "@/lib/services/storage";
 import { resolveAppUrl } from "@/lib/utils/env";
 
@@ -12,7 +16,11 @@ export async function POST(request: Request) {
     // The PUT to the app is what is limited there; issuing its URL costs nothing.
     if (!supportsDirectUploads()) {
       return apiJson(
-        issueAppUpload(resolveAppUrl() ?? new URL(request.url).origin),
+        issueAppUpload(
+          resolveAppUrl() ?? new URL(request.url).origin,
+          context.actor.userId,
+          appUploadSecret(),
+        ),
         { status: 201 },
       );
     }

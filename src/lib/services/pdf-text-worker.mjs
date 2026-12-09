@@ -2,7 +2,8 @@
 // cap its memory and time. Plain JavaScript: it is loaded by path at runtime.
 import { parentPort } from "node:worker_threads";
 
-const MAX_PAGES = 200;
+// The import limit (MAX_PDF_PAGES); the time and memory caps bound the work.
+const MAX_PAGES = 1000;
 const MAX_GLYPHS = 300_000;
 
 function toFractions(points, page) {

@@ -337,7 +337,7 @@ export function buildOpenApiDocument(
             y: { maximum: 1, minimum: 0, type: "number" },
           },
           oneOf: [
-            { required: ["page", "x", "y"] },
+            { not: { required: ["anchor"] }, required: ["page", "x", "y"] },
             {
               not: { anyOf: [{ required: ["x"] }, { required: ["y"] }] },
               required: ["anchor"],
