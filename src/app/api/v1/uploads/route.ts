@@ -1,20 +1,14 @@
-import { apiError, apiJson } from "@/lib/api/http";
+import { apiJson } from "@/lib/api/http";
 import { applyAccountLimit, handleApi } from "@/lib/api/route";
-import { issueApiUpload } from "@/lib/api/uploads";
+import { issueApiUpload, issueAppUpload } from "@/lib/api/uploads";
 import { supportsDirectUploads } from "@/lib/services/storage";
+import { resolveAppUrl } from "@/lib/utils/env";
 
-// A signed URL for uploading one large PDF straight to Vercel Blob, for
-// files over the 4.5 MB a request to the app can carry.
+// A URL for uploading one PDF ahead of the create request: a signed one
+// straight to Vercel Blob, or elsewhere PUT /api/v1/uploads/{id} on the app
+// with the same API key.
 export async function POST(request: Request) {
   return handleApi(request, "write", "api_upload_failure", async (context) => {
-    if (!supportsDirectUploads()) {
-      return apiError(
-        404,
-        "not_found",
-        "This install does not take direct uploads, so send the PDF in the create request instead.",
-      );
-    }
-
     const limited = await applyAccountLimit(context, {
       key: "api-upload",
       limit: 60,
@@ -23,6 +17,13 @@ export async function POST(request: Request) {
 
     if (limited) {
       return limited;
+    }
+
+    if (!supportsDirectUploads()) {
+      return apiJson(
+        issueAppUpload(resolveAppUrl() ?? new URL(request.url).origin),
+        { status: 201 },
+      );
     }
 
     return apiJson(await issueApiUpload(context.actor.userId), { status: 201 });

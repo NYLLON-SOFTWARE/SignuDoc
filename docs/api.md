@@ -183,6 +183,16 @@ Things to know:
   sending it is refused until each signer has one. The API cannot change a
   draft's fields, so add the missing ones in the web app, or delete the draft
   and create it again.
+- **Anchors** place a field by text in the PDF instead of `page`, `x` and
+  `y`: `"anchor": {"text": "Signature:"}` puts the field just after that
+  text, centred on it. `place` is `right` (the default), `below`, `above`
+  (for a printed name under the signature line) or `over` (for a tag such as
+  `{{sig:client}}` written in white in the document). Case and spaces are
+  ignored. `occurrence` picks a later match (from 1), `page` searches one
+  page only, and `offsetX` and `offsetY` shift the field by fractions of the
+  page. A field still needs its `width` and `height`. Text that is not found
+  is refused with 400 naming the field; a scanned page has no text, so place
+  its fields by `x` and `y`.
 - **Sending** needs `"permittedUseConfirmed": true`: your app confirms, as the
   web app's send button asks a person to, that the envelope is an ordinary
   business agreement and not one of the kinds of document that the law does
@@ -229,9 +239,11 @@ curl https://sign.example.com/api/v1/envelopes \
 ```
 
 The upload URL works for 10 minutes, and an upload that is never used is
-deleted after a day. Installs that keep files on their own disk (not on
-Vercel) do not need this and answer 404: send PDFs of up to 20 MB in the
-form.
+deleted after a day. On installs that do not keep files in Vercel Blob, the
+URL is `PUT /api/v1/uploads/{uploadId}` on the install itself, the answer
+has `"apiKeyRequired": true`, and the PUT carries the same
+`Authorization` header. There an unused upload stays until the storage's
+own expiry rule removes it.
 
 ## The envelope
 
@@ -310,7 +322,8 @@ To know when something happens without asking again and again, use
 | `GET /api/v1/envelopes/{id}/events`                         | read   | The audit trail, oldest first.                                                                                                                                                                          |
 | `GET /api/v1/envelopes/{id}/files/signed`                   | read   | The signed PDF.                                                                                                                                                                                         |
 | `GET /api/v1/envelopes/{id}/files/certificate`              | read   | The certificate of completion.                                                                                                                                                                          |
-| `POST /api/v1/uploads`                                      | write  | An upload URL for a PDF over 4 MB.                                                                                                                                                                      |
+| `POST /api/v1/uploads`                                      | write  | An upload URL for a PDF, to name in the create request.                                                                                                                                                 |
+| `PUT /api/v1/uploads/{id}`                                  | write  | The PDF for an upload, on installs that do not keep files in Vercel Blob.                                                                                                                               |
 | `GET /api/v1/templates`                                     | read   | Saved templates, with their roles in signing order.                                                                                                                                                     |
 | `POST /api/v1/templates/{id}/envelopes`                     | write  | An envelope from a template: `title`, `signers` (`name`, `email`, and `signatureMeaning` on Part 11 installs, one per role in order), and optionally `metadata` and `send`. Takes an `Idempotency-Key`. |
 | `GET /api/v1/webhook-deliveries`                            | read   | Webhook deliveries, newest first, with the payload each carried: `?since=` (ISO time), `?type=`, `?status=`, `?limit=`, `?cursor=`. See [Webhooks](#webhooks).                                          |
@@ -319,6 +332,26 @@ To know when something happens without asking again and again, use
 Envelopes made through the API are ordinary envelopes: they show in the key's
 administrator's documents, can be followed and voided there, and their audit
 trail records the key that sent them.
+
+## MCP
+
+`/api/mcp` serves the API to AI assistants over the Model Context Protocol
+(Streamable HTTP, stateless). It takes the same API keys; a `read` key can
+only use the tools that read. In Claude Code:
+
+```sh
+claude mcp add --transport http signudoc https://sign.example.com/api/mcp \
+  --header "Authorization: Bearer sdk_…"
+```
+
+The tools: `upload_pdf`, `pdf_text` (the text of an upload with where each
+line is, to choose where fields go), `create_envelope` (fields by anchor or
+by `x` and `y`), `send_envelope`, `list_envelopes`, `get_envelope`,
+`envelope_events`, `remind_signers`, `void_envelope`, `delete_draft`,
+`list_templates`, `create_from_template`, `download_file` and `whoami`.
+Each runs the matching endpoint above, with its rules and rate limits.
+`upload_pdf` takes a small PDF as base64, or answers with a `curl` command
+that uploads a local file.
 
 ## Webhooks
 

@@ -38,8 +38,12 @@ const nextConfig: NextConfig = {
     "/api/**": [
       "./src/assets/fonts/*.ttf",
       "./node_modules/harfbuzzjs/dist/harfbuzz-subset.wasm",
+      "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs",
     ],
   },
+  // pdf.js loads its worker from beside itself at runtime, which a bundled
+  // copy cannot do.
+  serverExternalPackages: ["pdfjs-dist"],
 };
 
 export default nextConfig;

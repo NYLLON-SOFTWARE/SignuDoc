@@ -34,6 +34,8 @@ type IssueToken = (options: {
 type Presign = typeof presignUrl;
 
 export type ApiUpload = {
+  /** True when the PUT needs the API key in Authorization too. */
+  apiKeyRequired?: boolean;
   expiresAt: string;
   headers: Record<string, string>;
   maxBytes: number;
@@ -93,5 +95,20 @@ export async function issueApiUpload(
     method: "PUT",
     uploadId,
     url: presignedUrl,
+  };
+}
+
+/** An upload to the app itself, for installs whose storage is not Blob. */
+export function issueAppUpload(appUrl: string, now = Date.now()): ApiUpload {
+  const uploadId = randomUUID();
+
+  return {
+    apiKeyRequired: true,
+    expiresAt: new Date(now + UPLOAD_URL_LIFETIME_MS).toISOString(),
+    headers: { "content-type": "application/pdf" },
+    maxBytes: MAX_UPLOAD_SIZE_BYTES,
+    method: "PUT",
+    uploadId,
+    url: new URL(`/api/v1/uploads/${uploadId}`, appUrl).toString(),
   };
 }
