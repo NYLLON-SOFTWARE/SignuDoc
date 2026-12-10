@@ -8,6 +8,25 @@ release says when it does.
 
 ## [Unreleased]
 
+### Sending and signing
+
+- A signer can choose how a typed signature or initials look: Classic (Great
+  Vibes, as before and still the default), Flowing, Handwritten, Slim or
+  Brush. The choice is below the typed name, the cards show the name in each
+  style, and initials start in the style chosen for the signature. The signed
+  PDF is drawn in the same font as the page; only the fonts a document uses
+  are embedded. Text with letters a style does not have shows "Some letters
+  shown in a plain font" on its card, and text with no letters in any of
+  them (Thai only, say) gets a note instead of a choice. The fonts are under
+  the SIL Open Font License (see src/assets/fonts). The audit trail's "signed"
+  event lists the fonts used as `signatureFonts`. (Issue #325.)
+- Typed signatures in a PDF are drawn with the font's pair kerning, as the
+  signing page shows them, so a name is no longer a little wider in the
+  document than on the page and is centred as it was meant to be.
+- This adds a database migration, `20261210090000_signature_font.sql`, which
+  adds a nullable column. It rewrites no data: a signature typed before is
+  drawn in Great Vibes, as it was.
+
 ## [0.9.9] - 2026-12-08
 
 Thai works from end to end, senders can group checkboxes with a rule, signers
