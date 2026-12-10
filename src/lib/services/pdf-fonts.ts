@@ -410,7 +410,11 @@ type PositionedEmbedderInternals = Omit<CustomFontEmbedderInternals, "font"> & {
       features?: unknown,
     ): {
       glyphs: readonly LaidOutGlyph[];
-      positions: readonly { xOffset: number; yOffset: number }[];
+      positions: readonly {
+        xAdvance: number;
+        xOffset: number;
+        yOffset: number;
+      }[];
     };
     unitsPerEm: number;
   };
@@ -507,7 +511,7 @@ function drawKernedText(
       (position) => position.xOffset !== 0 || position.yOffset !== 0,
     )
   ) {
-    drawPositionedText(page, font, text, options);
+    drawPositionedText(page, font, text, { ...options, kerned: true });
 
     return;
   }
@@ -567,7 +571,14 @@ function drawPositionedText(
   page: PDFPage,
   font: PDFFont,
   text: string,
-  options: { color?: Color; size: number; x: number; y: number },
+  options: {
+    color?: Color;
+    /** Advance by the layout's widths, with kerning, as kernedWidthOfText counts them. */
+    kerned?: boolean;
+    size: number;
+    x: number;
+    y: number;
+  },
 ): void {
   const embedder = (
     font as unknown as { embedder?: PositionedEmbedderInternals }
@@ -630,6 +641,13 @@ function drawPositionedText(
     const xOffset = (position?.xOffset ?? 0) * scale;
     const yOffset = (position?.yOffset ?? 0) * scale;
 
+    // Glyphs drawn together are spaced by their plain widths, so a glyph the
+    // layout kerns (or gives another advance, such as a mark's none) ends its
+    // group and the next one starts where the layout puts it.
+    const advance =
+      options.kerned && position ? position.xAdvance : glyph.advanceWidth;
+    const adjusted = advance !== glyph.advanceWidth;
+
     if (xOffset === 0 && yOffset === 0) {
       if (pending.length === 0) {
         pendingStart = cursor;
@@ -637,12 +655,16 @@ function drawPositionedText(
       }
 
       pending.push(glyph.id);
+
+      if (adjusted) {
+        flush();
+      }
     } else {
       flush();
       draw([glyph.id], cursor + xOffset, options.y + yOffset);
     }
 
-    cursor += glyph.advanceWidth * scale;
+    cursor += advance * scale;
   });
 
   flush();

@@ -169,6 +169,104 @@ for (const id of SIGNATURE_FONT_IDS) {
   });
 }
 
+// A run with a moved mark (a base letter and a combining accent that has no
+// precomposed letter, so text is drawn as the two) and kerning takes the
+// positioned drawing path. That path advanced by each glyph's plain width,
+// so such a name was drawn wider than the width it was fitted and centred
+// with, and than a browser shows it. The names are in the form they are
+// drawn in (NFC); only those that really take the path are checked.
+const MARKED_NAMES = [
+  "Tx́ Ross",
+  "Tq́m Ross",
+  "Tý To Ross",
+  "Wt́ Ross",
+  "Vḱ Ross",
+].map((name) => name.normalize("NFC"));
+
+async function drawnRightEdge(pdfBytes: Uint8Array, originX: number) {
+  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const document = await pdfjs.getDocument({
+    data: new Uint8Array(pdfBytes),
+    useSystemFonts: false,
+    verbosity: 0,
+  }).promise;
+  const content = await (await document.getPage(1)).getTextContent();
+  const items = content.items as {
+    str?: string;
+    transform: number[];
+    width: number;
+  }[];
+
+  await document.destroy();
+
+  return Math.max(
+    ...items
+      .filter((item) => item.str?.trim())
+      .map((item) => item.transform[4]! + item.width - originX),
+  );
+}
+
+test("a signature with both kerning and a moved mark is drawn as wide as it is measured and as a browser shows it", async () => {
+  const size = 100;
+  let checked = 0;
+
+  for (const id of SIGNATURE_FONT_IDS) {
+    const bytes = readFont(id);
+    const layout = fontkit.create(bytes);
+
+    for (const name of MARKED_NAMES) {
+      if (
+        ![...name].every((c) => layout.characterSet.includes(c.codePointAt(0)!))
+      ) {
+        continue;
+      }
+
+      const { glyphs, positions } = layout.layout(name);
+      const moved = positions.some((p) => p.xOffset !== 0 || p.yOffset !== 0);
+      const kerned = positions.some(
+        (p, index) => p.xAdvance !== glyphs[index]!.advanceWidth,
+      );
+
+      // Only a name that really takes the path is a test of it.
+      if (!moved || !kerned) {
+        continue;
+      }
+
+      const pdfDocument = await PDFDocument.create();
+      const faces = await embedTextFaces(pdfDocument, [name], {
+        signatureFonts: [id],
+      });
+      const face = faces.signature(id);
+
+      face.drawText(pdfDocument.addPage([4000, 300]), name, {
+        size,
+        x: 10,
+        y: 100,
+      });
+
+      const shaped = shapeLikeABrowser(bytes, name);
+      const browser = (shaped.advance / shaped.unitsPerEm) * size;
+      const measured = face.widthOfTextAtSize(name, size);
+      const drawn = await drawnRightEdge(await pdfDocument.save(), 10);
+
+      assert.ok(
+        Math.abs(measured - browser) < browser * 0.001,
+        `${id}: ${name} is measured ${String(measured)}, a browser ${String(browser)}`,
+      );
+      // The right edge of the last glyph is where the advances end.
+      assert.ok(
+        Math.abs(drawn - measured) < measured * 0.003,
+        `${id}: ${name} is drawn ${String(drawn)} wide, measured ${String(measured)}`,
+      );
+      checked += 1;
+    }
+  }
+
+  // Great Vibes has such names; a font update that drops them all would
+  // leave this test checking nothing.
+  assert.ok(checked >= 1, `only ${String(checked)} names took the path`);
+});
+
 test("kerning is applied: a kerned pair is closer than its plain widths", async () => {
   const pdfDocument = await PDFDocument.create();
   const faces = await embedTextFaces(pdfDocument, ["Tommy Ross"], {
