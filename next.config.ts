@@ -39,7 +39,20 @@ const nextConfig: NextConfig = {
       "./src/assets/fonts/*.ttf",
       "./node_modules/harfbuzzjs/dist/harfbuzz-subset.wasm",
     ],
+    // Only the routes that read a PDF's text; scripts/check-function-traces.ts
+    // refuses source files in the signing routes.
+    "/api/v1/envelopes": [
+      "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs",
+      "./src/lib/services/pdf-text-worker.mjs",
+    ],
+    "/api/mcp": [
+      "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs",
+      "./src/lib/services/pdf-text-worker.mjs",
+    ],
   },
+  // pdf.js loads its worker from beside itself at runtime, which a bundled
+  // copy cannot do.
+  serverExternalPackages: ["pdfjs-dist"],
 };
 
 export default nextConfig;

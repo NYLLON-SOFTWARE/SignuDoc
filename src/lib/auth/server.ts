@@ -1,7 +1,13 @@
 import { APIError, betterAuth } from "better-auth";
 import { createAuthMiddleware } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
-import { genericOAuth, haveIBeenPwned, twoFactor } from "better-auth/plugins";
+import { mcp } from "@better-auth/mcp";
+import {
+  genericOAuth,
+  haveIBeenPwned,
+  jwt,
+  twoFactor,
+} from "better-auth/plugins";
 import { headers } from "next/headers";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { after } from "next/server";
@@ -33,6 +39,11 @@ import {
   isMissingSchemaError,
 } from "../settings.ts";
 import { enforceSessionLimits } from "../session-controls.ts";
+import {
+  MCP_CONSENT_PATH,
+  MCP_LOGIN_PATH,
+  mcpResourceUrl,
+} from "./mcp-oauth.ts";
 import { clearFailedSignIns } from "../sign-in-security.ts";
 import {
   getEnv,
@@ -296,6 +307,7 @@ export function createAppAuth({
   };
   const sso = readSsoConfig(env);
   const passwordPolicy = readPasswordSignInPolicy(env);
+  const mcpResource = mcpResourceUrl(baseURL);
   const plugins = [
     // Single sign-on with the organization's identity provider (sso.ts).
     // Its sign-ins do not ask for this app's second step: the provider's
@@ -350,6 +362,7 @@ export function createAppAuth({
     }),
     // After the two-factor plugin: see sign-in-events.ts.
     signInEvents(),
+    ...(mcpResource ? mcpPlugins(mcpResource) : []),
     ...(includeNextCookies ? [nextCookies()] : []),
   ];
   return betterAuth({
@@ -568,6 +581,26 @@ export function createAppAuth({
   });
 }
 
+function mcpPlugins(resource: string) {
+  return [
+    jwt(),
+    mcp({
+      // Registration grants nothing until a person approves on the consent page.
+      allowDynamicClientRegistration: true,
+      allowUnauthenticatedClientRegistration: true,
+      // Claude Code registers a loopback callback without application_type.
+      clientRegistrationDefaultApplicationType: "infer",
+      // Clients are only created through registration.
+      clientPrivileges: ({ action }) => action === "read" || action === "list",
+      consentPage: MCP_CONSENT_PATH,
+      loginPage: MCP_LOGIN_PATH,
+      resource,
+      resourcePrivileges: () => false,
+      scopes: ["openid", "profile", "email", "offline_access"],
+    }),
+  ];
+}
+
 export function getAuth(): AppAuth {
   if (cachedAuth) {
     return cachedAuth;
@@ -623,7 +656,9 @@ export function getAuthSession() {
  * sent on to their documents. This asks the auth server, so a cookie left
  * over from a session that no longer exists does not count as signed in.
  */
-export async function redirectIfSignedIn(): Promise<void> {
+export async function redirectIfSignedIn(
+  destination = "/dashboard",
+): Promise<void> {
   let signedIn = false;
 
   try {
@@ -640,6 +675,6 @@ export async function redirectIfSignedIn(): Promise<void> {
   }
 
   if (signedIn) {
-    redirect("/dashboard");
+    redirect(destination);
   }
 }

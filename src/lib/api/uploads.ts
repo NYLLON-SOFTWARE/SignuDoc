@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 
 import {
   issueSignedToken,
@@ -11,6 +11,7 @@ import {
   isPendingUploadKey,
 } from "../services/storage-keys.ts";
 import { MAX_UPLOAD_SIZE_BYTES } from "../types/domain.ts";
+import { resolveAuthSecret } from "../utils/env.ts";
 
 // Large PDFs for the API. A request to a Vercel Function is capped at
 // 4.5 MB, so a bigger file goes straight to Vercel Blob: the API hands out a
@@ -34,6 +35,8 @@ type IssueToken = (options: {
 type Presign = typeof presignUrl;
 
 export type ApiUpload = {
+  /** True when the PUT needs the API key in Authorization too. */
+  apiKeyRequired?: boolean;
   expiresAt: string;
   headers: Record<string, string>;
   maxBytes: number;
@@ -93,5 +96,70 @@ export async function issueApiUpload(
     method: "PUT",
     uploadId,
     url: presignedUrl,
+  };
+}
+
+export function appUploadSecret(): string {
+  const secret = resolveAuthSecret();
+
+  if (!secret) {
+    throw new Error("No auth secret to sign upload URLs with.");
+  }
+
+  return secret;
+}
+
+// The PUT also needs the API key, and stores under that key's account, so
+// the signature only has to vouch for the id and the deadline.
+function signAppUpload(
+  secret: string,
+  uploadId: string,
+  expires: number,
+): string {
+  return createHmac("sha256", secret)
+    .update(`api-upload:${uploadId}:${String(expires)}`)
+    .digest("base64url");
+}
+
+/** True when the URL carries this install's signature and has not expired. */
+export function checkAppUpload(
+  secret: string,
+  uploadId: string,
+  url: URL,
+  now = Date.now(),
+): boolean {
+  const expires = Number(url.searchParams.get("expires"));
+  const given = Buffer.from(url.searchParams.get("sig") ?? "");
+  const expected = Buffer.from(signAppUpload(secret, uploadId, expires));
+
+  return (
+    Number.isSafeInteger(expires) &&
+    expires * 1000 > now &&
+    given.length === expected.length &&
+    timingSafeEqual(given, expected)
+  );
+}
+
+/** An upload to the app itself, for installs whose storage is not Blob. */
+export function issueAppUpload(
+  appUrl: string,
+  secret: string,
+  now = Date.now(),
+): ApiUpload {
+  const uploadId = randomUUID();
+  const expires = Math.floor((now + UPLOAD_URL_LIFETIME_MS) / 1000);
+  const url = new URL(`/api/v1/uploads/${uploadId}`, appUrl);
+
+  url.searchParams.set("expires", String(expires));
+  url.searchParams.set("sig", signAppUpload(secret, uploadId, expires));
+
+  return {
+    apiKeyRequired: true,
+    expiresAt: new Date(expires * 1000).toISOString(),
+    headers: { "content-type": "application/pdf" },
+    maxBytes: MAX_UPLOAD_SIZE_BYTES,
+    method: "PUT",
+    uploadId,
+    url: url.toString(),
   };
 }

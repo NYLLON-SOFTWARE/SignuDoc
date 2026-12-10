@@ -12,6 +12,7 @@ import {
 } from "@/components/auth/sso-button";
 import { FieldShell, ShellButton } from "@/components/shared/form-shell";
 import { authClient } from "@/lib/auth/client";
+import { oauthContinueUrl } from "@/lib/auth/mcp-oauth";
 import {
   describePasswordRefusal,
   newPasswordLengthError,
@@ -33,6 +34,16 @@ import {
 
 const verificationRequiredMessage =
   "Verify your email before logging in. Check your inbox for a fresh link.";
+
+function goOnAfterSignIn(router: ReturnType<typeof useRouter>) {
+  const oauth = oauthContinueUrl(window.location.search);
+
+  if (oauth) {
+    window.location.assign(oauth);
+  } else {
+    router.replace("/dashboard");
+  }
+}
 
 type AuthErrorLike = {
   code?: string;
@@ -295,7 +306,7 @@ function LiveLoginShell({
       return;
     }
 
-    router.replace("/dashboard");
+    goOnAfterSignIn(router);
   }
 
   async function handleForgotPasswordSubmit(event: FormEvent<HTMLFormElement>) {
@@ -399,7 +410,7 @@ function LiveLoginShell({
           setValues((currentValues) => ({ ...currentValues, password: "" }));
           setBannerMessage(message);
         }}
-        onSignedIn={() => router.replace("/dashboard")}
+        onSignedIn={() => goOnAfterSignIn(router)}
       />
     );
   }

@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { issueApiUpload, pendingUploadKeyFor } from "./uploads.ts";
+import {
+  checkAppUpload,
+  issueApiUpload,
+  issueAppUpload,
+  pendingUploadKeyFor,
+} from "./uploads.ts";
 
 const USER = "4f7d0a9e-0d0b-4a43-9b8a-1f1d7e8f2a10";
 
@@ -41,4 +46,22 @@ test("an upload goes to the account's own pending folder, PDFs only", async () =
 test("an upload id that is not ours does not name a file", () => {
   assert.equal(pendingUploadKeyFor(USER, "../../etc/passwd"), null);
   assert.equal(pendingUploadKeyFor(USER, "not-a-uuid"), null);
+});
+
+test("an upload to the app is signed by the install and expires", () => {
+  const now = Date.UTC(2026, 11, 9, 12);
+  const upload = issueAppUpload("https://sign.example.com", "secret", now);
+  const url = new URL(upload.url);
+
+  assert.equal(url.pathname, `/api/v1/uploads/${upload.uploadId}`);
+  assert.equal(upload.apiKeyRequired, true);
+  assert.equal(checkAppUpload("secret", upload.uploadId, url, now), true);
+  assert.equal(
+    checkAppUpload("secret", upload.uploadId, url, now + 11 * 60 * 1000),
+    false,
+  );
+  assert.equal(checkAppUpload("other", upload.uploadId, url, now), false);
+  assert.equal(checkAppUpload("secret", USER, url, now), false);
+  url.searchParams.delete("sig");
+  assert.equal(checkAppUpload("secret", upload.uploadId, url, now), false);
 });

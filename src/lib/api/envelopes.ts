@@ -20,6 +20,10 @@ import {
 } from "../schemas/envelope.ts";
 import { selectionRuleNeedsAnswer, selectionRules } from "../field-choices.ts";
 import { fieldTypeSchema } from "../schemas/field.ts";
+import {
+  anchorPlacements,
+  resolveAnchoredFields,
+} from "../services/pdf-text.ts";
 import { dateFormats } from "../signing-date.ts";
 import {
   MAX_COPY_RECIPIENTS_PER_ENVELOPE,
@@ -93,21 +97,31 @@ const apiSignerSchema = z.object({
   step: z.number().int().positive().max(MAX_SIGNERS_CEILING).optional(),
 });
 
+const apiAnchorSchema = z.object({
+  occurrence: z.number().int().positive().max(1000).optional(),
+  offsetX: z.number().finite().min(-1).max(1).optional(),
+  offsetY: z.number().finite().min(-1).max(1).optional(),
+  page: z.number().int().positive().optional(),
+  place: z.enum(anchorPlacements).optional(),
+  text: z.string().trim().min(1).max(200),
+});
+
 const apiFieldSchema = z.object({
+  anchor: apiAnchorSchema.optional(),
   dateFormat: z.enum(dateFormats).optional(),
   groupId: z.string().trim().min(1).max(64).optional(),
   height: z.number().finite().gt(0).max(1),
   label: z.string().trim().max(120).optional(),
   options: z.array(z.string()).optional(),
-  page: z.number().int().positive(),
+  page: z.number().int().positive().optional(),
   required: z.boolean().optional(),
   selectionCount: z.number().int().optional(),
   selectionRule: z.enum(selectionRules).optional(),
   signer: refSchema,
   type: fieldTypeSchema,
   width: z.number().finite().gt(0).max(1),
-  x: z.number().finite().min(0).max(1),
-  y: z.number().finite().min(0).max(1),
+  x: z.number().finite().min(0).max(1).optional(),
+  y: z.number().finite().min(0).max(1).optional(),
 });
 
 // Postgres can't store a NUL character in text or JSON, so a request that
@@ -187,6 +201,23 @@ export const apiCreateEnvelopeSchema = z
     }
 
     for (const [index, field] of value.fields.entries()) {
+      const placed =
+        field.page !== undefined &&
+        field.x !== undefined &&
+        field.y !== undefined;
+
+      if (
+        field.anchor ? field.x !== undefined || field.y !== undefined : !placed
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: field.anchor
+            ? "Give an anchor or x and y, not both (anchor.page limits the search to one page)."
+            : "Give page, x and y, or an anchor.",
+          path: ["fields", index],
+        });
+      }
+
       if (!refs.has(field.signer)) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
@@ -270,7 +301,10 @@ export async function createEnvelopeForApi(
   const envelopeId = draft.envelope.id;
 
   try {
-    for (const [index, field] of input.fields.entries()) {
+    // After the draft is made, so the PDF has passed the import checks.
+    const fields = await resolveAnchoredFields(sourcePdf.body, input.fields);
+
+    for (const [index, field] of fields.entries()) {
       if (field.page > draft.envelope.pageCount) {
         throw new EnvelopeMutationError(
           `fields.${String(index)}.page: the document has ${String(draft.envelope.pageCount)} page(s).`,
@@ -321,7 +355,7 @@ export async function createEnvelopeForApi(
       actor.userId,
       envelopeId,
       {
-        fields: input.fields.map((field) => ({
+        fields: fields.map((field) => ({
           dateFormat: field.dateFormat,
           groupId: field.groupId,
           height: field.height,

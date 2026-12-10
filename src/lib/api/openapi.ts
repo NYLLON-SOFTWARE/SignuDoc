@@ -4,6 +4,7 @@
 // allowed values come from the app's own, so they cannot drift either.
 
 import { MAX_CHECKBOX_GROUP_BOXES, selectionRules } from "../field-choices.ts";
+import { anchorPlacements } from "../services/pdf-text.ts";
 import { getMaxSignersPerEnvelope } from "../signer-limit.ts";
 import { dateFormats } from "../signing-date.ts";
 import {
@@ -266,6 +267,34 @@ export function buildOpenApiDocument(
               enum: [...dateFormats],
               type: "string",
             },
+            anchor: {
+              description:
+                "Instead of page, x and y: text in the PDF to place the field by, such as a 'Signature:' label, a printed name or a hidden tag. Case and spaces are ignored. A PDF without text (a scan) has nothing to find.",
+              properties: {
+                occurrence: {
+                  description: "Which match, counting from 1.",
+                  minimum: 1,
+                  type: "integer",
+                },
+                offsetX: { maximum: 1, minimum: -1, type: "number" },
+                offsetY: { maximum: 1, minimum: -1, type: "number" },
+                page: {
+                  description: "Search only this page.",
+                  minimum: 1,
+                  type: "integer",
+                },
+                place: {
+                  default: "right",
+                  description:
+                    "right: after the text, centred on it. below or above: under or over it, aligned to its left edge. over: on top of it.",
+                  enum: [...anchorPlacements],
+                  type: "string",
+                },
+                text: { maxLength: 200, minLength: 1, type: "string" },
+              },
+              required: ["text"],
+              type: "object",
+            },
             groupId: {
               description:
                 "Radio buttons in one group, or checkboxes in one group. Every radio button needs one; a checkbox has one only when it is answered together with others.",
@@ -307,7 +336,14 @@ export function buildOpenApiDocument(
             x: { maximum: 1, minimum: 0, type: "number" },
             y: { maximum: 1, minimum: 0, type: "number" },
           },
-          required: ["signer", "type", "page", "x", "y", "width", "height"],
+          oneOf: [
+            { not: { required: ["anchor"] }, required: ["page", "x", "y"] },
+            {
+              not: { anyOf: [{ required: ["x"] }, { required: ["y"] }] },
+              required: ["anchor"],
+            },
+          ],
+          required: ["signer", "type", "width", "height"],
           then: {
             properties: {
               required: { const: true, type: "boolean" },
@@ -398,6 +434,11 @@ export function buildOpenApiDocument(
               additionalProperties: { type: "string" },
               description: "Send these headers with the PUT.",
               type: "object",
+            },
+            apiKeyRequired: {
+              description:
+                "True when the PUT goes to this install and needs the API key in Authorization too.",
+              type: "boolean",
             },
             maxBytes: { type: "integer" },
             method: { const: "PUT", type: "string" },
@@ -937,11 +978,37 @@ export function buildOpenApiDocument(
                 },
               },
               description:
-                "Where to PUT the PDF (url, method, headers) and the uploadId to create the envelope with. Only on installs that store files in Vercel Blob.",
+                "Where to PUT the PDF (url, method, headers) and the uploadId to create the envelope with: Vercel Blob, or PUT /uploads/{id} on this install.",
             },
             ...errors,
           },
-          summary: "Get an upload URL for a PDF over 4 MB",
+          summary: "Get an upload URL for a PDF",
+        },
+      },
+      "/uploads/{id}": {
+        put: {
+          parameters: [
+            {
+              in: "path",
+              name: "id",
+              required: true,
+              schema: { type: "string" },
+            },
+          ],
+          requestBody: {
+            content: {
+              "application/pdf": {
+                schema: { format: "binary", type: "string" },
+              },
+            },
+            required: true,
+          },
+          responses: {
+            "201": { description: "The PDF is held for POST /envelopes." },
+            ...errors,
+          },
+          summary:
+            "Upload the PDF for an uploadId, on installs that do not store files in Vercel Blob",
         },
       },
     },

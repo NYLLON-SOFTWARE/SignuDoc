@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { ShellButton } from "@/components/shared/form-shell";
+import { oauthContinueUrl } from "@/lib/auth/mcp-oauth";
 import { describeSsoError } from "@/lib/auth/sso-errors";
 
 // "Continue with <provider>": hands the visitor to the organization's
@@ -35,11 +36,12 @@ export function SsoButton({
 
     try {
       const origin = window.location.origin;
+      const next = `${origin}${oauthContinueUrl(window.location.search) ?? "/dashboard"}`;
       const response = await fetch("/api/auth/sign-in/social", {
         body: JSON.stringify({
-          callbackURL: `${origin}/dashboard`,
-          errorCallbackURL: `${origin}/login`,
-          newUserCallbackURL: `${origin}/dashboard`,
+          callbackURL: next,
+          errorCallbackURL: `${origin}/login${window.location.search}`,
+          newUserCallbackURL: next,
           provider: "sso",
         }),
         headers: { "content-type": "application/json" },
