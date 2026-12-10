@@ -804,3 +804,47 @@ test("through the API, each of two signers at one address gets their own fields"
   assert.deepEqual(typesFor(envelope.signers[1]?.id), ["signature"]);
   assertOneEachFor(await emailsTo(inbox, "signing_invitation"), ["Sam Lee"]);
 });
+
+test("sending tells each copy recipient, with the document as sent attached", async () => {
+  const signerEmail = `riley-${randomUUID()}@example.test`;
+  const copyEmail = `zofia-${randomUUID()}@example.test`;
+  const draft = await createDraft([
+    { email: signerEmail, name: "Riley Signer", signingStep: 1 },
+  ]);
+
+  // Saved with the signer's id, so the signer keeps their field.
+  await replaceDraftEnvelopeSigners(
+    draft.userId,
+    draft.envelopeId,
+    {
+      copyRecipients: [{ email: copyEmail, name: "Zofia Copy" }],
+      signers: draft.saved.signers.map(({ email, id, name }) => ({
+        email,
+        id,
+        name,
+      })),
+    },
+    database,
+  );
+  await sendDraftEnvelope(
+    draft.userId,
+    draft.envelopeId,
+    { senderEmail: "sam@example.test", senderName: "Sam Sender" },
+    { database },
+  );
+
+  const [notice, ...more] = await emailsTo(copyEmail, "copy_notification");
+
+  assert.ok(notice);
+  assert.equal(more.length, 0);
+  assert.match(notice.text, /sent "Contract" for signature to Riley Signer/);
+  assert.match(notice.text, /The document as sent is attached\./);
+  assert.deepEqual(
+    (
+      notice as CapturedEmail & { attachments?: { filename: string }[] }
+    ).attachments?.map((attachment) => attachment.filename),
+    ["contract.pdf"],
+  );
+  // The copy recipient is not asked to sign.
+  assert.equal((await emailsTo(copyEmail, "signing_invitation")).length, 0);
+});

@@ -133,6 +133,7 @@ export const emailTemplateKinds = [
   "manual_nudge",
   "automatic_reminder",
   "completion_notification",
+  "copy_notification",
   "download_links",
   "decline_notification",
   "void_notification",

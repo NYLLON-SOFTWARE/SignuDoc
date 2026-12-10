@@ -92,6 +92,7 @@ import {
 import {
   createEmailService,
   EMAIL_NOT_CONNECTED_MESSAGE,
+  fitsAsAttachments,
   isEmailNotConnectedError,
   resolveEmailAddresses,
   type EmailService,
@@ -1756,6 +1757,52 @@ function describeSigningOrderProblem(
     : null;
 }
 
+function buildCopyRecipientSentEmail(input: {
+  attached: boolean;
+  branding: Branding;
+  envelopeTitle: string;
+  recipientEmail: string;
+  recipientName: string;
+  senderName: string;
+  signerNames: readonly string[];
+}) {
+  const subject = `"${input.envelopeTitle}" was sent for signature`;
+  const sent = `${input.senderName} sent "${input.envelopeTitle}" for signature to ${joinNames(input.signerNames)} in ${input.branding.productName}, and asked for you to receive a copy.`;
+  const document = input.attached
+    ? "The document as sent is attached."
+    : "The document was too large to attach.";
+  const after =
+    "You will get the signed document when everyone has signed. No action is needed from you.";
+  const textBody = [
+    `Hi ${input.recipientName},`,
+    "",
+    sent,
+    document,
+    after,
+  ].join("\n");
+  const htmlBody = [
+    `<p>Hi ${escapeHtml(input.recipientName)},</p>`,
+    `<p>${escapeHtml(sent)}</p>`,
+    `<p>${escapeHtml(document)}</p>`,
+    `<p>${escapeHtml(after)}</p>`,
+  ].join("");
+  const legalFooter = withUserEmailLegalFooter(
+    {
+      htmlBody,
+      textBody,
+    },
+    input.branding,
+  );
+
+  return {
+    htmlBody: legalFooter.htmlBody,
+    subject,
+    template: "copy_notification" as const,
+    textBody: legalFooter.textBody,
+    to: input.recipientEmail,
+  };
+}
+
 function buildVoidNotificationEmail(input: {
   branding: Branding;
   envelopeId: string;
@@ -2848,6 +2895,78 @@ async function lockDraftEnvelope(
   }
 }
 
+// A failure is only logged: the envelope is already out, and the signed copy still reaches them.
+async function sendCopyRecipientSentEmails(input: {
+  branding: Branding;
+  copyRecipients: readonly CopyRecipientRecord[];
+  database: DbExecutor;
+  emailService: EmailService;
+  envelopeId: string;
+  envelopeTitle: string;
+  senderName: string;
+  signerNames: readonly string[];
+  sourcePdf: () => Promise<{ body: Uint8Array }>;
+  sourcePdfFilename: string;
+}) {
+  if (input.copyRecipients.length === 0) {
+    return;
+  }
+
+  const attachments = await input
+    .sourcePdf()
+    .then(({ body }) => [
+      {
+        content: body,
+        contentType: "application/pdf",
+        filename: input.sourcePdfFilename,
+      },
+    ])
+    .catch((error: unknown) => {
+      console.error(
+        `Reading the document of ${input.envelopeId} for its copy recipients failed:`,
+        error,
+      );
+
+      return null;
+    });
+  const attach =
+    attachments !== null &&
+    fitsAsAttachments(attachments, input.emailService.maxAttachmentBytes);
+
+  for (const recipient of input.copyRecipients) {
+    try {
+      const delivery = await input.emailService.send({
+        ...buildCopyRecipientSentEmail({
+          attached: attach,
+          branding: input.branding,
+          envelopeTitle: input.envelopeTitle,
+          recipientEmail: recipient.email,
+          recipientName: recipient.name,
+          senderName: input.senderName,
+          signerNames: input.signerNames,
+        }),
+        ...(attach && attachments ? { attachments } : {}),
+      });
+
+      await recordEmailSent(
+        {
+          envelopeId: input.envelopeId,
+          messageId: delivery.messageId,
+          recipient: recipient.email,
+          signerId: recipient.id,
+          template: "copy_notification",
+        },
+        input.database,
+      );
+    } catch (error) {
+      console.error(
+        `Failed to send the copy notice for envelope ${input.envelopeId} to ${recipient.email}:`,
+        error,
+      );
+    }
+  }
+}
+
 export async function sendDraftEnvelope(
   userId: string,
   envelopeId: string,
@@ -3526,6 +3645,19 @@ export async function sendDraftEnvelope(
       database,
     );
   }
+
+  await sendCopyRecipientSentEmails({
+    branding,
+    copyRecipients: checkedParties.copyRecipients,
+    emailService,
+    envelopeId,
+    envelopeTitle: envelope.title,
+    senderName: input.senderName,
+    signerNames: signers.map((signer) => signer.name),
+    sourcePdf: () => storageService.getObject(envelope.sourcePdfKey),
+    sourcePdfFilename: envelope.sourcePdfFilename,
+    database,
+  });
 
   // Only now that the invitations are out is the envelope really sent.
   await releaseSentWebhook(envelopeId, database).catch((error: unknown) => {
