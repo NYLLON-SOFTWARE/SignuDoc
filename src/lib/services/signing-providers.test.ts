@@ -46,7 +46,7 @@ async function withStandIns(
 /** Runs a provider's whole flow, following each redirect as a browser. */
 async function signWith(
   provider: SigningProvider,
-  level: "advanced" | "qualified" = "qualified",
+  level: "advanced" | "qualified" | "qualified_ch" = "qualified",
 ) {
   const started = await provider.start({
     contentDigest: digest,
@@ -222,6 +222,73 @@ test("for a qualified signature the CSC provider uses the signer's qualified cer
       await onlyOrdinary.close();
     }
   });
+});
+
+test("the CSC provider picks a Swiss or an EU qualified certificate by the envelope's law", async () => {
+  await withStandIns(async (standIns, pki) => {
+    // Alice holds a Swiss qualified certificate too, listed first, and the
+    // EU one from withStandIns second.
+    const swiss = pki.issueSigner({
+      commonName: "Alice Example",
+      legislation: ["CH"],
+      qualified: true,
+    });
+    const provider = createCscProvider({
+      apiUrl: standIns.cscUrl,
+      clientId: STAND_IN_CLIENT.id,
+      clientSecret: STAND_IN_CLIENT.secret,
+      name: "Test QTSP",
+    });
+
+    standIns.state.otherCredential = {
+      chain: [swiss.certificate, pki.caCertificate],
+      privateKeyPem: swiss.privateKeyPem,
+    };
+
+    const swissSigned = await signWith(provider, "qualified_ch");
+
+    assert.equal(standIns.state.signedWith, "credential-0");
+    assert.equal(
+      checkSignerSignature(swissSigned.cms, digest, { level: "qualified_ch" })
+        .qualifiedLaw,
+      "ch",
+    );
+
+    const euSigned = await signWith(provider, "qualified");
+
+    assert.equal(standIns.state.signedWith, "credential-1");
+    assert.equal(
+      checkSignerSignature(euSigned.cms, digest, { level: "qualified" })
+        .qualifiedLaw,
+      "eu",
+    );
+  });
+
+  // With only an EU qualified certificate, a Swiss one is not found.
+  const pki = await startTestPki();
+  const eu = pki.issueSigner({ commonName: "Alice Example", qualified: true });
+  const onlyEu = await startProviderStandIns({
+    chain: [eu.certificate, pki.caCertificate],
+    privateKeyPem: eu.privateKeyPem,
+  });
+
+  try {
+    await assert.rejects(
+      signWith(
+        createCscProvider({
+          apiUrl: onlyEu.cscUrl,
+          clientId: STAND_IN_CLIENT.id,
+          clientSecret: STAND_IN_CLIENT.secret,
+          name: "Test QTSP",
+        }),
+        "qualified_ch",
+      ),
+      /Test QTSP has no Swiss qualified \(ZertES\) signing certificate/,
+    );
+  } finally {
+    await onlyEu.close();
+    await pki.close();
+  }
 });
 
 test("a signer who cancels at the CSC provider is told where it stopped", async () => {

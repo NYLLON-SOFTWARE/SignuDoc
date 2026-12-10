@@ -27,7 +27,7 @@ export const EU_LIMITS: string[] = [
   "Contracts creating or transferring rights in real estate (other than rental), which most member states require in notarial form.",
   "Contracts that by law need a court, public authority or notary.",
   "Suretyship and guarantee contracts given by consumers, and family or succession law matters, in many member states.",
-  "Anything your law requires to carry a qualified electronic signature (QES), unless this install has a signing provider and the envelope is sent with qualified signatures, each signer holding a qualified certificate.",
+  "Anything your law requires to carry a qualified electronic signature (QES), unless this install has a signing provider and the envelope is sent with qualified signatures under that law (EU or Swiss), each signer holding a qualified certificate.",
 ];
 
 export const WHAT_IT_IS: UseSection = {

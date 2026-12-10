@@ -62,6 +62,7 @@ const OIDS = {
   ocsp: "1.3.6.1.5.5.7.48.1",
   ocspBasic: "1.3.6.1.5.5.7.48.1.1",
   ocspNoCheck: "1.3.6.1.5.5.7.48.1.5",
+  qcLegislation: "0.4.0.1862.1.7",
   qcStatements: "1.3.6.1.5.5.7.1.3",
   qcType: "0.4.0.1862.1.6",
   sha1: "1.3.14.3.2.26",
@@ -118,6 +119,12 @@ export type Certificate = {
   issuerName: Buffer;
   ocspNoCheck: boolean;
   ocspUrls: string[];
+  /**
+   * The countries its QcCClegislation statement names (ETSI EN 319 412-5),
+   * upper case: the law outside the EU it is qualified under, such as "CH"
+   * for Swiss ZertES. Empty for an EU qualified certificate.
+   */
+  qcLegislation: string[];
   /** The ids of its qualified certificate statements (ETSI EN 319 412-5). */
   qcStatements: string[];
   /** What its QcType statement says it is for: signatures, seals or web. */
@@ -151,6 +158,48 @@ function httpUrls(urls: string[]): string[] {
   return urls.filter((url) => /^https?:\/\//i.test(url));
 }
 
+export type QcStatements = {
+  ids: string[];
+  /** The QcCClegislation statement's country codes, upper case. */
+  legislation: string[];
+  /** The QcType statement's types. */
+  types: string[];
+};
+
+/**
+ * Reads a QCStatements SEQUENCE (ETSI EN 319 412-5), as a certificate's
+ * qcStatements extension or a timestamp's TSTInfo extension holds it.
+ */
+export function readQcStatements(bytes: Buffer, tlv: Tlv): QcStatements {
+  const statements: QcStatements = { ids: [], legislation: [], types: [] };
+
+  for (const statement of children(bytes, tlv)) {
+    const [statementId, info] = children(bytes, statement);
+    const statementOid = readOid(bytes, statementId!);
+
+    statements.ids.push(statementOid);
+
+    if (info?.tag !== TAG.sequence) {
+      continue;
+    }
+
+    if (statementOid === OIDS.qcType) {
+      for (const type of children(bytes, info)) {
+        statements.types.push(readOid(bytes, type));
+      }
+    } else if (statementOid === OIDS.qcLegislation) {
+      // CountryNames ::= SEQUENCE OF PrintableString (SIZE (2))
+      for (const country of children(bytes, info)) {
+        statements.legislation.push(
+          contentBytes(bytes, country).toString("latin1").toUpperCase(),
+        );
+      }
+    }
+  }
+
+  return statements;
+}
+
 export function parseCertificate(input: Uint8Array): Certificate {
   const bytes = Buffer.from(input);
   const certificate = readTlv(bytes);
@@ -180,6 +229,7 @@ export function parseCertificate(input: Uint8Array): Certificate {
     issuerName: elementBytes(bytes, issuerName),
     ocspNoCheck: false,
     ocspUrls: [],
+    qcLegislation: [],
     qcStatements: [],
     qcTypes: [],
     serial: contentBytes(bytes, serial),
@@ -208,18 +258,11 @@ export function parseCertificate(input: Uint8Array): Certificate {
       } else if (id === "2.5.29.14") {
         parsed.subjectKeyIdentifier = contentBytes(bytes, inner);
       } else if (id === OIDS.qcStatements) {
-        for (const statement of children(bytes, inner)) {
-          const [statementId, info] = children(bytes, statement);
-          const statementOid = readOid(bytes, statementId!);
+        const statements = readQcStatements(bytes, inner);
 
-          parsed.qcStatements.push(statementOid);
-
-          if (statementOid === OIDS.qcType && info?.tag === TAG.sequence) {
-            for (const type of children(bytes, info)) {
-              parsed.qcTypes.push(readOid(bytes, type));
-            }
-          }
-        }
+        parsed.qcLegislation.push(...statements.legislation);
+        parsed.qcStatements.push(...statements.ids);
+        parsed.qcTypes.push(...statements.types);
       } else if (id === OIDS.crlDistributionPoints) {
         uriNames(bytes, inner, parsed.crlUrls);
       } else if (id === OIDS.infoAccess) {

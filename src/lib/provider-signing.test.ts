@@ -1,13 +1,19 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { createServer } from "node:http";
 import test from "node:test";
 
 import type { DbPool } from "./db/connection.ts";
 import {
+  addSwissQualifiedTimestamp,
   completedProviderReturnRedirectPath,
   ProviderSigningError,
   resumeProviderSigning,
 } from "./provider-signing.ts";
+import { buildCadesSignature } from "./services/pdf-seal.ts";
+import { startTestPki } from "./services/pki-test-support.ts";
 import { encryptPrivateKey, secretKeyFor } from "./services/seal-identity.ts";
+import { SignerSignatureError } from "./services/signer-cms.ts";
 import type { StorageService } from "./services/storage.ts";
 
 const TEST_ENV = {
@@ -314,4 +320,70 @@ test("completedProviderReturnRedirectPath encodes special characters in titles",
     }),
     "/sign/completed/done?title=Q%26A+%22Agreement%22+%231",
   );
+});
+
+test("a Swiss qualified time stamp that cannot be had says whether to try again", async () => {
+  const pki = await startTestPki();
+  let status = 503;
+  const server = createServer((_request, response) => {
+    response.writeHead(status).end();
+  });
+
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+
+  const address = server.address();
+  const url = `http://127.0.0.1:${String(typeof address === "object" && address ? address.port : 0)}/tsa`;
+
+  try {
+    const content = Buffer.from("the revision's signed bytes");
+    const contentDigest = createHash("sha256").update(content).digest();
+    const cms = Buffer.from(
+      await buildCadesSignature(
+        content,
+        pki.issueSigner({
+          commonName: "Alice Example",
+          legislation: ["CH"],
+          qualified: true,
+        }),
+      ),
+    );
+    const stamp = (timestampUrl: string | null) =>
+      addSwissQualifiedTimestamp(cms, contentDigest, {
+        has: false,
+        timestampUrl,
+      });
+    const refused = (message: RegExp) => (error: unknown) =>
+      error instanceof SignerSignatureError &&
+      error.name === "SwissTimestampError" &&
+      message.test(error.message);
+
+    // Already there: kept as it is, and no service is asked.
+    assert.equal(
+      await addSwissQualifiedTimestamp(cms, contentDigest, {
+        has: true,
+        timestampUrl: null,
+      }),
+      cms,
+    );
+
+    await assert.rejects(stamp(null), refused(/ZERTES_TIMESTAMP_URL/));
+
+    // A server error may pass; a refused account will not.
+    await assert.rejects(stamp(url), refused(/answered 503\. Try again/));
+    status = 401;
+    await assert.rejects(
+      stamp(url),
+      refused(/answered 401\. Check ZERTES_TIMESTAMP_URL and its account/),
+    );
+
+    // A time stamp that is not Swiss qualified.
+    pki.state.timestampKind = "plain";
+    await assert.rejects(
+      stamp(pki.timestampUrl),
+      refused(/did not give a Swiss qualified time stamp/),
+    );
+  } finally {
+    server.close();
+    await pki.close();
+  }
 });

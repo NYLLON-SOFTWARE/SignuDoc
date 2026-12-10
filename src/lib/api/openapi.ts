@@ -206,7 +206,7 @@ export function buildOpenApiDocument(
             pageCount: { type: "integer" },
             sentAt: isoTime,
             signatureLevel: {
-              enum: ["simple", "advanced", "qualified"],
+              enum: ["simple", "advanced", "qualified", "qualified_ch"],
               type: "string",
             },
             signers: {
@@ -338,8 +338,8 @@ export function buildOpenApiDocument(
             },
             signatureLevel: {
               description:
-                "advanced and qualified are sent by email only, not with delivery embedded.",
-              enum: ["simple", "advanced", "qualified"],
+                "advanced, qualified (EU, eIDAS) and qualified_ch (Swiss, ZertES) are sent by email only, not with delivery embedded. qualified_ch needs a Swiss qualified time-stamping service on the install (ZERTES_TIMESTAMP_URL).",
+              enum: ["simple", "advanced", "qualified", "qualified_ch"],
               type: "string",
             },
           },

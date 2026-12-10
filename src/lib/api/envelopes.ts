@@ -77,7 +77,9 @@ export const apiSendOptionsSchema = z.object({
       "Set permittedUseConfirmed to true to confirm the envelope is an ordinary business agreement (see /electronic-signatures on your install).",
   }),
   reminderIntervalDays: reminderIntervalDaysSchema.optional(),
-  signatureLevel: z.enum(["simple", "advanced", "qualified"]).optional(),
+  signatureLevel: z
+    .enum(["simple", "advanced", "qualified", "qualified_ch"])
+    .optional(),
 });
 
 const apiSignerSchema = z.object({

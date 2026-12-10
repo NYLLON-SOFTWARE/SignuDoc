@@ -108,7 +108,7 @@ export const signingPayloadSchema = z.object({
    */
   providerSignature: z
     .object({
-      level: z.enum(["advanced", "qualified"]),
+      level: z.enum(["advanced", "qualified", "qualified_ch"]),
       providerName: z.string().trim().min(1),
       startUrl: z.string().trim().min(1),
     })

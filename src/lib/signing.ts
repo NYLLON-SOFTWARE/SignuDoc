@@ -173,7 +173,7 @@ type SigningEnvelopeRow = {
   revisionKey: string | null;
   revisionSha256: string | null;
   sentAt: number | null;
-  signatureLevel: "advanced" | "qualified" | "simple";
+  signatureLevel: "advanced" | "qualified" | "qualified_ch" | "simple";
   signatureProvider: string | null;
   signedPdfKey: string | null;
   sourcePdfFilename: string;
@@ -266,7 +266,7 @@ export type ProviderSignatureEvidence = {
   certificateSubject: string;
   /** Unix seconds. */
   certificateValidTo: number;
-  level: "advanced" | "qualified";
+  level: "advanced" | "qualified" | "qualified_ch";
   /** How the signer identified themselves at the provider, when it says. */
   method: string | null;
   provider: string;
@@ -2266,7 +2266,8 @@ export async function getSigningPayloadForToken(
         : null,
     providerSignature:
       context.envelope.signatureLevel === "advanced" ||
-      context.envelope.signatureLevel === "qualified"
+      context.envelope.signatureLevel === "qualified" ||
+      context.envelope.signatureLevel === "qualified_ch"
         ? {
             level: context.envelope.signatureLevel,
             providerName:

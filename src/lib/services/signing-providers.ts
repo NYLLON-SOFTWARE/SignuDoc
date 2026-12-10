@@ -5,17 +5,18 @@ import { parseCertificate } from "./pdf-ltv.ts";
 import {
   assembleSignedData,
   buildSignedAttributes,
+  certificateMeetsLevel,
   CMS_OIDS,
   ecdsaSignatureAsDer,
   hasEcKey,
-  isQualifiedSignatureCertificate,
   signatureAlgorithmFor,
   type SignatureLevel,
 } from "./signer-cms.ts";
 
 // Signing providers: the trust service that signs for a signer with a
 // certificate in the signer's own name, for advanced (AdES) and qualified
-// (QES) electronic signatures.
+// (QES) electronic signatures, qualified under EU law (eIDAS) or Swiss law
+// (ZertES).
 //
 // SignuDoc prepares the signer's revision of the PDF and its hash; the
 // provider identifies the signer, has them approve, and signs the hash.
@@ -23,7 +24,8 @@ import {
 //
 // - eID Easy (EIDEASY_CLIENT_ID, EIDEASY_SECRET): one redirect. eID Easy
 //   offers the signer the methods of their country (Smart-ID, Mobile-ID,
-//   national ID cards, and others), and returns a CAdES signature.
+//   national ID cards, Swisscom and SwissID for Switzerland, and others),
+//   and returns a CAdES signature.
 // - Any trust service provider with the Cloud Signature Consortium API v2
 //   (CSC_API_URL, CSC_CLIENT_ID, CSC_CLIENT_SECRET): the signer signs in at
 //   the provider twice, once to choose their certificate and once to
@@ -282,17 +284,21 @@ type CscCredentialInfo = {
 
 /**
  * Whether a certificate can make a signature of this level. For a qualified
- * signature it has to say it is qualified, on a qualified device; the CMS is
- * checked again after signing. A certificate that cannot be read is skipped.
+ * signature it has to say it is qualified, on a qualified device, under the
+ * law the level asks for; the CMS is checked again after signing. A
+ * certificate that cannot be read is skipped.
  */
 function meetsLevel(certificate: Buffer, level: SignatureLevel): boolean {
   try {
-    const parsed = parseCertificate(certificate);
-
-    return level !== "qualified" || isQualifiedSignatureCertificate(parsed);
+    return certificateMeetsLevel(parseCertificate(certificate), level);
   } catch {
     return false;
   }
+}
+
+/** A level kept in a provider's working data, advanced when unknown. */
+function storedLevel(value: unknown): SignatureLevel {
+  return value === "qualified" || value === "qualified_ch" ? value : "advanced";
 }
 
 export function createCscProvider({
@@ -374,8 +380,7 @@ export function createCscProvider({
       }
 
       // The level the envelope asks for, kept from the start.
-      const level: SignatureLevel =
-        data.level === "qualified" ? "qualified" : "advanced";
+      const level = storedLevel(data.level);
 
       if (data.step === "service") {
         // The signer signed in: find their certificate, and ask them to
@@ -415,9 +420,11 @@ export function createCscProvider({
 
         if (!chosen) {
           throw new SigningProviderError(
-            level === "qualified"
-              ? `${name} has no qualified signing certificate for this signer.`
-              : `${name} has no usable signing certificate for this signer.`,
+            level === "qualified_ch"
+              ? `${name} has no Swiss qualified (ZertES) signing certificate for this signer.`
+              : level === "qualified"
+                ? `${name} has no qualified signing certificate for this signer.`
+                : `${name} has no usable signing certificate for this signer.`,
           );
         }
 
@@ -556,6 +563,19 @@ function configuredProviders(env: EnvSource): SigningProvider[] {
   }
 
   return providers;
+}
+
+/**
+ * The time-stamping service that gives Swiss qualified signatures their
+ * Swiss qualified time stamp when the provider did not
+ * (ZERTES_TIMESTAMP_URL). Null without it, and then Swiss qualified
+ * signatures are not offered: Swiss law counts them as handwritten only
+ * with a qualified time stamp, and few providers add a Swiss one.
+ * SEAL_TIMESTAMP_URL is not used in its place, since it is usually an EU
+ * service, whose time stamps Swiss law does not count.
+ */
+export function swissTimestampUrl(env: EnvSource = process.env): string | null {
+  return readEnv(env, "ZERTES_TIMESTAMP_URL") ?? null;
 }
 
 /**

@@ -142,6 +142,7 @@ A deployment made with the button needs no environment variables. These are ther
 | `MAX_SIGNERS_PER_ENVELOPE`                          | The most signers one envelope can have, from 1 to 100. 25 when unset. See [Signing order](signing-order.md).                                                                                           |
 | `EIDEASY_CLIENT_ID`, `EIDEASY_SECRET`               | Let senders ask for advanced or qualified signatures in the signers' own names, through eID Easy. See [Signatures in the signers' own names](#signatures-in-the-signers-own-names-eidas-ades-and-qes). |
 | `CSC_API_URL`, `CSC_CLIENT_ID`, `CSC_CLIENT_SECRET` | The same through a trust service provider's remote signing service (CSC API v2). See [Signatures in the signers' own names](#signatures-in-the-signers-own-names-eidas-ades-and-qes).                  |
+| `ZERTES_TIMESTAMP_URL`                              | A Swiss qualified time-stamping service, for qualified signatures under Swiss law. See [Swiss qualified signatures](#swiss-qualified-signatures-zertes).                                               |
 | `BACKUP_BLOB_READ_WRITE_TOKEN`, `BACKUP_KEEP_DAYS`  | A daily backup of the database and files to a second Blob store. See [Backup and restore](backup-and-restore.md).                                                                                      |
 | `AUDIT_LOG`                                         | `off` keeps audit rows out of the function logs. See [Send the audit trail to your SIEM](#send-the-audit-trail-to-your-siem).                                                                          |
 | `SSO_ISSUER`, `SSO_CLIENT_ID`, `SSO_CLIENT_SECRET`  | Sign in through your organization's identity provider (Okta, Entra ID, Google Workspace). `PASSWORD_SIGN_IN=off` then turns passwords off. See [Single sign-on](#single-sign-on).                      |
@@ -276,7 +277,7 @@ What ends up in the PDF:
 - When the last signer has signed, the install adds the certificates and revocation answers (B-LT), and with `SEAL_TIMESTAMP_URL` an archive timestamp too (B-LTA), as for the seal above. If the provider did not timestamp a signature, the install's timestamp server does.
 - The signed PDF does not get the install's seal, because the signers' signatures already cover all of it. The certificate of completion is still sealed, and lists each signer's certificate, its issuer, and the provider.
 - The certificate has to be in the name the document was sent to, so a signing link passed to someone else does not let them sign. Case, accents, punctuation (an apostrophe, as in O'Connor, can be left out), word order and ID numbers in the certificate's name do not count, and a middle name or title on one side only is allowed, but otherwise a certificate in another name is refused and the signer is asked to have the sender correct the name. Enter each signer's name as it is on their ID.
-- For a qualified signature, the install refuses a certificate that does not say it is qualified and held on a qualified signature device (the EU QC statements). It does not look the issuer up on the EU trusted lists; PDF readers and the EU's own validator do that when the document is checked.
+- For a qualified signature, the install refuses a certificate that does not say it is qualified and held on a qualified signature device (the EU QC statements), or that is qualified only under another country's law, such as a Swiss certificate. It does not look the issuer up on the EU trusted lists; PDF readers and the EU's own validator do that when the document is checked.
 
 Not available in Part 11 mode, where signers sign with their accounts instead.
 
@@ -289,6 +290,24 @@ Not available in Part 11 mode, where signers sign with their accounts instead.
 **What has and has not been checked.** The signing flow is tested end to end against stand-ins that follow eID Easy's and the CSC API v2's published interfaces, and PDF readers check the signatures it produces. It has not yet been run against the live services, so try it on the provider's test environment before you rely on it, and tell us on GitHub what you find.
 
 Whether a document needs an advanced or a qualified signature, and whether a given signature meets the law where you and the signers are, is a legal question. This is not legal advice.
+
+### Swiss qualified signatures (ZertES)
+
+Switzerland has its own qualified electronic signature, under the Federal Act on Electronic Signatures (ZertES). EU (eIDAS) and Swiss qualified signatures do not recognise each other, so with a signing provider and `ZERTES_TIMESTAMP_URL` set up the review page offers both: **Qualified electronic signatures** (EU, eIDAS) and **Qualified electronic signatures (Swiss, ZertES)**. The API calls the Swiss level `qualified_ch`.
+
+Under Swiss law a qualified signature counts as a handwritten one only together with a qualified electronic time stamp (Art. 14 para. 2bis of the Code of Obligations). So for a Swiss envelope the install checks two things for each signer:
+
+- **The certificate is qualified under Swiss law.** A Swiss qualified certificate names Switzerland in its QcCClegislation statement ("CH", ETSI EN 319 412-5), as Swisscom's and SwissSign's do. An EU qualified certificate is refused on a Swiss envelope, and a Swiss one on an EU envelope, with a message saying which level to send with instead.
+- **The signature has a Swiss qualified time stamp.** One counts when the time stamp says it is qualified under Swiss law (Swisscom marks the time stamp itself) or the time-stamping unit's certificate is a Swiss qualified certificate (SwissSign's is). If the provider's signature has none, the install asks `ZERTES_TIMESTAMP_URL` and replaces the provider's own time stamp with the Swiss one. If that does not give a Swiss qualified time stamp, the signature is refused and the signer can try again once it is fixed. Only a time stamp from a certificate made for time-stamping counts.
+
+The Swiss level is offered, and accepted when sending and when a signer starts, only when `ZERTES_TIMESTAMP_URL` is set, so an envelope is not sent that no signer could finish. `SEAL_TIMESTAMP_URL` does not stand in for it: it is usually an EU service, and Swiss law does not count EU qualified time stamps. Both may name the same Swiss service.
+
+To set it up:
+
+1. A signing provider that offers Swiss qualified signatures: eID Easy (Swisscom with Mobile ID, or SwissID), or a CSC API v2 service from a ZertES-recognised provider. Signers need a Swiss signing identity there, which usually means identifying once with a passport or ID.
+2. `ZERTES_TIMESTAMP_URL`: the RFC 3161 address of a Swiss qualified time-stamping service, such as Swisscom's or SwissSign's (`https://tsa.swisssign.ch`). These need an account; put its user name and password in the address (`https://user:password@host/path`) and they are sent as HTTP Basic authentication. Each time stamp is usually charged.
+
+As for EU signatures, the install does not look the issuer up on a list of recognised providers; the reader does, against the [list of recognised certification service providers](https://www.bakom.admin.ch/bakom/en/homepage/digital-switzerland-and-internet/digital-communication/electronic-signature.html). Some documents need more than a qualified signature, such as a personal guarantee (Bürgschaft) of more than CHF 2,000 by a private person, which needs a notary. This is not legal advice.
 
 ## Running in the EU
 

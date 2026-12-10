@@ -65,9 +65,20 @@ export type SealOptions = {
 };
 
 export class PdfSealError extends Error {
-  constructor(message: string, options?: { cause?: unknown }) {
+  /**
+   * True when trying again may work: the time-stamping service could not
+   * be reached or had a server error. False for a mistake in the setup,
+   * such as a refused account.
+   */
+  readonly transient: boolean;
+
+  constructor(
+    message: string,
+    options?: { cause?: unknown; transient?: boolean },
+  ) {
     super(message, options);
     this.name = "PdfSealError";
+    this.transient = options?.transient ?? false;
   }
 }
 
@@ -317,6 +328,55 @@ export async function requestDocumentTimestamp(
   return (await fetchTimestampToken(digest, timestampUrl)).der;
 }
 
+/**
+ * Where to send a timestamp request. Qualified time-stamping services
+ * usually want an account: a user name and password in the URL
+ * (https://user:password@tsa.example/) are sent as HTTP Basic
+ * authentication, which fetch does not do from the URL itself.
+ */
+export function timestampRequestTarget(timestampUrl: string): {
+  headers: Record<string, string>;
+  url: string;
+} {
+  let parsed: URL;
+
+  try {
+    parsed = new URL(timestampUrl);
+  } catch {
+    // No cause and no address in the message: an unreadable address may
+    // hold a password (say, one with a # in it), and the error is logged.
+    throw new PdfSealError(
+      "The time-stamping service's address is not a valid URL. In a user name or password, write # as %23, / as %2F, ? as %3F, @ as %40 and % as %25.",
+    );
+  }
+
+  if (!parsed.username && !parsed.password) {
+    return { headers: {}, url: timestampUrl };
+  }
+
+  let credentials: string;
+
+  try {
+    credentials = `${decodeURIComponent(parsed.username)}:${decodeURIComponent(parsed.password)}`;
+  } catch {
+    // A % in the password that is not part of an escape such as %25. No
+    // cause: it would quote the password.
+    throw new PdfSealError(
+      "The time-stamping service's user name or password in its address is not URL-encoded. Write a % in it as %25.",
+    );
+  }
+
+  parsed.username = "";
+  parsed.password = "";
+
+  return {
+    headers: {
+      authorization: `Basic ${Buffer.from(credentials, "utf8").toString("base64")}`,
+    },
+    url: parsed.toString(),
+  };
+}
+
 async function fetchTimestampToken(
   imprint: Buffer,
   timestampUrl: string,
@@ -339,24 +399,27 @@ async function fetchTimestampToken(
       String.fromCharCode(0xff),
     ),
   ]);
+  const { headers, url } = timestampRequestTarget(timestampUrl);
   let response: Response;
 
   try {
-    response = await fetch(timestampUrl, {
+    response = await fetch(url, {
       body: Buffer.from(derOf(request), "binary"),
-      headers: { "content-type": "application/timestamp-query" },
+      headers: { ...headers, "content-type": "application/timestamp-query" },
       method: "POST",
       signal: AbortSignal.timeout(TIMESTAMP_TIMEOUT_MS),
     });
   } catch (error) {
     throw new PdfSealError("The time-stamping service could not be reached.", {
       cause: error,
+      transient: true,
     });
   }
 
   if (!response.ok) {
     throw new PdfSealError(
       `The time-stamping service answered ${String(response.status)}.`,
+      { transient: response.status >= 500 },
     );
   }
 

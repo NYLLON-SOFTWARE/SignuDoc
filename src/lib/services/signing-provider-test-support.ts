@@ -11,7 +11,9 @@ import {
 } from "node:http";
 
 import { algorithm } from "./der.ts";
+import { requestDocumentTimestamp } from "./pdf-seal.ts";
 import {
+  addSignatureTimestamp,
   assembleSignedData,
   buildSignedAttributes,
   CMS_OIDS,
@@ -52,6 +54,11 @@ export type ProviderStandIns = {
     signedWith: string | null;
     /** When true, the signer cancels at the provider. */
     signerCancels: boolean;
+    /**
+     * A time-stamping service eID Easy time-stamps its signatures with, as
+     * the real one can; null (the default) for none.
+     */
+    timestampUrl: string | null;
   };
 };
 
@@ -107,6 +114,7 @@ export async function startProviderStandIns(
     refusedHashes: 0,
     signedWith: null,
     signerCancels: false,
+    timestampUrl: null,
   };
   let signer = firstSigner;
   const credential = (id: string | undefined): StandInSigner | null =>
@@ -216,10 +224,16 @@ export async function startProviderStandIns(
         return;
       }
 
+      const cms = cmsForDigest(signer, document.digest);
+      const timestampUrl = state.timestampUrl;
+
       json(response, 200, {
-        signed_file_contents: cmsForDigest(signer, document.digest).toString(
-          "base64",
-        ),
+        signed_file_contents: (timestampUrl
+          ? await addSignatureTimestamp(cms, (imprint) =>
+              requestDocumentTimestamp(imprint, timestampUrl),
+            )
+          : cms
+        ).toString("base64"),
         signing_method: "smart-id-signature",
         status: "OK",
       });

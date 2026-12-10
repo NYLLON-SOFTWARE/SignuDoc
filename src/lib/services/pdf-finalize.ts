@@ -2043,7 +2043,7 @@ function readStringArray(value: unknown): string[] {
  * A signature the signer made with their own certificate through the
  * install's signing provider: its level, the provider, and the certificate.
  */
-function describeProviderSignatureEvidence(
+export function describeProviderSignatureEvidence(
   signed: AuditEventRecord | undefined,
   redacted: boolean,
 ): string[] {
@@ -2055,11 +2055,13 @@ function describeProviderSignatureEvidence(
 
   const signature = value as Record<string, unknown>;
   const level =
-    signature.level === "qualified"
-      ? "a qualified electronic signature"
-      : signature.level === "advanced"
-        ? "an advanced electronic signature"
-        : null;
+    signature.level === "qualified_ch"
+      ? "a Swiss qualified electronic signature (ZertES)"
+      : signature.level === "qualified"
+        ? "a qualified electronic signature"
+        : signature.level === "advanced"
+          ? "an advanced electronic signature"
+          : null;
 
   if (!level) {
     return [];
@@ -2095,8 +2097,13 @@ function describeProviderSignatureEvidence(
   }
 
   if (signature.timestamped === true) {
+    // A Swiss qualified signature is accepted only with a Swiss qualified
+    // time stamp (see addSwissQualifiedTimestamp in provider-signing.ts),
+    // which is what makes it equal to a handwritten one under Swiss law.
     details.push(
-      "The signature carries a timestamp from a time-stamping service",
+      signature.level === "qualified_ch"
+        ? "The signature carries a Swiss qualified time stamp (ZertES)"
+        : "The signature carries a timestamp from a time-stamping service",
     );
   }
 

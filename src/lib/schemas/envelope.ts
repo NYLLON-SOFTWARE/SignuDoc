@@ -51,7 +51,9 @@ export const sendEnvelopeOptionsSchema = z.object({
   expiresInDays: deadlineDaysSchema.optional(),
   reminderIntervalDays: reminderIntervalDaysSchema.optional(),
   /** Simple unless the install has a signing provider. */
-  signatureLevel: z.enum(["simple", "advanced", "qualified"]).optional(),
+  signatureLevel: z
+    .enum(["simple", "advanced", "qualified", "qualified_ch"])
+    .optional(),
 });
 
 export const changeRemindersSchema = z.object({
@@ -136,7 +138,12 @@ export const auditEventRecordSchema = z.object({
 });
 
 /** How the signers sign. See provider-signing.ts. */
-export const signatureLevelSchema = z.enum(["simple", "advanced", "qualified"]);
+export const signatureLevelSchema = z.enum([
+  "simple",
+  "advanced",
+  "qualified",
+  "qualified_ch",
+]);
 
 export type EnvelopeSignatureLevel = z.infer<typeof signatureLevelSchema>;
 

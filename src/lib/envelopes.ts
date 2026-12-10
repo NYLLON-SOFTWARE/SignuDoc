@@ -115,6 +115,7 @@ import {
 } from "./services/storage-keys.ts";
 import {
   configuredSigningProvider,
+  swissTimestampUrl,
   signingProviderById,
   type SigningProviderId,
 } from "./services/signing-providers.ts";
@@ -184,10 +185,11 @@ type SendDraftEnvelopeInput = {
   /** Days between automatic reminders. Null or left out means none. */
   reminderIntervalDays?: number | null;
   /**
-   * Advanced or qualified: each signer signs with a certificate in their
-   * own name through the install's signing provider. Simple by default.
+   * Advanced or qualified (under EU law, or Swiss law with qualified_ch):
+   * each signer signs with a certificate in their own name through the
+   * install's signing provider. Simple by default.
    */
-  signatureLevel?: "advanced" | "qualified" | "simple";
+  signatureLevel?: "advanced" | "qualified" | "qualified_ch" | "simple";
   ipAddress?: string | null;
   /**
    * Hand back the sender's own signing link when they are a signer who can
@@ -260,7 +262,7 @@ type EnvelopeRow = {
   pageCount: number;
   part11: boolean;
   sentAt: number | null;
-  signatureLevel: "advanced" | "qualified" | "simple";
+  signatureLevel: "advanced" | "qualified" | "qualified_ch" | "simple";
   signatureProvider: string | null;
   signedPdfKey: string | null;
   sourcePdfFilename: string;
@@ -413,8 +415,10 @@ export type ReviewEnvelopeData = {
   /**
    * The install's signing provider, when the sender may choose signatures
    * in the signers' own names. Null without one, or in Part 11 mode.
+   * `swiss`: Swiss qualified signatures can be offered, as the install has
+   * a time-stamping service for their Swiss qualified time stamps.
    */
-  signingProvider: { name: string } | null;
+  signingProvider: { name: string; swiss: boolean } | null;
   copyRecipients: readonly CopyRecipientRecord[];
   disabledReason: string | null;
   envelopeId: string;
@@ -1801,6 +1805,7 @@ function buildVoidNotificationEmail(input: {
 const SIGNATURE_LEVEL_NAMES = {
   advanced: "advanced electronic signature",
   qualified: "qualified electronic signature",
+  qualified_ch: "Swiss qualified electronic signature (ZertES)",
 } as const;
 
 function providerName(id: string | null | undefined): string | null {
@@ -1824,7 +1829,9 @@ function describeSignatureType(envelope: EnvelopeRecord): string | null {
   const name = SIGNATURE_LEVEL_NAMES[level];
   const through = providerName(envelope.signatureProvider);
 
-  return `${name[0]!.toUpperCase()}${name.slice(1)}s${through ? ` through ${through}` : ""}`;
+  const plural = name.replace(/signature\b/, "signatures");
+
+  return `${plural[0]!.toUpperCase()}${plural.slice(1)}${through ? ` through ${through}` : ""}`;
 }
 
 /** "with a qualified electronic signature through eID Easy", or null. */
@@ -1845,7 +1852,11 @@ function describeProviderSignature(metadata: unknown): string | null {
     provider?: unknown;
   };
 
-  if (level !== "advanced" && level !== "qualified") {
+  if (
+    level !== "advanced" &&
+    level !== "qualified" &&
+    level !== "qualified_ch"
+  ) {
     return null;
   }
 
@@ -2716,7 +2727,9 @@ export async function getReviewEnvelopeDataForUser(
     // Approvers approve on SignuDoc's own page, so a signing provider is
     // not offered alongside them (see sendDraftEnvelope).
     signingProvider:
-      provider && !part11Mode && !hasApprovers ? { name: provider.name } : null,
+      provider && !part11Mode && !hasApprovers
+        ? { name: provider.name, swiss: swissTimestampUrl() !== null }
+        : null,
     copyRecipients,
     disabledReason,
     envelopeId,
@@ -2996,6 +3009,14 @@ export async function sendDraftEnvelope(
     if (part11) {
       throw new EnvelopeMutationError(
         "Part 11 mode signs with the signers' accounts. Send with simple signatures.",
+        400,
+      );
+    }
+
+    // Refused now rather than after each signer has signed at the provider.
+    if (signatureLevel === "qualified_ch" && !swissTimestampUrl()) {
+      throw new EnvelopeMutationError(
+        "Swiss qualified signatures need a Swiss qualified time-stamping service. Set ZERTES_TIMESTAMP_URL, or send with another signature type.",
         400,
       );
     }

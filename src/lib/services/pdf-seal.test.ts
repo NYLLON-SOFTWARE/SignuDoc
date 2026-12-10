@@ -22,12 +22,16 @@ import {
   buildCadesSignature,
   createSelfSignedSealIdentity,
   isReadableCertificatePem,
+  PdfSealError,
   pdfLiteralText,
   saveSealedPdf,
+  requestDocumentTimestamp,
   SEAL_TEST_OIDS,
   sealIdentityFromPkcs12,
+  timestampRequestTarget,
   type SealIdentity,
 } from "./pdf-seal.ts";
+import { startTestPki } from "./pki-test-support.ts";
 import { sealForTheLongTerm } from "./seal-identity.ts";
 
 const run = promisify(execFile);
@@ -439,4 +443,61 @@ test("a sealed PDF keeps a Thai signer name and reason readable", async () => {
   }
 
   assert.deepEqual(found, { name, reason });
+});
+
+test("a time-stamping service's account in its address is sent as Basic authentication", async () => {
+  assert.deepEqual(timestampRequestTarget("https://tsa.example/tsa"), {
+    headers: {},
+    url: "https://tsa.example/tsa",
+  });
+  assert.deepEqual(
+    timestampRequestTarget("https://user%40siempi:p%3Ass@tsa.example/tsa"),
+    {
+      headers: {
+        authorization: `Basic ${Buffer.from("user@siempi:p:ss").toString("base64")}`,
+      },
+      url: "https://tsa.example/tsa",
+    },
+  );
+
+  // An address with a password the URL parser cannot take is refused
+  // without quoting it, here or in a cause, since the error is logged.
+  for (const [address, message] of [
+    ["https://user:100%@tsa.example/tsa", /Write a % in it as %25/],
+    ["https://user:pa#ss@tsa.example/tsa", /not a valid URL/],
+    ["https://user:pa/ss@tsa.example/tsa", /not a valid URL/],
+    ["https://user:pa?ss@tsa.example/tsa", /not a valid URL/],
+  ] as const) {
+    assert.throws(
+      () => timestampRequestTarget(address),
+      (error: unknown) =>
+        error instanceof PdfSealError &&
+        message.test(error.message) &&
+        error.cause === undefined &&
+        !error.message.includes("tsa.example"),
+      address,
+    );
+  }
+
+  const pki = await startTestPki();
+
+  try {
+    const url = new URL(pki.timestampUrl);
+
+    url.username = "siempi";
+    url.password = "secret";
+
+    await requestDocumentTimestamp(Buffer.alloc(32, 1), url.toString());
+
+    assert.equal(
+      pki.state.timestampAuthorization,
+      `Basic ${Buffer.from("siempi:secret").toString("base64")}`,
+    );
+
+    await requestDocumentTimestamp(Buffer.alloc(32, 1), pki.timestampUrl);
+
+    assert.equal(pki.state.timestampAuthorization, null);
+  } finally {
+    await pki.close();
+  }
 });

@@ -8,6 +8,28 @@ release says when it does.
 
 ## [Unreleased]
 
+### Added
+
+- Qualified electronic signatures under Swiss law (ZertES). With a signing
+  provider and a Swiss qualified time-stamping service set up, the review
+  page offers "Qualified electronic signatures (Swiss, ZertES)" next to the
+  EU one, and the API takes `qualified_ch` as `signatureLevel`. Each
+  signer's certificate has to be qualified under Swiss law (QcCClegislation
+  "CH"), and each signature gets a Swiss qualified time stamp, from the
+  provider or from the new `ZERTES_TIMESTAMP_URL`, as Swiss law asks for a
+  signature to count as handwritten (Art. 14 para. 2bis of the Code of
+  Obligations). Adds `20261210120000_swiss_qualified_signatures.sql`, which
+  allows the new level. (Issue #117.)
+- A timestamp server's user name and password can be given in its address
+  (`https://user:password@host/path`), and are sent as HTTP Basic
+  authentication, as qualified time-stamping services ask.
+
+### Changed
+
+- A certificate qualified only under another country's law, such as a Swiss
+  one, is no longer taken for an EU qualified signature: EU and Swiss
+  qualified signatures do not recognise each other.
+
 ## [0.9.9] - 2026-12-08
 
 Thai works from end to end, senders can group checkboxes with a rule, signers

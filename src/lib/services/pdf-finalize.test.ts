@@ -9,6 +9,7 @@ import type { SignerRecord } from "../schemas/signer.ts";
 import {
   computeAuditFingerprint,
   describeAuditActor,
+  describeProviderSignatureEvidence,
   findTypedValueTooLongForField,
   renderEnvelopeCertificatePdf,
   renderFinalizedEnvelopePdf,
@@ -2133,4 +2134,28 @@ test("a Part 11 signature touched directly above and below places its manifestat
   assert.ok(joined.includes(`Signed by ${longName}`), joined);
   assert.ok(joined.includes("2026-11-22 14:30:00 UTC"), joined);
   assert.ok(joined.includes("Meaning: Review"), joined);
+});
+
+test("the certificate says a Swiss qualified signature's time stamp is Swiss qualified", () => {
+  const signed = (level: string) =>
+    ({
+      metadata: {
+        providerSignature: { level, provider: "eID Easy", timestamped: true },
+      },
+    }) as unknown as AuditEventRecord;
+
+  assert.deepEqual(
+    describeProviderSignatureEvidence(signed("qualified_ch"), true),
+    [
+      "Signed with a Swiss qualified electronic signature (ZertES) through eID Easy; the signature is in the signed PDF",
+      "The signature carries a Swiss qualified time stamp (ZertES)",
+    ],
+  );
+  assert.deepEqual(
+    describeProviderSignatureEvidence(signed("qualified"), true),
+    [
+      "Signed with a qualified electronic signature through eID Easy; the signature is in the signed PDF",
+      "The signature carries a timestamp from a time-stamping service",
+    ],
+  );
 });

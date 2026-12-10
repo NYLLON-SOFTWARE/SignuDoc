@@ -1676,9 +1676,11 @@ export function SigningLiveShell({
             <div className="grid gap-3 text-sm leading-6 text-(--secondary)">
               <p>
                 This document asks for{" "}
-                {providerSignature.level === "qualified"
-                  ? "a qualified electronic signature"
-                  : "an advanced electronic signature"}
+                {providerSignature.level === "qualified_ch"
+                  ? "a Swiss qualified electronic signature (ZertES)"
+                  : providerSignature.level === "qualified"
+                    ? "a qualified electronic signature"
+                    : "an advanced electronic signature"}
                 , made with a certificate in your own name.
               </p>
               <p>
