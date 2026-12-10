@@ -280,6 +280,23 @@ test("an error from Mailgun leaves the ready mark as it is", async () => {
   assert.deepEqual(marks, []);
 });
 
+test("a body that fails to arrive leaves the ready mark as it is", async () => {
+  const { marks, status } = await describe("sign@mg.example.test", [
+    () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.error(new Error("The operation timed out."));
+          },
+        }),
+        { status: 200 },
+      ),
+  ]);
+
+  assert.equal(status.state === "mailgun" && status.problem, "error");
+  assert.deepEqual(marks, []);
+});
+
 test("Settings names the missing Mailgun settings instead of failing", async () => {
   const marks: boolean[] = [];
   const status = await describeMailgunEmail({

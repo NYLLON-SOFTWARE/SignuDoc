@@ -252,7 +252,8 @@ export async function describeMailgunEmail({
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       },
     );
-    const answer = (await response.json().catch(() => null)) as {
+    // A body that fails to arrive reaches the outer catch: unknown, not broken.
+    const answer = parseJson(await response.text()) as {
       domain?: { state?: string };
       message?: string;
     } | null;
@@ -286,4 +287,12 @@ export async function describeMailgunEmail({
 
   await markReady(true);
   return { domain, senderAddress, state: "ready" };
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return null;
+  }
 }
