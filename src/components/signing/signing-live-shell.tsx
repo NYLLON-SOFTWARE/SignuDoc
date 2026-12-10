@@ -2346,9 +2346,7 @@ function SignatureModal({
       : null,
   );
   const [uploadError, setUploadError] = useState<string | null>(null);
-  const [rememberSignature, setRememberSignature] = useState(
-    existingEntry?.remember ?? false,
-  );
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [isConverting, setIsConverting] = useState(false);
   // Only the latest file chosen may become the uploaded image.
   const uploadRequestRef = useRef(0);
@@ -2439,7 +2437,7 @@ function SignatureModal({
       imageDataUrl: imageForMode,
       imageSource: signatureMode,
       inputMethod: "drawn",
-      remember: canRemember && rememberSignature,
+      remember: canRemember,
       value: fieldType === "initials" ? "Drawn initials" : "Drawn signature",
     });
   }
@@ -2525,15 +2523,23 @@ function SignatureModal({
                 </p>
               )}
             </div>
-            <label className="block">
-              <span className="sr-only">Choose a signature image</span>
-              <input
-                accept="image/png,image/jpeg,image/webp"
-                className="block w-full text-sm text-(--secondary) file:mr-3 file:rounded-lg file:border-0 file:bg-(--surface-strong) file:px-3 file:py-2 file:text-sm file:font-semibold"
-                onChange={(event) => void handleUpload(event.target.files?.[0])}
-                type="file"
-              />
-            </label>
+            <input
+              accept="image/png,image/jpeg,image/webp"
+              aria-label="Choose a signature image"
+              className="sr-only"
+              onChange={(event) => void handleUpload(event.target.files?.[0])}
+              ref={fileInputRef}
+              tabIndex={-1}
+              type="file"
+            />
+            <ShellButton
+              className="w-full"
+              loading={isConverting}
+              onClick={() => fileInputRef.current?.click()}
+              variant="secondary"
+            >
+              {uploadedSignatureDataUrl ? "Choose another file" : "Choose file"}
+            </ShellButton>
           </>
         }
         typedPanel={
@@ -2574,17 +2580,6 @@ function SignatureModal({
           </>
         }
       />
-
-      {canRemember ? (
-        <label className="flex items-center gap-2 text-sm text-(--secondary)">
-          <input
-            checked={rememberSignature}
-            onChange={(event) => setRememberSignature(event.target.checked)}
-            type="checkbox"
-          />
-          Save this signature to my account
-        </label>
-      ) : null}
 
       {uploadError ? (
         <p className="notice notice-warning" role="alert">

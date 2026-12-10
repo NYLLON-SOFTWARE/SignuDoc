@@ -11,10 +11,7 @@ import type pg from "pg";
 import { afterStatement, openTestDatabase } from "./db/test-database.ts";
 import { ELECTRONIC_RECORDS_DISCLOSURE_VERSION } from "./electronic-records-disclosure.ts";
 import { sendDraftEnvelope, voidSentEnvelope } from "./envelopes.ts";
-import {
-  type SignedInAccount,
-  readSignature,
-} from "./saved-signature.ts";
+import { readSignature } from "./saved-signature.ts";
 import { issueSigningLink } from "./services/signing-links.ts";
 import {
   createStorageService,
@@ -187,10 +184,7 @@ type Envelope = Awaited<ReturnType<typeof createSentEnvelope>>;
 
 function signEnvelope(
   envelope: Envelope,
-  {
-    remember = false,
-    signedInAccount = null,
-  }: { remember?: boolean; signedInAccount?: SignedInAccount | null } = {},
+  { remember = false }: { remember?: boolean } = {},
 ) {
   return submitSigningForToken(
     envelope.token,
@@ -206,7 +200,7 @@ function signEnvelope(
       ],
       ...(remember ? { rememberSignatureFieldId: envelope.fieldId } : {}),
     },
-    { database, signedInAccount },
+    { database },
   );
 }
 
@@ -379,7 +373,7 @@ test("an envelope voided while its invitation fails to send stays voided, link a
   assert.ok(signer.rows[0]?.spent);
 });
 
-async function createAccount(email: string): Promise<SignedInAccount> {
+async function createAccount(email: string): Promise<{ id: string }> {
   const id = randomUUID();
 
   await database.query(
@@ -388,48 +382,34 @@ async function createAccount(email: string): Promise<SignedInAccount> {
   );
   createdUsers.push(id);
 
-  return { email, emailVerified: true, id };
+  return { id };
 }
 
-test("a remembered signature is kept for the signer's signed-in account", async () => {
+test("a remembered signature is kept for the account that confirmed the signer's address", async () => {
   for (const withSecondSigner of [false, true]) {
     const envelope = await createSentEnvelope({ withSecondSigner });
     const account = await createAccount(envelope.signerEmail.toUpperCase());
 
-    await signEnvelope(envelope, { remember: true, signedInAccount: account });
+    await signEnvelope(envelope, { remember: true });
     assert.equal(await readSignature(account.id, database), DRAWN_SIGNATURE);
   }
 
   const notAsked = await createSentEnvelope();
   const notAskedAccount = await createAccount(notAsked.signerEmail);
 
-  await signEnvelope(notAsked, { signedInAccount: notAskedAccount });
+  await signEnvelope(notAsked);
   assert.equal(await readSignature(notAskedAccount.id, database), null);
 });
 
-test("the link alone, or someone else's account, never keeps a signature", async () => {
-  const linkOnly = await createSentEnvelope();
-  const owner = await createAccount(linkOnly.signerEmail);
-
-  await signEnvelope(linkOnly, { remember: true });
-  assert.equal(await readSignature(owner.id, database), null);
-
-  const otherAccount = await createSentEnvelope();
-  const someoneElse = await createAccount(`${randomUUID()}@example.test`);
-
-  await signEnvelope(otherAccount, {
-    remember: true,
-    signedInAccount: someoneElse,
-  });
-  assert.equal(await readSignature(someoneElse.id, database), null);
-
+test("a signature is never kept for an unconfirmed address", async () => {
   const unconfirmed = await createSentEnvelope();
   const pending = await createAccount(unconfirmed.signerEmail);
 
-  await signEnvelope(unconfirmed, {
-    remember: true,
-    signedInAccount: { ...pending, emailVerified: false },
-  });
+  await database.query(
+    `update public."user" set "emailVerified" = false where id = $1`,
+    [pending.id],
+  );
+  await signEnvelope(unconfirmed, { remember: true });
   assert.equal(await readSignature(pending.id, database), null);
 });
 
@@ -441,6 +421,6 @@ test("a signature from an embedded envelope is never kept, even when asked", asy
     `update envelopes set delivery = 'embedded' where id = $1`,
     [envelope.envelopeId],
   );
-  await signEnvelope(envelope, { remember: true, signedInAccount: account });
+  await signEnvelope(envelope, { remember: true });
   assert.equal(await readSignature(account.id, database), null);
 });

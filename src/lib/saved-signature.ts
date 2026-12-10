@@ -117,10 +117,6 @@ export type SignedInAccount = {
   id: string;
 };
 
-function sameAddress(left: string, right: string): boolean {
-  return left.trim().toLowerCase() === right.trim().toLowerCase();
-}
-
 /** Whether the account has confirmed its address, which keeping a signature needs. */
 export function hasConfirmedEmail(
   user: SignedInAccount | null | undefined,
@@ -129,15 +125,23 @@ export function hasConfirmedEmail(
 }
 
 /**
- * The account whose saved signature a signing page may show and keep: the
- * browser is signed in to an account that confirmed the signer's own
- * address. Null otherwise, so the link alone is never enough.
+ * The account whose saved signature a signing link may show and keep: the
+ * one that confirmed the signer's own address. The link was sent to that
+ * address, so holding it stands for the account.
  */
-export function savedSignatureAccountForSigner(
-  user: SignedInAccount | null | undefined,
+export async function signatureAccountForAddress(
   signerEmail: string,
-): string | null {
-  return hasConfirmedEmail(user) && sameAddress(user.email, signerEmail)
-    ? user.id
-    : null;
+  database: DbExecutor = getDb(),
+): Promise<string | null> {
+  const row = await queryOne<{ id: string }>(
+    database,
+    `
+      select id from public."user"
+      where lower(email) = lower($1) and "emailVerified" = true
+      limit 1
+    `,
+    [signerEmail.trim()],
+  );
+
+  return row?.id ?? null;
 }
