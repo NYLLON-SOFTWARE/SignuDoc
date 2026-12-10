@@ -9,6 +9,7 @@ import {
   resendRegionOption,
   type ResendDomainsClient,
 } from "./email-status.ts";
+import { currentMailgunRoute } from "./services/email-mailgun.ts";
 import { describeSmtpRoute, readSmtpSettings } from "./services/email-smtp.ts";
 import { resolveSettings, type AppSettings } from "./settings.ts";
 
@@ -809,6 +810,50 @@ test("SMTP: a test email through another route does not count", async () => {
     smtpEnv,
   );
   assert.equal(emailNeedsAttention(moved, smtpEnv), true);
+});
+
+test("Mailgun: only a mark earned through this Mailgun route counts", () => {
+  const mailgunEnv = {
+    EMAIL_DRIVER: "mailgun",
+    MAILGUN_API_KEY: "key-test",
+    MAILGUN_DOMAIN: "acme.com",
+  };
+  const ready = (via: string | null) =>
+    resolveSettings(
+      { ...stored, emailReadyAt: 1_800_000_100, emailReadyVia: via },
+      mailgunEnv,
+    );
+
+  // Left over from Resend, with the same sender.
+  assert.equal(emailNeedsAttention(ready(null), mailgunEnv), true);
+  // Earned through Mailgun's other region.
+  assert.equal(
+    emailNeedsAttention(
+      ready(
+        currentMailgunRoute(
+          { ...mailgunEnv, MAILGUN_REGION: "eu" },
+          "sign@acme.com",
+        ),
+      ),
+      mailgunEnv,
+    ),
+    true,
+  );
+  assert.equal(
+    emailNeedsAttention(
+      ready(currentMailgunRoute(mailgunEnv, "sign@acme.com")),
+      mailgunEnv,
+    ),
+    false,
+  );
+  // Missing credentials: no route can have earned it.
+  assert.equal(
+    emailNeedsAttention(
+      ready(currentMailgunRoute(mailgunEnv, "sign@acme.com")),
+      { EMAIL_DRIVER: "mailgun", MAILGUN_DOMAIN: "acme.com" },
+    ),
+    true,
+  );
 });
 
 test("SMTP: a missing SMTP_HOST names the variable, not Resend", async () => {

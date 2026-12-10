@@ -54,6 +54,20 @@ function readConfig(env: EnvSource): MailgunConfig {
   };
 }
 
+// What a Mailgun ready mark vouches for: a mark earned elsewhere must not count here.
+export function currentMailgunRoute(
+  env: EnvSource,
+  senderAddress: string,
+): string | null {
+  try {
+    const { baseUrl, domain } = readConfig(env);
+
+    return ["mailgun", baseUrl, domain, senderAddress.toLowerCase()].join("|");
+  } catch {
+    return null;
+  }
+}
+
 function authorization(apiKey: string): string {
   return `Basic ${Buffer.from(`api:${apiKey}`).toString("base64")}`;
 }
