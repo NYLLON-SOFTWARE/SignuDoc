@@ -8,6 +8,7 @@ import {
   saveSignature,
   savedSignatureAccountForSigner,
 } from "./saved-signature.ts";
+import { resolveSignatureFont } from "./signature-fonts.ts";
 import {
   type DbExecutor,
   type DbPool,
@@ -157,6 +158,7 @@ type FieldPersistenceUpdate = {
   fieldId: string;
   imageKey: string | null;
   inputMethod: "auto" | "drawn" | "typed" | null;
+  signatureFont: string | null;
   submittedAt: number | null;
   value: string | null;
 };
@@ -223,6 +225,7 @@ type SigningFieldRow = {
   id: string;
   imageKey: string | null;
   inputMethod: "auto" | "drawn" | "typed" | null;
+  signatureFont: string | null;
   label: string | null;
   options: string[] | null;
   page: number;
@@ -578,6 +581,7 @@ function mapFieldRow(row: SigningFieldRow) {
     id: row.id,
     imageKey: row.imageKey,
     inputMethod: row.inputMethod,
+    signatureFont: row.signatureFont,
     label: row.label ?? undefined,
     options: row.options ?? undefined,
     page: row.page,
@@ -747,6 +751,7 @@ async function listFieldRows(
         required,
         label,
         input_method AS "inputMethod",
+        signature_font AS "signatureFont",
         value,
         image_key AS "imageKey",
         checked,
@@ -1130,6 +1135,8 @@ function buildSignedAuditEvent(input: {
   part11?: Part11SignatureRecord | null;
   providerSignature?: ProviderSignatureEvidence | null;
   signatureMethods: readonly string[];
+  /** The fonts of typed signatures and initials, ids only. */
+  signatureFonts?: readonly string[];
   requestMeta: SigningRequestMeta;
   signer: ReturnType<typeof signerRecordSchema.parse>;
   submittedAt: number;
@@ -1156,6 +1163,9 @@ function buildSignedAuditEvent(input: {
       ...(approval ? { role: "approver" } : {}),
       authMethods: [...input.authMethods],
       signatureMethods: [...input.signatureMethods],
+      ...(input.signatureFonts?.length
+        ? { signatureFonts: [...input.signatureFonts] }
+        : {}),
       timezoneOffsetMinutes: input.timezoneOffsetMinutes,
       ...(input.embedded ? { embedded: input.embedded } : {}),
       ...(input.part11 ? { part11: input.part11 } : {}),
@@ -1222,6 +1232,7 @@ function applyFieldUpdatesToRecords(
       checked: update.checked,
       imageKey: update.imageKey,
       inputMethod: update.inputMethod,
+      signatureFont: update.signatureFont,
       submittedAt: update.submittedAt,
       updatedAt,
       value: update.value,
@@ -2222,6 +2233,7 @@ export async function getSigningPayloadForToken(
           ? await buildImageDataUrl(field.imageKey, storageService)
           : null,
         inputMethod: field.inputMethod ?? null,
+        signatureFont: field.signatureFont ?? null,
         label: field.label,
         page: field.page,
         required: field.required,
@@ -2600,6 +2612,7 @@ function buildSignerSubmission(
           fieldId: field.id,
           imageKey: null,
           inputMethod: null,
+          signatureFont: null,
           submittedAt: null,
           value: null,
         });
@@ -2616,6 +2629,7 @@ function buildSignerSubmission(
           fieldId: field.id,
           imageKey: null,
           inputMethod: "typed",
+          signatureFont: resolveSignatureFont(submission.signatureFont),
           submittedAt,
           value: submission.value,
         });
@@ -2638,6 +2652,7 @@ function buildSignerSubmission(
         fieldId: field.id,
         imageKey,
         inputMethod: "drawn",
+        signatureFont: null,
         submittedAt,
         value: null,
       });
@@ -2650,6 +2665,7 @@ function buildSignerSubmission(
         fieldId: field.id,
         imageKey: null,
         inputMethod: "auto",
+        signatureFont: null,
         submittedAt,
         value: formatSigningDate(
           submittedAt * 1000,
@@ -2667,6 +2683,7 @@ function buildSignerSubmission(
         fieldId: field.id,
         imageKey: null,
         inputMethod: "auto",
+        signatureFont: null,
         submittedAt,
         value: context.signer.name,
       });
@@ -2696,6 +2713,7 @@ function buildSignerSubmission(
         fieldId: field.id,
         imageKey: null,
         inputMethod: null,
+        signatureFont: null,
         submittedAt: trimmedValue ? submittedAt : null,
         value: trimmedValue,
       });
@@ -2712,6 +2730,7 @@ function buildSignerSubmission(
       fieldId: field.id,
       imageKey: null,
       inputMethod: null,
+      signatureFont: null,
       submittedAt,
       value: null,
     });
@@ -3011,6 +3030,22 @@ async function submitSigningOnce(
             ),
         ),
       ],
+      signatureFonts: [
+        ...new Set(
+          [...fieldUpdates.values()]
+            .filter(
+              (update) =>
+                update.inputMethod === "typed" &&
+                update.signatureFont !== null &&
+                currentSignerFields.some(
+                  (field) =>
+                    field.id === update.fieldId &&
+                    (field.type === "signature" || field.type === "initials"),
+                ),
+            )
+            .map((update) => update.signatureFont!),
+        ),
+      ],
       requestMeta,
       signer: context.signer,
       submittedAt,
@@ -3072,7 +3107,8 @@ async function submitSigningOnce(
                 image_key = $3,
                 checked = $4,
                 submitted_at = $5,
-                updated_at = $6
+                updated_at = $6,
+                signature_font = $10
               WHERE id = $7
                 AND envelope_id = $8
                 AND signer_id = $9
@@ -3087,6 +3123,7 @@ async function submitSigningOnce(
               update.fieldId,
               context.envelope.id,
               currentSignerId,
+              update.signatureFont,
             ],
           );
 
@@ -3411,7 +3448,8 @@ async function submitSigningOnce(
                 image_key = $3,
                 checked = $4,
                 submitted_at = $5,
-                updated_at = $6
+                updated_at = $6,
+                signature_font = $10
               WHERE id = $7
                 AND envelope_id = $8
                 AND signer_id = $9
@@ -3426,6 +3464,7 @@ async function submitSigningOnce(
               update.fieldId,
               context.envelope.id,
               currentSignerId,
+              update.signatureFont,
             ],
           );
 

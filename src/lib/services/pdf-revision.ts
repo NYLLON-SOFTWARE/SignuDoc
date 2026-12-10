@@ -14,7 +14,7 @@ import {
 import type { FieldRecord } from "../schemas/field.ts";
 import { normalizedRectToPdfRect } from "../utils/pdf-coords.ts";
 import { shouldStampField, stampFieldValue } from "./pdf-finalize.ts";
-import { embedTextFaces } from "./pdf-fonts.ts";
+import { embedTextFaces, signatureFontsOf } from "./pdf-fonts.ts";
 import {
   displayedRectToUserSpaceBox,
   fieldOnDisplayedPage,
@@ -299,11 +299,7 @@ export async function prepareSignerRevision(
         document,
         [fields.map((field) => field.value)],
         {
-          signature: fields.some(
-            (field) =>
-              (field.type === "signature" || field.type === "initials") &&
-              field.inputMethod !== "drawn",
-          ),
+          signatureFonts: signatureFontsOf(fields),
         },
       );
       const imageCache = new Map<string, PDFImage>();

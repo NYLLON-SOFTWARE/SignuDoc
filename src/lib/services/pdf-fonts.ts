@@ -2,8 +2,27 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import fontkit from "@pdf-lib/fontkit";
-import { PDFHexString } from "pdf-lib";
+import {
+  PDFHexString,
+  PDFNumber,
+  PDFOperator,
+  PDFOperatorNames,
+  beginText,
+  endText,
+  popGraphicsState,
+  pushGraphicsState,
+  rgb,
+  setFillingColor,
+  setFontAndSize,
+  setTextMatrix,
+} from "pdf-lib";
 import type { Color, PDFDocument, PDFFont, PDFPage } from "pdf-lib";
+
+import {
+  DEFAULT_SIGNATURE_FONT,
+  resolveSignatureFont,
+  type SignatureFontId,
+} from "../signature-fonts.ts";
 
 // Fonts for the text SignuDoc draws into finished PDFs: field values on the
 // signed document, and every line of the audit certificate.
@@ -34,6 +53,14 @@ const FONT_READERS = {
   regular: () => fs.readFile(path.join(FONT_DIRECTORY, "NotoSans-Regular.ttf")),
   signature: () =>
     fs.readFile(path.join(FONT_DIRECTORY, "GreatVibes-Regular.ttf")),
+  signatureAlexBrush: () =>
+    fs.readFile(path.join(FONT_DIRECTORY, "AlexBrush-Regular.ttf")),
+  signatureDancingScript: () =>
+    fs.readFile(path.join(FONT_DIRECTORY, "DancingScript-Regular.ttf")),
+  signatureSacramento: () =>
+    fs.readFile(path.join(FONT_DIRECTORY, "Sacramento-Regular.ttf")),
+  signatureZeyada: () =>
+    fs.readFile(path.join(FONT_DIRECTORY, "Zeyada-Regular.ttf")),
   thai: () =>
     fs.readFile(path.join(FONT_DIRECTORY, "NotoSansThai-Regular.ttf")),
   thaiBold: () =>
@@ -49,6 +76,15 @@ const SUBSETTER_PATH = path.join(
 );
 
 type FontName = keyof typeof FONT_READERS;
+
+/** The file each typed-signature font is read from. */
+const SIGNATURE_FONT_FILES: Record<SignatureFontId, FontName> = {
+  "alex-brush": "signatureAlexBrush",
+  "dancing-script": "signatureDancingScript",
+  "great-vibes": "signature",
+  sacramento: "signatureSacramento",
+  zeyada: "signatureZeyada",
+};
 
 type LoadedFont = {
   bytes: Uint8Array;
@@ -352,10 +388,17 @@ type FaceFont = {
   font: PDFFont;
   /** Draw with the glyph positions from the font's layout (Thai marks). */
   positioned?: boolean;
+  /**
+   * Draw with the font's pair kerning, as a browser does (typed signatures).
+   * Without it every glyph is drawn at its plain width, which is wider than
+   * the signing page showed.
+   */
+  kerned?: boolean;
 };
 
 export type TextRun = {
   font: PDFFont;
+  kerned?: boolean;
   positioned?: boolean;
   text: string;
 };
@@ -367,11 +410,152 @@ type PositionedEmbedderInternals = Omit<CustomFontEmbedderInternals, "font"> & {
       features?: unknown,
     ): {
       glyphs: readonly LaidOutGlyph[];
-      positions: readonly { xOffset: number; yOffset: number }[];
+      positions: readonly {
+        xAdvance: number;
+        xOffset: number;
+        yOffset: number;
+      }[];
     };
     unitsPerEm: number;
   };
 };
+
+type LayoutEmbedder = {
+  encodeText(text: string): unknown;
+  font: {
+    layout(
+      text: string,
+      features?: unknown,
+    ): {
+      glyphs: readonly LaidOutGlyph[];
+      positions: readonly {
+        xAdvance: number;
+        xOffset: number;
+        yOffset: number;
+      }[];
+    };
+    unitsPerEm: number;
+  };
+  fontFeatures?: unknown;
+};
+
+function layoutEmbedderOf(font: PDFFont): LayoutEmbedder | null {
+  const embedder = (font as unknown as { embedder?: LayoutEmbedder }).embedder;
+
+  return embedder &&
+    typeof embedder.encodeText === "function" &&
+    typeof embedder.font?.layout === "function"
+    ? embedder
+    : null;
+}
+
+/**
+ * The width of text with the font's pair kerning, which is what a browser
+ * lays it out with. pdf-lib's own width leaves the kerning out.
+ */
+function kernedWidthOfText(font: PDFFont, text: string, size: number): number {
+  const embedder = layoutEmbedderOf(font);
+
+  if (!embedder) {
+    return font.widthOfTextAtSize(text, size);
+  }
+
+  const { positions } = embedder.font.layout(text, embedder.fontFeatures);
+
+  return (
+    (positions.reduce((total, position) => total + position.xAdvance, 0) *
+      size) /
+    embedder.font.unitsPerEm
+  );
+}
+
+/**
+ * Draws text with the font's pair kerning, in one run.
+ *
+ * pdf-lib draws a run of glyphs by their advance widths and leaves out the
+ * kerning the font's GPOS table gives pairs such as "Ta" or "To", so a name
+ * came out wider than on the signing page (by up to 3% in some fonts). The
+ * glyphs are the ones the font's layout picks, as before, but are shown with
+ * a TJ operator, which moves the text by each pair's kerning between them.
+ * It stays one run of text, so it reads back and copies as one.
+ *
+ * A glyph that the layout also moves (a mark) is not handled here: that text
+ * is drawn the positioned way, without kerning.
+ */
+function drawKernedText(
+  page: PDFPage,
+  font: PDFFont,
+  text: string,
+  options: { color?: Color; size: number; x: number; y: number },
+): void {
+  const embedder = layoutEmbedderOf(font);
+
+  if (!embedder) {
+    page.drawText(text, { ...options, font });
+
+    return;
+  }
+
+  // Lays the text out once through the font's own encoder, which lists every
+  // glyph for the font's width table and ToUnicode map (see
+  // includeLaidOutGlyphs).
+  embedder.encodeText(text);
+
+  const { glyphs, positions } = embedder.font.layout(
+    text,
+    embedder.fontFeatures,
+  );
+
+  if (
+    positions.some(
+      (position) => position.xOffset !== 0 || position.yOffset !== 0,
+    )
+  ) {
+    drawPositionedText(page, font, text, { ...options, kerned: true });
+
+    return;
+  }
+
+  const scale = 1000 / embedder.font.unitsPerEm;
+  const hex = (ids: readonly number[]) =>
+    PDFHexString.of(ids.map((id) => id.toString(16).padStart(4, "0")).join(""));
+  const parts: Array<PDFHexString | PDFNumber> = [];
+  let pending: number[] = [];
+
+  glyphs.forEach((glyph, index) => {
+    pending.push(glyph.id);
+
+    const kerning =
+      (positions[index]?.xAdvance ?? glyph.advanceWidth) - glyph.advanceWidth;
+
+    // A TJ number moves the next glyph back by that many thousandths of the
+    // text size, so a pair drawn closer together is a positive number.
+    if (kerning !== 0 && index < glyphs.length - 1) {
+      parts.push(hex(pending), PDFNumber.of(-kerning * scale));
+      pending = [];
+    }
+  });
+
+  if (pending.length > 0) {
+    parts.push(hex(pending));
+  }
+
+  page.pushOperators(
+    pushGraphicsState(),
+    setFillingColor(options.color ?? rgb(0, 0, 0)),
+    beginText(),
+    setFontAndSize(
+      page.node.newFontDictionary(font.name, font.ref),
+      options.size,
+    ),
+    setTextMatrix(1, 0, 0, 1, options.x, options.y),
+    PDFOperator.of(PDFOperatorNames.ShowTextAdjusted, [
+      page.doc.context.obj(parts),
+    ]),
+    endText(),
+    popGraphicsState(),
+  );
+}
 
 /**
  * Draws text the way the font's layout says, mark by mark.
@@ -387,7 +571,14 @@ function drawPositionedText(
   page: PDFPage,
   font: PDFFont,
   text: string,
-  options: { color?: Color; size: number; x: number; y: number },
+  options: {
+    color?: Color;
+    /** Advance by the layout's widths, with kerning, as kernedWidthOfText counts them. */
+    kerned?: boolean;
+    size: number;
+    x: number;
+    y: number;
+  },
 ): void {
   const embedder = (
     font as unknown as { embedder?: PositionedEmbedderInternals }
@@ -450,6 +641,13 @@ function drawPositionedText(
     const xOffset = (position?.xOffset ?? 0) * scale;
     const yOffset = (position?.yOffset ?? 0) * scale;
 
+    // Glyphs drawn together are spaced by their plain widths, so a glyph the
+    // layout kerns (or gives another advance, such as a mark's none) ends its
+    // group and the next one starts where the layout puts it.
+    const advance =
+      options.kerned && position ? position.xAdvance : glyph.advanceWidth;
+    const adjusted = advance !== glyph.advanceWidth;
+
     if (xOffset === 0 && yOffset === 0) {
       if (pending.length === 0) {
         pendingStart = cursor;
@@ -457,15 +655,25 @@ function drawPositionedText(
       }
 
       pending.push(glyph.id);
+
+      if (adjusted) {
+        flush();
+      }
     } else {
       flush();
       draw([glyph.id], cursor + xOffset, options.y + yOffset);
     }
 
-    cursor += glyph.advanceWidth * scale;
+    cursor += advance * scale;
   });
 
   flush();
+}
+
+function widthOfRun(run: TextRun, size: number): number {
+  return run.kerned
+    ? kernedWidthOfText(run.font, run.text, size)
+    : run.font.widthOfTextAtSize(run.text, size);
 }
 
 /** A font with fallbacks: each character is drawn by the first font that has it. */
@@ -506,6 +714,7 @@ export class TextFace {
       if (current && next !== current && buffer) {
         runs.push({
           font: current.font,
+          kerned: current.kerned,
           positioned: current.positioned,
           text: buffer,
         });
@@ -519,6 +728,7 @@ export class TextFace {
     if (current && buffer) {
       runs.push({
         font: current.font,
+        kerned: current.kerned,
         positioned: current.positioned,
         text: buffer,
       });
@@ -529,7 +739,7 @@ export class TextFace {
 
   widthOfTextAtSize(value: string, size: number): number {
     return this.runs(value).reduce(
-      (width, run) => width + run.font.widthOfTextAtSize(run.text, size),
+      (width, run) => width + widthOfRun(run, size),
       0,
     );
   }
@@ -542,7 +752,14 @@ export class TextFace {
     let x = options.x;
 
     for (const run of this.runs(value)) {
-      if (run.positioned) {
+      if (run.kerned) {
+        drawKernedText(page, run.font, run.text, {
+          color: options.color,
+          size: options.size,
+          x,
+          y: options.y,
+        });
+      } else if (run.positioned) {
         drawPositionedText(page, run.font, run.text, {
           color: options.color,
           size: options.size,
@@ -558,7 +775,7 @@ export class TextFace {
           y: options.y,
         });
       }
-      x += run.font.widthOfTextAtSize(run.text, options.size);
+      x += widthOfRun(run, options.size);
     }
   }
 }
@@ -566,8 +783,12 @@ export class TextFace {
 export type PdfTextFaces = {
   bold: TextFace;
   regular: TextFace;
-  /** Typed signatures: a script font, falling back to the regular face. */
-  signature: TextFace;
+  /**
+   * Typed signatures: the face of a signature font (the default when none is
+   * given or it is not one of the fonts the document was set up with), a
+   * script font falling back to the regular face.
+   */
+  signature: (fontId?: string | null) => TextFace;
 };
 
 /** Every code point in every string of a value, however deeply nested. */
@@ -616,8 +837,8 @@ type EmbedTextFacesOptions = {
   bold?: boolean;
   /** Add the characters the certificate's own wording needs. */
   certificate?: boolean;
-  /** Embed the script font for typed signatures. */
-  signature?: boolean;
+  /** The script fonts typed signatures in this document are drawn in. */
+  signatureFonts?: readonly SignatureFontId[];
   /** For tests: replaces the HarfBuzz subsetter. */
   subset?: (fontBytes: Uint8Array, codePoints: Iterable<number>) => Uint8Array;
 };
@@ -645,10 +866,11 @@ export async function embedTextFaces(
   codePoints.add(REPLACEMENT_CHARACTER);
   pdfDocument.registerFontkit(fontkit);
 
-  const [regular, bold, signature] = await Promise.all([
+  const signatureFontIds = [...new Set(options.signatureFonts ?? [])];
+  const [regular, bold, ...signatures] = await Promise.all([
     loadFont("regular"),
     options.bold ? loadFont("bold") : null,
-    options.signature ? loadFont("signature") : null,
+    ...signatureFontIds.map((id) => loadFont(SIGNATURE_FONT_FILES[id])),
   ]);
   // Thai is checked first, so that Thai text does not also pull in the CJK
   // font, which is 14 MB.
@@ -730,11 +952,28 @@ export async function embedTextFaces(
     ...(thaiFont ? [thaiFont] : []),
     ...(cjkFont ? [cjkFont] : []),
   ];
-  // The script font is embedded whole, as it always was: a typed signature
-  // should look the same in every document.
-  const signatureFont = signature
-    ? await embed(signature, { whole: true })
-    : null;
+  // The script fonts are embedded whole, as the one always was: a typed
+  // signature should look the same in every document. Only the ones the
+  // document uses are, so a document of Great Vibes signatures is the size
+  // it was.
+  const signatureFaces = new Map<SignatureFontId, TextFace>();
+
+  for (const [index, id] of signatureFontIds.entries()) {
+    const embedded = await embed(signatures[index]!, { whole: true });
+
+    if (embedded) {
+      signatureFaces.set(
+        id,
+        new TextFace([
+          { ...embedded, kerned: true },
+          regularFont,
+          ...fallbacks,
+        ]),
+      );
+    }
+  }
+
+  const plainSignatureFace = new TextFace([regularFont, ...fallbacks]);
 
   return {
     bold: new TextFace([
@@ -744,10 +983,33 @@ export async function embedTextFaces(
       ...fallbacks,
     ]),
     regular: new TextFace([regularFont, ...fallbacks]),
-    signature: new TextFace([
-      ...(signatureFont ? [signatureFont] : []),
-      regularFont,
-      ...fallbacks,
-    ]),
+    signature: (fontId) =>
+      signatureFaces.get(resolveSignatureFont(fontId)) ??
+      signatureFaces.get(DEFAULT_SIGNATURE_FONT) ??
+      plainSignatureFace,
   };
+}
+
+/**
+ * The signature fonts the typed signatures and initials among these fields
+ * are drawn in, for embedTextFaces.
+ */
+export function signatureFontsOf(
+  fields: readonly {
+    inputMethod?: string | null;
+    signatureFont?: string | null;
+    type: string;
+  }[],
+): SignatureFontId[] {
+  return [
+    ...new Set(
+      fields
+        .filter(
+          (field) =>
+            (field.type === "signature" || field.type === "initials") &&
+            field.inputMethod !== "drawn",
+        )
+        .map((field) => resolveSignatureFont(field.signatureFont)),
+    ),
+  ];
 }

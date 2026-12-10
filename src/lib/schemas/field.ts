@@ -336,6 +336,9 @@ export const replaceFieldsResponseSchema = z.object({
 
 export const fieldRecordSchema = fieldPlacementSchema.extend({
   inputMethod: fieldInputMethodSchema.nullable().optional(),
+  // The font a typed signature or initials was written in (see
+  // src/lib/signature-fonts.ts). None means the default.
+  signatureFont: z.string().trim().min(1).max(40).nullable().optional(),
   value: optionalTrimmedString(5000).nullable().optional(),
   imageKey: z.string().trim().min(1).nullable().optional(),
   checked: z.boolean().nullable().optional(),
@@ -348,6 +351,9 @@ const typedSignatureSubmissionSchema = z.object({
   fieldId: idSchema,
   type: z.enum(["signature", "initials"]),
   inputMethod: z.literal("typed"),
+  // One of src/lib/signature-fonts.ts. Missing, or one this version does not
+  // know (a page from an older or newer version), is the default font.
+  signatureFont: z.string().max(40).optional(),
   value: z.string().trim().min(1).max(200),
 });
 

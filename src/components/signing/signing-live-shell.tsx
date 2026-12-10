@@ -70,7 +70,12 @@ import {
   NUMBER_ENTRY_MESSAGE,
   selectionBounds,
 } from "@/lib/field-choices";
-import { typedSignatureFontFamily } from "@/app/fonts";
+import { typedSignatureFontFamilies } from "@/app/fonts";
+import { SignatureFontPicker } from "./signature-font-picker";
+import {
+  resolveSignatureFont,
+  type SignatureFontId,
+} from "@/lib/signature-fonts";
 import { getInitials } from "@/lib/initials";
 import {
   SignatureImageError,
@@ -79,7 +84,10 @@ import {
 import { truncateToWholeCharacters } from "@/lib/text-truncate";
 import { postToEmbedParent } from "./embed-parent-message";
 
-const typedSignatureFont = typedSignatureFontFamily;
+/** The font-family chain a typed signature in this font is shown in. */
+function typedSignatureFontOf(font: string | null | undefined): string {
+  return typedSignatureFontFamilies[resolveSignatureFont(font)];
+}
 
 type SignatureEntry = {
   imageDataUrl?: string | null;
@@ -87,6 +95,8 @@ type SignatureEntry = {
   imageSource?: "drawn" | "saved" | "uploaded";
   inputMethod: "drawn" | "typed";
   remember?: boolean;
+  /** The font of a typed signature or initials. */
+  signatureFont?: SignatureFontId;
   value: string;
 };
 
@@ -533,6 +543,7 @@ function buildSigningSubmissionPayload(
       fields.push({
         fieldId: field.id,
         inputMethod: "typed",
+        signatureFont: resolveSignatureFont(entry.signatureFont),
         type: field.type,
         value: entry.value,
       });
@@ -1606,6 +1617,13 @@ export function SigningLiveShell({
             undefined
           }
           drawnSignatureVersion={drawnSignatureVersion}
+          // Initials start in the font chosen for the signature, so the two
+          // match unless the signer picks otherwise.
+          defaultFont={
+            signatureModal.type === "initials"
+              ? reusableSignatureEntries.signature?.signatureFont
+              : undefined
+          }
           fieldType={signatureModal.type}
           onApply={(entry) => {
             setReusableSignatureEntries((current) => ({
@@ -1999,7 +2017,7 @@ function CurrentSignerField({
               style={{
                 fontFamily:
                   signatureEntry.inputMethod === "typed"
-                    ? typedSignatureFont
+                    ? typedSignatureFontOf(signatureEntry.signatureFont)
                     : undefined,
               }}
               text={signatureEntry.value}
@@ -2290,7 +2308,9 @@ function VisibleFieldStamp({ field }: { field: SigningVisibleField }) {
           }`}
           maxPixels={isTypedSignature ? 16 : 12}
           style={{
-            fontFamily: isTypedSignature ? typedSignatureFont : undefined,
+            fontFamily: isTypedSignature
+              ? typedSignatureFontOf(field.signatureFont)
+              : undefined,
           }}
           text={visibleValue}
         />
@@ -2307,6 +2327,7 @@ const signatureModeTabsPrimitives: SignatureModeTabsPrimitives = {
 };
 
 function SignatureModal({
+  defaultFont,
   existingEntry,
   drawnSignatureVersion,
   fieldType,
@@ -2319,6 +2340,7 @@ function SignatureModal({
   canRememberSignature,
   signerName,
 }: {
+  defaultFont?: SignatureFontId;
   existingEntry?: SignatureEntry;
   drawnSignatureVersion: number;
   fieldType: "initials" | "signature";
@@ -2376,6 +2398,11 @@ function SignatureModal({
       ? truncateToWholeCharacters(getSignerInitials(signerName), 4)
       : signerName;
   });
+  const [signatureFont, setSignatureFont] = useState<SignatureFontId>(() =>
+    existingEntry?.inputMethod === "typed"
+      ? resolveSignatureFont(existingEntry.signatureFont)
+      : resolveSignatureFont(defaultFont),
+  );
   const drawPreviewMessage =
     drawnSignatureVersion === 0
       ? "Draw with mouse or finger"
@@ -2426,6 +2453,7 @@ function SignatureModal({
       onApply({
         imageDataUrl: null,
         inputMethod: "typed",
+        signatureFont,
         value: normalizedTypedSignatureValue,
       });
       return;
@@ -2563,7 +2591,7 @@ function SignatureModal({
                     ? "text-(--fg)"
                     : "text-(--placeholder)"
                 }`}
-                style={{ fontFamily: typedSignatureFont }}
+                style={{ fontFamily: typedSignatureFontOf(signatureFont) }}
               >
                 {normalizedTypedSignatureValue || typedPlaceholder}
               </p>
@@ -2571,6 +2599,15 @@ function SignatureModal({
                 Rendered in signature style
               </p>
             </div>
+
+            <SignatureFontPicker
+              fontFamilies={typedSignatureFontFamilies}
+              name={`signature-font-${fieldType}`}
+              onChange={setSignatureFont}
+              placeholder={typedPlaceholder}
+              text={normalizedTypedSignatureValue}
+              value={signatureFont}
+            />
           </>
         }
       />
