@@ -5,7 +5,10 @@ import { signLink } from "@/lib/api/signed-links";
 import { pendingUploadKeyFor } from "@/lib/api/uploads";
 import { readBearerToken } from "@/lib/api-keys";
 import { actAs, delegatedPrincipal, requireApiKey } from "@/lib/auth/api-key";
-import { protectedResourceMetadataUrl } from "@/lib/auth/mcp-oauth";
+import {
+  OAUTH_PRINCIPAL_PREFIX,
+  protectedResourceMetadataUrl,
+} from "@/lib/auth/mcp-oauth";
 import {
   authenticateMcpAccessToken,
   getMcpOAuthServer,
@@ -449,7 +452,8 @@ async function callTool(
         await response.body?.cancel().catch(() => undefined);
 
         const principal = delegatedPrincipal(request);
-        const curl = principal
+        // API keys can be revoked; a signed link carries no key to check.
+        const curl = principal?.apiKey.id.startsWith(OAUTH_PRINCIPAL_PREFIX)
           ? `curl -fsS -o ${file}.pdf "${signLink(new URL(path, request.url), principal.user.id).toString()}"`
           : `curl -fsS -H "Authorization: Bearer $SIGNUDOC_API_KEY" -o ${file}.pdf "${new URL(path, request.url).toString()}"`;
 

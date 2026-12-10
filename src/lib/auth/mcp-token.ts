@@ -2,6 +2,8 @@ import { verifyJwsAccessToken } from "@better-auth/core/oauth2";
 
 import type { ApiKeyPrincipal } from "../api-keys.ts";
 import { getDb, queryOne } from "../db/connection.ts";
+import { getSettings } from "../settings.ts";
+import { needsTwoFactorSetup } from "../sign-in-security.ts";
 import { mcpResourceUrl, oauthPrincipal } from "./mcp-oauth.ts";
 import { getAuth } from "./server.ts";
 
@@ -67,14 +69,21 @@ export async function authenticateMcpAccessToken(
   return row && user ? oauthPrincipal({ ...row, ...user }) : null;
 }
 
-// Same rule as authenticateApiKey.
+// Same rule as authenticateApiKey, plus the install's two-step requirement:
+// consent can be posted without passing the page that enforces it.
 export async function findApiUser(
   userId: string,
 ): Promise<{ email: string; userId: string; userName: string } | null> {
-  return queryOne<{ email: string; userId: string; userName: string }>(
+  const row = await queryOne<{
+    email: string;
+    twoFactorEnabled: boolean;
+    userId: string;
+    userName: string;
+  }>(
     getDb(),
     `
-      SELECT u.id AS "userId", u.email, u.name AS "userName"
+      SELECT u.id AS "userId", u.email, u.name AS "userName",
+        u."twoFactorEnabled"
       FROM "user" u
       WHERE u.id = $1
         AND u.role = 'admin'
@@ -85,4 +94,16 @@ export async function findApiUser(
     `,
     [userId],
   );
+
+  if (
+    !row ||
+    (await needsTwoFactorSetup(await getSettings(), {
+      id: row.userId,
+      twoFactorEnabled: row.twoFactorEnabled,
+    }))
+  ) {
+    return null;
+  }
+
+  return { email: row.email, userId: row.userId, userName: row.userName };
 }
