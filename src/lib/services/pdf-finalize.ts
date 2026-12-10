@@ -15,7 +15,11 @@ import { describeSignerCorrectedEvent } from "./audit.ts";
 import { isCapturedMessageId } from "./captured-email.ts";
 import { canonicalJson } from "../utils/canonical-json.ts";
 import { normalizedRectToPdfRect } from "../utils/pdf-coords.ts";
-import { embedTextFaces, type TextFace } from "./pdf-fonts.ts";
+import {
+  embedTextFaces,
+  signatureFontsOf,
+  type TextFace,
+} from "./pdf-fonts.ts";
 import {
   drawOnDisplayedPage,
   fieldOnDisplayedPage,
@@ -729,7 +733,7 @@ export async function stampFieldValue(
   page: PDFPage,
   fonts: {
     auditRegular: TextFace;
-    signature: TextFace;
+    signature: (fontId?: string | null) => TextFace;
   },
   imageCache: Map<string, PDFImage>,
   pdfDocument: PDFDocument,
@@ -763,7 +767,7 @@ async function drawFieldValue(
   geometry: DisplayedPageGeometry,
   fonts: {
     auditRegular: TextFace;
-    signature: TextFace;
+    signature: (fontId?: string | null) => TextFace;
   },
   imageCache: Map<string, PDFImage>,
   pdfDocument: PDFDocument,
@@ -804,23 +808,24 @@ async function drawFieldValue(
         return;
       }
 
+      const signatureFace = fonts.signature(field.signatureFont);
       const maxWidth = Math.max(12, rect.widthPt - padding * 2);
       const maxHeight = Math.max(10, rect.heightPt - padding * 2);
       const fontSize = fitTextSize(
-        fonts.signature,
+        signatureFace,
         signatureValue,
         maxWidth,
         maxHeight,
         Math.min(maxHeight, rect.heightPt * 0.9),
       );
 
-      const textWidth = fonts.signature.widthOfTextAtSize(
+      const textWidth = signatureFace.widthOfTextAtSize(
         signatureValue,
         fontSize,
       );
 
       // Centred, like a drawn signature and like the signing page shows it.
-      fonts.signature.drawText(page, signatureValue, {
+      signatureFace.drawText(page, signatureValue, {
         color: rgb(0.12, 0.12, 0.12),
         size: fontSize,
         x: rect.xPt + Math.max(padding, (rect.widthPt - textWidth) / 2),
@@ -2649,11 +2654,7 @@ export async function renderFinalizedEnvelopePdf(
     {
       bold: Boolean(input.includeAuditTrail),
       certificate: Boolean(input.includeAuditTrail),
-      signature: stampedFields.some(
-        (field) =>
-          (field.type === "signature" || field.type === "initials") &&
-          field.inputMethod !== "drawn",
-      ),
+      signatureFonts: signatureFontsOf(stampedFields),
     },
   );
   const imageCache = new Map<string, PDFImage>();

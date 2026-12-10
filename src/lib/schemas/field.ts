@@ -336,6 +336,9 @@ export const replaceFieldsResponseSchema = z.object({
 
 export const fieldRecordSchema = fieldPlacementSchema.extend({
   inputMethod: fieldInputMethodSchema.nullable().optional(),
+  // The font a typed signature or initials was written in (see
+  // src/lib/signature-fonts.ts). None means the default.
+  signatureFont: z.string().trim().min(1).max(40).nullable().optional(),
   value: optionalTrimmedString(5000).nullable().optional(),
   imageKey: z.string().trim().min(1).nullable().optional(),
   checked: z.boolean().nullable().optional(),

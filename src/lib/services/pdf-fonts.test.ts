@@ -65,7 +65,7 @@ test("text outside Windows-1252 is drawn and can be read back", async () => {
   const faces = await embedTextFaces(pdfDocument, lines, {
     bold: true,
     certificate: true,
-    signature: true,
+    signatureFonts: ["great-vibes"],
   });
   const page = pdfDocument.addPage([612, 400]);
 
@@ -77,7 +77,7 @@ test("text outside Windows-1252 is drawn and can be read back", async () => {
     });
     faces.bold.drawText(page, line, { size: 12, x: 40, y: 240 - index * 30 });
   });
-  faces.signature.drawText(page, "Łukasz 山田", { size: 24, x: 40, y: 100 });
+  faces.signature().drawText(page, "Łukasz 山田", { size: 24, x: 40, y: 100 });
 
   const pdfBytes = await pdfDocument.save();
   const text = await extractText(pdfBytes);
@@ -101,7 +101,7 @@ test("Thai text is drawn with its marks placed and can be read back", async () =
   const faces = await embedTextFaces(pdfDocument, [...lines, "น้ำ"], {
     bold: true,
     certificate: true,
-    signature: true,
+    signatureFonts: ["great-vibes"],
   });
   const page = pdfDocument.addPage([612, 300]);
 
@@ -113,7 +113,7 @@ test("Thai text is drawn with its marks placed and can be read back", async () =
     });
     faces.bold.drawText(page, line, { size: 14, x: 40, y: 160 - index * 30 });
   });
-  faces.signature.drawText(page, "สมชาย Smith", { size: 24, x: 40, y: 60 });
+  faces.signature().drawText(page, "สมชาย Smith", { size: 24, x: 40, y: 60 });
   // Sara am is split by the font into two glyphs, so reading it back from the
   // PDF gives an extra "า": it is checked for drawing, not for text.
   faces.regular.drawText(page, "น้ำ", { size: 14, x: 40, y: 30 });
@@ -260,11 +260,13 @@ test("typed signatures drawn with ligatures read back whole and keep their width
   ];
   const size = 30;
   const pdfDocument = await PDFDocument.create();
-  const faces = await embedTextFaces(pdfDocument, names, { signature: true });
+  const faces = await embedTextFaces(pdfDocument, names, {
+    signatureFonts: ["great-vibes"],
+  });
   const page = pdfDocument.addPage([612, 500]);
 
   names.forEach((name, index) => {
-    faces.signature.drawText(page, name, {
+    faces.signature().drawText(page, name, {
       size,
       x: 40,
       y: 440 - index * 80,
@@ -283,9 +285,9 @@ test("typed signatures drawn with ligatures read back whole and keep their width
     // out with. A missing width defaults to 1000, which showed as a gap.
     assert.ok(
       Math.abs(
-        lines[index]!.width - faces.signature.widthOfTextAtSize(name, size),
+        lines[index]!.width - faces.signature().widthOfTextAtSize(name, size),
       ) < 0.5,
-      `${name}: ${String(lines[index]!.width)} wide in the PDF, ${String(faces.signature.widthOfTextAtSize(name, size))} laid out`,
+      `${name}: ${String(lines[index]!.width)} wide in the PDF, ${String(faces.signature().widthOfTextAtSize(name, size))} laid out`,
     );
   }
 });
