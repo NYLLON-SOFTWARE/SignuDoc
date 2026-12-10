@@ -14,6 +14,7 @@ import {
 } from "../utils/env.ts";
 import { buildEmailAddresses, type EmailAddresses } from "./email-addresses.ts";
 import { CAPTURED_MESSAGE_ID_PREFIX } from "./captured-email.ts";
+import { createMailgunEmailService } from "./email-mailgun.ts";
 import { createSmtpEmailService, type SmtpTransport } from "./email-smtp.ts";
 import {
   assertServiceConfig,
@@ -28,7 +29,7 @@ const EMAIL_ENV_KEYS = ["RESEND_API_KEY"] as const;
 const DEFAULT_CAPTURE_DIR = ".data/outbox";
 const DEFAULT_CAPTURE_SENDER_ADDRESS = "dev@signudoc.localhost";
 
-export type EmailDriver = "capture" | "resend" | "smtp";
+export type EmailDriver = "capture" | "mailgun" | "resend" | "smtp";
 
 export type EmailAttachment = {
   content: Uint8Array;
@@ -217,6 +218,7 @@ export function resolveEmailDriver(env: EnvSource = process.env): EmailDriver {
 
   if (
     configuredDriver === "capture" ||
+    configuredDriver === "mailgun" ||
     configuredDriver === "resend" ||
     configuredDriver === "smtp"
   ) {
@@ -224,7 +226,7 @@ export function resolveEmailDriver(env: EnvSource = process.env): EmailDriver {
   }
 
   throw new Error(
-    `Unknown EMAIL_DRIVER "${configuredDriver}". Use "resend", "smtp" or "capture".`,
+    `Unknown EMAIL_DRIVER "${configuredDriver}". Use "resend", "smtp", "mailgun" or "capture".`,
   );
 }
 
@@ -429,6 +431,10 @@ export function createEmailService({
       transport: smtpTransport,
       wait,
     });
+  }
+
+  if (!resendClient && resolveEmailDriver(env) === "mailgun") {
+    return createMailgunEmailService({ env, resolveAddresses, wait });
   }
 
   if (!resendClient) {

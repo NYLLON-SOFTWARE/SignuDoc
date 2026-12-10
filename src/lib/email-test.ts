@@ -3,6 +3,7 @@ import {
   extractEmailAddress,
   isResendTestSender,
 } from "./services/email-addresses.ts";
+import { currentMailgunRoute } from "./services/email-mailgun.ts";
 import { currentSmtpRoute } from "./services/email-smtp.ts";
 import {
   createEmailService,
@@ -74,12 +75,14 @@ export async function sendTestEmail({
     if (!isResendTestSender(testedSender)) {
       await markEmailReady(true, {
         ...testedSettings,
-        // For SMTP, what got through is this server and login as much as
-        // the sender; the status page asks for a new test when they change.
+        // For SMTP and Mailgun, what got through is the route as much as
+        // the sender; the status page asks for a new test when it changes.
         via:
           resolveEmailDriver(env) === "smtp"
             ? currentSmtpRoute(env, extractEmailAddress(testedSender))
-            : null,
+            : resolveEmailDriver(env) === "mailgun"
+              ? currentMailgunRoute(env, extractEmailAddress(testedSender))
+              : null,
       });
     }
 

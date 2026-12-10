@@ -7,6 +7,11 @@ import {
   isResendTestSender,
 } from "./services/email-addresses.ts";
 import {
+  currentMailgunRoute,
+  describeMailgunEmail,
+  type MailgunEmailStatus,
+} from "./services/email-mailgun.ts";
+import {
   isCaptureEmailDriverAllowed,
   resolveEmailDriver,
 } from "./services/email.ts";
@@ -87,7 +92,8 @@ export type EmailStatus =
       senderAddress: string;
       verified: boolean;
     }
-  | { state: "error"; message: string; senderAddress: string };
+  | { state: "error"; message: string; senderAddress: string }
+  | Extract<MailgunEmailStatus, { state: "mailgun" }>;
 
 /** The parts of the Resend SDK used here. Replaced by a fake in tests. */
 const RESEND_REGIONS = [
@@ -202,17 +208,17 @@ function createDomainsClient(env: EnvSource): ResendDomainsClient | null {
 async function defaultRecordReady(
   ready: boolean,
   settings: ResolvedSettings,
+  via: string | null = null,
 ): Promise<void> {
-  // A mark earned through SMTP names its route; a Resend check that passes
-  // replaces it, so the mark says Resend was seen working.
+  // A mark names the route it was earned through (null for Resend); a passing check through another route replaces it.
   if (
     ready === (settings.emailReadyAt !== null) &&
-    !(ready && settings.emailReadyVia !== null)
+    !(ready && settings.emailReadyVia !== via)
   ) {
     return;
   }
 
-  await markEmailReady(ready, settings);
+  await markEmailReady(ready, { ...settings, via });
 }
 
 const RATE_LIMIT_RETRY_DELAY_MS = 1_100;
@@ -423,6 +429,28 @@ async function inspectEmail({
     };
   }
 
+  if (!domainsClient && resolveEmailDriver(env) === "mailgun") {
+    const resolvedSettings = settings ?? (await getSettings(env));
+    const route = currentMailgunRoute(
+      env,
+      extractEmailAddress(buildEmailAddresses(resolvedSettings).senderAddress),
+    );
+
+    return {
+      client: null,
+      domainId: null,
+      markReady: noop,
+      status: await describeMailgunEmail({
+        env,
+        markReady:
+          recordReady ??
+          ((ready: boolean) =>
+            defaultRecordReady(ready, resolvedSettings, route)),
+        settings: resolvedSettings,
+      }),
+    };
+  }
+
   if (!domainsClient && resolveEmailDriver(env) === "smtp") {
     let host: string;
 
@@ -456,7 +484,10 @@ async function inspectEmail({
         host,
         senderAddress,
         state: "smtp",
-        verified: isSmtpRouteTested(resolvedSettings, env, senderAddress),
+        verified: isRouteTested(
+          resolvedSettings,
+          currentSmtpRoute(env, senderAddress),
+        ),
       },
     };
   }
@@ -623,17 +654,11 @@ export async function recheckEmailDomain(
   );
 }
 
-/**
- * Whether a test email got through the SMTP route set up now. A mark left by
- * another driver or another server does not count.
- */
-function isSmtpRouteTested(
+// A mark left by another driver, server or sender does not count.
+function isRouteTested(
   settings: ResolvedSettings,
-  env: EnvSource,
-  senderAddress: string,
+  route: string | null,
 ): boolean {
-  const route = currentSmtpRoute(env, senderAddress);
-
   return (
     settings.emailReadyAt !== null &&
     route !== null &&
@@ -653,12 +678,16 @@ export function emailNeedsAttention(
       return !isCaptureEmailDriverAllowed(env);
     }
 
+    const senderAddress = extractEmailAddress(
+      buildEmailAddresses(settings).senderAddress,
+    );
+
     if (driver === "smtp") {
-      return !isSmtpRouteTested(
-        settings,
-        env,
-        extractEmailAddress(buildEmailAddresses(settings).senderAddress),
-      );
+      return !isRouteTested(settings, currentSmtpRoute(env, senderAddress));
+    }
+
+    if (driver === "mailgun") {
+      return !isRouteTested(settings, currentMailgunRoute(env, senderAddress));
     }
   } catch {
     return true;
