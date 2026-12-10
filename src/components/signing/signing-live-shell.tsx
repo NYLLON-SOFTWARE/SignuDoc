@@ -70,7 +70,8 @@ import {
   NUMBER_ENTRY_MESSAGE,
   selectionBounds,
 } from "@/lib/field-choices";
-import { typedSignatureFontFamily } from "@/app/fonts";
+import { typedSignatureFontFamilies } from "@/app/fonts";
+import { DEFAULT_SIGNATURE_FONT } from "@/lib/signature-fonts";
 import { getInitials } from "@/lib/initials";
 import {
   SignatureImageError,
@@ -79,7 +80,7 @@ import {
 import { truncateToWholeCharacters } from "@/lib/text-truncate";
 import { postToEmbedParent } from "./embed-parent-message";
 
-const typedSignatureFont = typedSignatureFontFamily;
+const typedSignatureFont = typedSignatureFontFamilies[DEFAULT_SIGNATURE_FONT];
 
 type SignatureEntry = {
   imageDataUrl?: string | null;
