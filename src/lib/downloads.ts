@@ -100,6 +100,7 @@ type FieldRow = {
   id: string;
   imageKey: string | null;
   inputMethod: FieldRecord["inputMethod"] | null;
+  signatureFont: string | null;
   label: string | null;
   options: string[] | null;
   page: number;
@@ -187,6 +188,7 @@ function mapFieldRow(row: FieldRow): FieldRecord {
     id: row.id,
     imageKey: row.imageKey,
     inputMethod: row.inputMethod,
+    signatureFont: row.signatureFont,
     label: row.label ?? undefined,
     options: row.options ?? undefined,
     page: row.page,
@@ -486,6 +488,7 @@ async function listFieldsForEnvelope(
         required,
         label,
         input_method AS "inputMethod",
+        signature_font AS "signatureFont",
         value,
         image_key AS "imageKey",
         checked,

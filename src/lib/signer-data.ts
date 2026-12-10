@@ -438,6 +438,7 @@ export async function exportSignerData(
           type,
           label,
           input_method AS "inputMethod",
+          signature_font AS "signatureFont",
           value,
           checked,
           image_key IS NOT NULL AS "hasImage",

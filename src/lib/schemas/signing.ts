@@ -54,6 +54,7 @@ export const signingVisibleFieldSchema = signingFieldBaseSchema.extend({
   checked: z.boolean().nullable().optional(),
   imageDataUrl: z.string().trim().min(1).nullable().optional(),
   inputMethod: fieldInputMethodSchema.nullable().optional(),
+  signatureFont: z.string().max(40).nullable().optional(),
   signerName: nameSchema,
   submittedAt: unixTimestampSchema,
   value: optionalTrimmedString(5000).nullable().optional(),

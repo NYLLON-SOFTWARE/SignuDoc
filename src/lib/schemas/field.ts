@@ -351,6 +351,9 @@ const typedSignatureSubmissionSchema = z.object({
   fieldId: idSchema,
   type: z.enum(["signature", "initials"]),
   inputMethod: z.literal("typed"),
+  // One of src/lib/signature-fonts.ts. Missing, or one this version does not
+  // know (a page from an older or newer version), is the default font.
+  signatureFont: z.string().max(40).optional(),
   value: z.string().trim().min(1).max(200),
 });
 
