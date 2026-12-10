@@ -70,9 +70,20 @@ export const PROVIDER_RETURN_PATH = "/api/signing/provider/return";
  * logged as a problem with the time-stamping service, not the signature.
  */
 class SwissTimestampError extends SignerSignatureError {
-  constructor(message: string, options?: { cause?: unknown }) {
+  /**
+   * True when trying again may work (the service could not be reached or
+   * had a server error), false for a mistake in the setup, which signing
+   * again only pays the provider for.
+   */
+  readonly transient: boolean;
+
+  constructor(
+    message: string,
+    options?: { cause?: unknown; transient?: boolean },
+  ) {
     super(message, options);
     this.name = "SwissTimestampError";
+    this.transient = options?.transient ?? false;
   }
 }
 
@@ -113,7 +124,7 @@ export async function addSwissQualifiedTimestamp(
 
     throw new SwissTimestampError(
       `The Swiss qualified time stamp failed: ${error instanceof Error ? error.message : "no answer."} ${transient ? "Try again in a moment." : "Check ZERTES_TIMESTAMP_URL and its account."}`,
-      { cause: error },
+      { cause: error, transient },
     );
   }
 
@@ -156,8 +167,13 @@ type SessionRow = {
 };
 
 /** Why a signer is sent back to the signing page, as the page shows it. */
+/**
+ * What went wrong, for the signing page. timestamp: the install's Swiss
+ * qualified time-stamping service is not set up right, so signing again
+ * would not help until the sender has it fixed.
+ */
 export type ProviderSigningProblem =
-  "cancelled" | "expired" | "failed" | "name";
+  "cancelled" | "expired" | "failed" | "name" | "timestamp";
 
 export class ProviderSigningError extends Error {
   readonly problem: ProviderSigningProblem;
@@ -746,7 +762,11 @@ export async function resumeProviderSigning(
       );
       throw new ProviderSigningError(
         error.message,
-        error instanceof SignerNameError ? "name" : "failed",
+        error instanceof SignerNameError
+          ? "name"
+          : error instanceof SwissTimestampError && !error.transient
+            ? "timestamp"
+            : "failed",
         secret.token,
         { cause: error },
       );

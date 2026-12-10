@@ -352,10 +352,14 @@ test("a Swiss qualified time stamp that cannot be had says whether to try again"
         has: false,
         timestampUrl,
       });
-    const refused = (message: RegExp) => (error: unknown) =>
-      error instanceof SignerSignatureError &&
-      error.name === "SwissTimestampError" &&
-      message.test(error.message);
+    const refused =
+      (message: RegExp, transient = false) =>
+      (error: unknown) =>
+        error instanceof SignerSignatureError &&
+        error.name === "SwissTimestampError" &&
+        (error as SignerSignatureError & { transient: boolean }).transient ===
+          transient &&
+        message.test(error.message);
 
     // Already there: kept as it is, and no service is asked.
     assert.equal(
@@ -369,7 +373,7 @@ test("a Swiss qualified time stamp that cannot be had says whether to try again"
     await assert.rejects(stamp(null), refused(/ZERTES_TIMESTAMP_URL/));
 
     // A server error may pass; a refused account will not.
-    await assert.rejects(stamp(url), refused(/answered 503\. Try again/));
+    await assert.rejects(stamp(url), refused(/answered 503\. Try again/, true));
     status = 401;
     await assert.rejects(
       stamp(url),

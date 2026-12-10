@@ -27,7 +27,13 @@ type SignPageProps = {
   searchParams: Promise<{ signatureProblem?: string | string[] }>;
 };
 
-const SIGNATURE_PROBLEMS = ["cancelled", "expired", "failed", "name"] as const;
+const SIGNATURE_PROBLEMS = [
+  "cancelled",
+  "expired",
+  "failed",
+  "name",
+  "timestamp",
+] as const;
 
 export default async function SignPage({
   params,

@@ -582,7 +582,7 @@ function buildSigningSubmissionPayload(
 
 /** Why a signer came back from their signing provider without signing. */
 export type ProviderSignatureProblem =
-  "cancelled" | "expired" | "failed" | "name";
+  "cancelled" | "expired" | "failed" | "name" | "timestamp";
 
 function describeProviderProblem(
   problem: ProviderSignatureProblem,
@@ -595,6 +595,9 @@ function describeProviderProblem(
       return "Your earlier signing session ended before it finished. Nothing was signed, so you can try again.";
     case "name":
       return `The certificate you signed with at ${providerName} is not in the name this document was sent to. Nothing was signed. If your name was entered wrong, ask the sender to correct it to the name on your certificate. They can change it on this document, and you will get a new signing link.`;
+    case "timestamp":
+      // Signing again would only be charged again: the setup has to change.
+      return "Your signature could not be finished, because this site's Swiss qualified time-stamping service is not set up correctly. Nothing was signed. Please do not sign again yet: ask the sender to have it fixed, and then sign.";
     default:
       return `${providerName} could not complete your signature. Nothing was signed. Try again, or ask the sender for help.`;
   }

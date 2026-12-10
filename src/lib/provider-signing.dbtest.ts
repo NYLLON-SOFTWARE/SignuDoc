@@ -1071,12 +1071,16 @@ test("Swiss qualified signatures need Swiss certificates and Swiss qualified tim
     assert.equal(sent.rows[0]?.signature_level, "qualified_ch");
 
     const rileyToken = await linkFor(draft.riley.id);
-    const refusedWith = async (swiss: boolean, message: RegExp) => {
+    const refusedWith = async (
+      swiss: boolean,
+      message: RegExp,
+      problem: ProviderSigningError["problem"] = "failed",
+    ) => {
       await assert.rejects(
         (await signAtProvider(rileyToken, draft.riley, { swiss })).finish(),
         (error: unknown) =>
           error instanceof ProviderSigningError &&
-          error.problem === "failed" &&
+          error.problem === problem &&
           message.test(error.message),
       );
     };
@@ -1096,9 +1100,19 @@ test("Swiss qualified signatures need Swiss certificates and Swiss qualified tim
     // An EU qualified certificate is not a Swiss one.
     await refusedWith(false, /not a Swiss qualified certificate/);
 
-    // A time-stamping service whose time stamps are not Swiss qualified.
+    // A time-stamping service whose time stamps are not Swiss qualified: a
+    // setup problem, so the signing page does not ask the signer to sign
+    // (and pay the provider) again.
     setEnv({ ZERTES_TIMESTAMP_URL: tsa("plain") });
-    await refusedWith(true, /did not give a Swiss qualified time stamp/);
+    await refusedWith(
+      true,
+      /did not give a Swiss qualified time stamp/,
+      "timestamp",
+    );
+
+    // One that cannot be reached may be back in a moment: try again.
+    setEnv({ ZERTES_TIMESTAMP_URL: "http://127.0.0.1:9/tsa" });
+    await refusedWith(true, /could not be reached\. Try again/, "failed");
 
     // The provider's own Swiss qualified time stamp is kept: the install's
     // service, which would give one that is not, is not asked.
