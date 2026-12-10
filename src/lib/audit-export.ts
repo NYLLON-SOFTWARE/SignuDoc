@@ -5,6 +5,7 @@ import {
   queryOne,
 } from "./db/connection.ts";
 import {
+  type AuditChainCheck,
   describeSignerCorrectedEvent,
   verifyAuditChain,
 } from "./services/audit.ts";
@@ -206,4 +207,121 @@ export async function exportSystemAuditCsv(
   ]);
 
   return { body, fileName: "install-audit-trail.csv" };
+}
+
+export type EnvelopeAuditJsonRow = {
+  actorEmail: string | null;
+  actorType: string;
+  createdAt: number;
+  event: string;
+  id: string;
+  ipAddress: string | null;
+  metadata: Record<string, unknown> | null;
+  prevHash: string | null;
+  rowHash: string | null;
+  sequence: number | null;
+  userAgent: string | null;
+};
+
+/**
+ * The exported document as a string: the envelope, the chain check and every
+ * event with its hashes, its metadata left an object instead of a cell.
+ */
+export function buildEnvelopeAuditJson({
+  chain,
+  envelope,
+  exportedAt,
+  rows,
+}: {
+  chain: AuditChainCheck;
+  envelope: { id: string; part11: boolean; title: string };
+  exportedAt: string;
+  rows: readonly EnvelopeAuditJsonRow[];
+}): string {
+  return `${JSON.stringify(
+    {
+      envelope,
+      events: rows.map((row) => ({
+        actor: { email: row.actorEmail, type: row.actorType },
+        at: isoTime(row.createdAt),
+        event: row.event,
+        id: row.id,
+        ipAddress: row.ipAddress,
+        metadata: row.metadata,
+        previousHash: row.prevHash,
+        rowHash: row.rowHash,
+        sequence: row.sequence,
+        userAgent: row.userAgent,
+        ...(row.event === "signer_corrected"
+          ? { description: describeSignerCorrectedEvent(row.metadata) }
+          : {}),
+      })),
+      exportedAt,
+      format: "signudoc.audit-trail",
+      hashChain: chain,
+      version: 1,
+    },
+    null,
+    2,
+  )}\n`;
+}
+
+/**
+ * The same envelope trail as JSON, for a program rather than a spreadsheet.
+ * Kept apart from the CSV export so neither format has to change when the
+ * other does.
+ */
+export async function exportEnvelopeAuditJson(
+  userId: string,
+  envelopeId: string,
+  database: DbExecutor = getDb(),
+): Promise<{ body: string; fileName: string }> {
+  const envelope = await queryOne<{ part11: boolean; title: string }>(
+    database,
+    `SELECT title, part11 FROM envelopes WHERE id = $1 AND user_id = $2`,
+    [envelopeId, userId],
+  );
+
+  if (!envelope) {
+    throw new AuditExportError("Envelope not found.", 404);
+  }
+
+  const rows = await queryMany<EnvelopeAuditJsonRow>(
+    database,
+    `
+      SELECT
+        id,
+        sequence,
+        event,
+        actor_type AS "actorType",
+        actor_email AS "actorEmail",
+        ip_address AS "ipAddress",
+        user_agent AS "userAgent",
+        metadata,
+        created_at AS "createdAt",
+        prev_hash AS "prevHash",
+        row_hash AS "rowHash"
+      FROM audit_events
+      WHERE envelope_id = $1
+      ORDER BY sequence ASC NULLS FIRST, created_at ASC, id ASC
+    `,
+    [envelopeId],
+  );
+  const chain = await verifyAuditChain(envelopeId, database);
+
+  const body = buildEnvelopeAuditJson({
+    chain,
+    envelope: {
+      id: envelopeId,
+      part11: envelope.part11,
+      title: envelope.title,
+    },
+    exportedAt: new Date().toISOString(),
+    rows,
+  });
+
+  return {
+    body,
+    fileName: `${sanitizeFileNameSegment(envelope.title) || "envelope"}-audit-trail.json`,
+  };
 }

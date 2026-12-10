@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { toCsv } from "./audit-export.ts";
+import { buildEnvelopeAuditJson, toCsv } from "./audit-export.ts";
 import type { DbPool } from "./db/connection.ts";
 import {
   checkSigningCredentials,
@@ -50,6 +50,51 @@ test("a CSV cell never runs as a spreadsheet formula and quotes are escaped", ()
   );
 });
 
+test("the JSON export is one parseable document with the same trail", () => {
+  const json = buildEnvelopeAuditJson({
+    chain: { chainedEvents: 1, ok: true },
+    envelope: { id: "e1", part11: false, title: "NDA" },
+    exportedAt: "2026-11-13T09:10:00.000Z",
+    rows: [
+      {
+        actorEmail: "ada@example.test",
+        actorType: "user",
+        createdAt: Date.UTC(2026, 10, 13, 9, 5, 7) / 1000,
+        event: "signed",
+        id: "a1",
+        ipAddress: "203.0.113.9",
+        metadata: { meaning: "approval" },
+        prevHash: null,
+        rowHash: "h1",
+        sequence: 1,
+        userAgent: "browser",
+      },
+    ],
+  });
+
+  assert.deepEqual(JSON.parse(json), {
+    envelope: { id: "e1", part11: false, title: "NDA" },
+    events: [
+      {
+        actor: { email: "ada@example.test", type: "user" },
+        at: "2026-11-13T09:05:07.000Z",
+        event: "signed",
+        id: "a1",
+        ipAddress: "203.0.113.9",
+        metadata: { meaning: "approval" },
+        previousHash: null,
+        rowHash: "h1",
+        sequence: 1,
+        userAgent: "browser",
+      },
+    ],
+    exportedAt: "2026-11-13T09:10:00.000Z",
+    format: "signudoc.audit-trail",
+    hashChain: { chainedEvents: 1, ok: true },
+    version: 1,
+  });
+});
+
 test("a send is refused for each missing Part 11 condition, in order", () => {
   const signer = { email: "a@example.test", name: "Ada" };
   const ready = {
@@ -67,7 +112,7 @@ test("a send is refused for each missing Part 11 condition, in order", () => {
   );
   assert.match(
     describePart11SignerProblem(signer, { ...ready, emailVerified: false }) ??
-      "",
+    "",
     /not confirmed their email/,
   );
   assert.match(
@@ -195,7 +240,7 @@ function makeFakeAccountPool(row: FakeAccountRow | null): {
 
       return { rowCount: 1, rows: [] };
     },
-    release() {},
+    release() { },
   };
 
   return {
@@ -425,7 +470,7 @@ test("describeSigningCredentialFailure covers locked and wrong-credential messag
 test("a template saved before Part 11 mode can't go out with approvers or a shared step", () => {
   assert.match(
     describePart11TemplateProblem([{ kind: "approver" }, { kind: "signer" }]) ??
-      "",
+    "",
     /no approvers/,
   );
   assert.match(

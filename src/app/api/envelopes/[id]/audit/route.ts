@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 
-import { AuditExportError, exportEnvelopeAuditCsv } from "@/lib/audit-export";
+import {
+  AuditExportError,
+  exportEnvelopeAuditCsv,
+  exportEnvelopeAuditJson,
+} from "@/lib/audit-export";
 import { requireVerifiedSenderSession } from "@/lib/auth/route-session";
 import { resolveEnvelopeViewerAccess } from "@/lib/envelope-access";
 import { logRouteError } from "@/lib/security/logging";
@@ -14,8 +18,8 @@ type EnvelopeAuditRouteContext = {
   }>;
 };
 
-// The envelope's audit trail as a CSV file, for its sender, or for an
-// administrator, who sees every envelope.
+// The envelope's audit trail as a CSV or JSON file (?format=json), for its
+// sender, or for an administrator, who sees every envelope.
 export async function GET(
   request: Request,
   context: EnvelopeAuditRouteContext,
@@ -27,14 +31,16 @@ export async function GET(
   }
 
   const { id } = await context.params;
+  const wantsJson =
+    new URL(request.url).searchParams.get("format")?.toLowerCase() === "json";
 
   try {
     // Its sender's, or, once sent, a teammate's or any administrator's.
     const access = await resolveEnvelopeViewerAccess(sessionResult.user.id, id);
-    const file = await exportEnvelopeAuditCsv(
-      access?.ownerUserId ?? sessionResult.user.id,
-      id,
-    );
+    const ownerUserId = access?.ownerUserId ?? sessionResult.user.id;
+    const file = wantsJson
+      ? await exportEnvelopeAuditJson(ownerUserId, id)
+      : await exportEnvelopeAuditCsv(ownerUserId, id);
 
     if (access && !access.viewerIsOwner) {
       // An administrator or a teammate taking a copy of someone else's
@@ -62,7 +68,9 @@ export async function GET(
         // The name comes from the envelope's title, which may hold
         // characters a header cannot carry as they are.
         "content-disposition": buildContentDisposition(file.fileName),
-        "content-type": "text/csv; charset=utf-8",
+        "content-type": wantsJson
+          ? "application/json; charset=utf-8"
+          : "text/csv; charset=utf-8",
         "x-content-type-options": "nosniff",
       },
     });
