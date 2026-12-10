@@ -2807,9 +2807,9 @@ export async function approveSigningForToken(
 }
 
 /**
- * Kept only for a browser signed in to the account that confirmed the
- * signer's address, never from the link alone, and never when embedded: the
- * framing site holds the link. Never fails the signing.
+ * Kept for the account that confirmed the signer's address, from the link
+ * alone, but never when embedded: the framing site holds the link. Never
+ * fails the signing.
  */
 async function rememberSignedSignature(
   email: string,

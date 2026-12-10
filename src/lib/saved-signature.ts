@@ -6,9 +6,9 @@ import {
 import { getDb, queryOne, type DbExecutor } from "./db/connection.ts";
 import { MAX_DRAWN_SIGNATURE_BYTES } from "./schemas/field.ts";
 
-// One per account, never per address: a signing link alone proves only that
-// someone holds the link (forwarded, mistyped or a shared inbox), so a saved
-// signature is kept and offered only to someone signed in to the account.
+// One per account: kept and offered through a signing link sent to the address
+// the account confirmed, so whoever holds that link (even forwarded) sees it.
+// Never on an embedded envelope, whose framing site holds the link.
 
 export class SavedSignatureError extends Error {
   readonly statusCode: number;
