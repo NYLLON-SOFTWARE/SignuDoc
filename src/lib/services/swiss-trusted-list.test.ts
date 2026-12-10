@@ -131,6 +131,35 @@ test("a time-stamping unit counts when it chains to a listed service through cer
       swissTimestampServices({}).length + services.length,
     );
     assert.equal(isFromSwissTimestampService(listedUnit!, [], extra), true);
+
+    // Certificates there that cannot be read are left out, and the rest
+    // still count: this runs for every signature, after it was paid for.
+    const warn = console.warn;
+
+    console.warn = () => {};
+
+    try {
+      for (const broken of [
+        "MIIB",
+        "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----",
+      ]) {
+        assert.equal(
+          swissTimestampServices({
+            ZERTES_TRUSTED_TIMESTAMP_CERTIFICATES: broken,
+          }).length,
+          swissTimestampServices({}).length,
+        );
+      }
+
+      assert.equal(
+        swissTimestampServices({
+          ZERTES_TRUSTED_TIMESTAMP_CERTIFICATES: `-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n${pki.swissTimestampServicesPem}`,
+        }).length,
+        swissTimestampServices({}).length + services.length,
+      );
+    } finally {
+      console.warn = warn;
+    }
   } finally {
     await pki.close();
   }

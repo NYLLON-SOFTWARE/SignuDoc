@@ -211,6 +211,8 @@ export type TestPki = {
     /** Given name and surname, as national eID certificates carry them. */
     givenName?: string;
     legislation?: string[];
+    /** A second QcCClegislation statement, naming these. */
+    moreLegislation?: string[];
     qualified?: boolean;
     /**
      * A short-term certificate that says its issuer publishes no
@@ -750,6 +752,7 @@ export async function startTestPki(): Promise<TestPki> {
     expired,
     givenName,
     legislation,
+    moreLegislation,
     qualified,
     shortTerm,
     surname,
@@ -767,6 +770,7 @@ export async function startTestPki(): Promise<TestPki> {
             der.sequence(der.oid("0.4.0.1862.1.6.1")),
           ),
           ...(legislation ? [qcLegislation(legislation)] : []),
+          ...(moreLegislation ? [qcLegislation(moreLegislation)] : []),
         ),
       ),
     };

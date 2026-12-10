@@ -1043,7 +1043,17 @@ export async function addSignatureTimestamp(
 ): Promise<Buffer> {
   const bytes = Buffer.from(cms);
   const info = readSignerInfo(bytes);
-  const existing = signatureTimestamps(info, null, now);
+  let signer: Certificate | null;
+
+  try {
+    signer = findSigner(info, info.certificates.map(parseCertificate));
+  } catch {
+    signer = null;
+  }
+
+  // Counted as checkSignerSignature counts them, so a time stamp it would
+  // not take is replaced rather than kept.
+  const existing = signatureTimestamps(info, signer, now);
 
   if (
     swissQualifiedBy

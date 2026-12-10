@@ -20,7 +20,6 @@
 
 import { SWISS_TRUSTED_LIST } from "./swiss-trusted-list-data.ts";
 import {
-  certificatesFromBundle,
   isIssuedBy,
   isSelfSigned,
   parseCertificate,
@@ -134,11 +133,16 @@ export function readSwissTrustedList(xml: string): SwissTrustedList {
 }
 
 let bundled: Certificate[] | undefined;
+let added: { certificates: Certificate[]; source: string } | undefined;
 
 /**
  * The certificates of the Swiss qualified time-stamping services: the
  * trusted list's, and any the install adds in
  * ZERTES_TRUSTED_TIMESTAMP_CERTIFICATES (PEM).
+ *
+ * A certificate there that cannot be read is left out, with a warning, and
+ * does not stop anything else: this runs for every signature, after the
+ * signer has paid the provider for it.
  */
 export function swissTimestampServices(
   env: EnvSource = process.env,
@@ -149,14 +153,46 @@ export function swissTimestampServices(
 
   const extra = readEnv(env, "ZERTES_TRUSTED_TIMESTAMP_CERTIFICATES");
 
-  return extra
-    ? [
-        ...bundled,
-        ...certificatesFromBundle(
-          Buffer.from(extra.replace(/\\n/g, "\n"), "latin1"),
-        ),
-      ]
-    : bundled;
+  if (!extra) {
+    return bundled;
+  }
+
+  if (added?.source !== extra) {
+    added = { certificates: readAddedCertificates(extra), source: extra };
+  }
+
+  return [...bundled, ...added.certificates];
+}
+
+function readAddedCertificates(pem: string): Certificate[] {
+  const blocks = [
+    ...pem
+      .replace(/\\n/g, "\n")
+      .matchAll(
+        /-----BEGIN CERTIFICATE-----([\s\S]*?)-----END CERTIFICATE-----/g,
+      ),
+  ];
+
+  if (blocks.length === 0) {
+    console.warn(
+      "[signing] ZERTES_TRUSTED_TIMESTAMP_CERTIFICATES has no PEM certificate (-----BEGIN CERTIFICATE-----), so it is not used.",
+    );
+  }
+
+  return blocks.flatMap((block, index) => {
+    try {
+      return [
+        parseCertificate(Buffer.from(block[1]!.replace(/\s+/g, ""), "base64")),
+      ];
+    } catch (error) {
+      console.warn(
+        `[signing] Certificate ${String(index + 1)} in ZERTES_TRUSTED_TIMESTAMP_CERTIFICATES cannot be read, so it is not used:`,
+        error instanceof Error ? error.message : error,
+      );
+
+      return [];
+    }
+  });
 }
 
 /**

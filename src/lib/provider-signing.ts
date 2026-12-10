@@ -682,7 +682,6 @@ export async function resumeProviderSigning(
     }
     const timestampUrl = readEnv(env, "SEAL_TIMESTAMP_URL");
     let cms = step.cms;
-    let timestamped = checked.timestamped;
 
     if (session.level === "qualified_ch") {
       // Swiss law treats a qualified signature as handwritten only with a
@@ -694,8 +693,7 @@ export async function resumeProviderSigning(
         services,
         timestampUrl: swissTimestampUrl(env),
       });
-      timestamped = true;
-    } else if (!timestamped && timestampUrl) {
+    } else if (!checked.timestamped && timestampUrl) {
       // A signature timestamp (PAdES B-T) proves when the signer signed.
       // The provider usually adds one; when it did not, the install's own
       // time-stamping service can.
@@ -703,7 +701,6 @@ export async function resumeProviderSigning(
         cms = await addSignatureTimestamp(cms, (imprint) =>
           requestDocumentTimestamp(imprint, timestampUrl),
         );
-        timestamped = true;
       } catch (error) {
         console.warn("[signing] The signature timestamp failed:", error);
       }
@@ -760,7 +757,7 @@ export async function resumeProviderSigning(
             timestampGenTime: final.timestamp
               ? Math.floor(final.timestamp.genTime.getTime() / 1000)
               : null,
-            timestamped,
+            timestamped: final.timestamped,
           },
           revision: {
             bytes: signed,

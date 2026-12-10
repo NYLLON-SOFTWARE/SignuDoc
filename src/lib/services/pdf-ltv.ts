@@ -200,6 +200,7 @@ export type QcStatements = {
  */
 export function readQcStatements(bytes: Buffer, tlv: Tlv): QcStatements {
   const statements: QcStatements = { ids: [], legislation: [], types: [] };
+  let unreadableLegislation = false;
 
   for (const statement of children(bytes, tlv)) {
     const [statementId, info] = children(bytes, statement);
@@ -229,11 +230,17 @@ export function readQcStatements(bytes: Buffer, tlv: Tlv): QcStatements {
         statements.legislation.push(
           ...countries.map((country) => country.toUpperCase()),
         );
+      } else {
+        unreadableLegislation = true;
       }
     }
   }
 
-  statements.legislation = [...new Set(statements.legislation)];
+  // One unreadable QcCClegislation statement leaves the certificate with
+  // no law, even beside a readable one.
+  statements.legislation = unreadableLegislation
+    ? []
+    : [...new Set(statements.legislation)];
 
   return statements;
 }

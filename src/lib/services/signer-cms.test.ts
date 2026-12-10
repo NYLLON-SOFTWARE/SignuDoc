@@ -101,11 +101,12 @@ test("a certificate is qualified under EU law, Swiss law, or neither", async () 
 
 test("a QcCClegislation statement that names no readable country makes a certificate neither EU nor Swiss", async () => {
   await withPki(async (pki) => {
-    const law = (legislation: string[]) => {
+    const law = (legislation: string[], moreLegislation?: string[]) => {
       const certificate = parseCertificate(
         pki.issueSigner({
           commonName: "Alice Example",
           legislation,
+          moreLegislation,
           qualified: true,
         }).certificate,
       );
@@ -122,6 +123,9 @@ test("a QcCClegislation statement that names no readable country makes a certifi
     assert.deepEqual(law([]), { countries: [], law: null });
     assert.deepEqual(law(["C1"]), { countries: [], law: null });
     assert.deepEqual(law(["CH", "C1"]), { countries: [], law: null });
+    // So does an unreadable second statement beside a readable one.
+    assert.deepEqual(law(["CH"], ["C1"]), { countries: [], law: null });
+    assert.deepEqual(law(["CH"], ["CH"]), { countries: ["CH"], law: "ch" });
     // Case does not count, and a country named twice is one.
     assert.deepEqual(law(["ch", "CH"]), { countries: ["CH"], law: "ch" });
   });
@@ -424,6 +428,30 @@ test("a Swiss qualified time stamp replaces any other, and is kept once there", 
 
     assert.deepEqual(await swissStamp(stamped), stamped);
     assert.equal(pki.state.timestampRequests, requests);
+
+    // A time stamp the signature check would not take, here one made after
+    // the signer's certificate ran out, is replaced, not kept.
+    const expired = pki.issueSigner({
+      commonName: "Alice Example",
+      expired: true,
+      legislation: ["CH"],
+      qualified: true,
+    });
+
+    pki.state.timestampKind = "plain";
+
+    const late = await addSignatureTimestamp(
+      Buffer.from(await buildCadesSignature(content, expired)),
+      (imprint) => requestDocumentTimestamp(imprint, pki.timestampUrl),
+    );
+    let asked = 0;
+
+    await addSignatureTimestamp(late, (imprint) => {
+      asked += 1;
+
+      return requestDocumentTimestamp(imprint, pki.timestampUrl);
+    });
+    assert.equal(asked, 1);
 
     // What a service that is not Swiss qualified sends is added, but does
     // not count: the caller refuses the signature then (see

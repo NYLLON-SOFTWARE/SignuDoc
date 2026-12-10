@@ -3,7 +3,11 @@
 // src/lib/services/swiss-trusted-list.ts says why a copy is kept.
 //
 // Usage: node scripts/update-swiss-trusted-list.ts [tsl-ch.xml]
-// Without a file it downloads the list.
+// Without a file it downloads the list over HTTPS.
+//
+// The list's own XML signature is not checked here: the generated file is
+// committed, so a refresh is a diff someone reads before it ships: check
+// the services it adds or drops before committing it.
 
 import fs from "node:fs";
 
