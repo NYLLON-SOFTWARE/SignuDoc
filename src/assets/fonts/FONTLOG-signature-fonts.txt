@@ -1,0 +1,34 @@
+Typed-signature fonts
+=====================
+
+The fonts a signer can choose for a typed signature (src/lib/signature-fonts.ts).
+Each is used under the SIL Open Font License 1.1; the licence and copyright of
+each is in its LICENSE-*-OFL.txt file here.
+
+Great Vibes      GreatVibes-Regular.ttf       as published (googlefonts/great-vibes)
+Zeyada           Zeyada-Regular.ttf           as published (google/fonts, ofl/zeyada)
+Alex Brush       AlexBrush-Regular.ttf        as published (google/fonts, ofl/alexbrush)
+Sacramento       Sacramento-Regular.ttf       as published (google/fonts, ofl/sacramento)
+Dancing Script   DancingScript-Regular.ttf    derived, see below
+
+The PDF files are embedded whole.
+
+Reserved Font Names
+-------------------
+
+Dancing Script and Sacramento declare a Reserved Font Name. A modified
+version may not use it (OFL 1.1, condition 3). Subsetting a font, and making
+a static instance of a variable one, are modifications (OFL FAQ 2.6), so:
+
+- DancingScript-Regular.ttf is the weight-400 instance of the variable font
+  "DancingScript[wght].ttf", made by scripts/make-dancing-script-static.py.
+  Its family and PostScript names are "SignuDoc Flowing Script" and
+  "SignuDocFlowingScript-Regular". Its copyright, licence and trademark
+  notices are as in the original.
+- The web copies of Dancing Script and Sacramento (src/assets/fonts/web, made
+  by scripts/build-web-fonts.py) are subsets, so their family and PostScript
+  names are changed in the same way ("SignuDoc Flowing Script" and "SignuDoc
+  Slim Script"). The Sacramento file embedded in PDFs is the original,
+  unmodified.
+- Great Vibes, Zeyada and Alex Brush declare none; their web copies keep
+  their names.
