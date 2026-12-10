@@ -4,9 +4,8 @@ import { randomUUID } from "node:crypto";
 import { type Branding } from "./branding.ts";
 import { removeUnclaimedEnvelopeCertificates } from "./certificate-cleanup.ts";
 import {
-  type SignedInAccount,
   saveSignature,
-  savedSignatureAccountForSigner,
+  signatureAccountForAddress,
 } from "./saved-signature.ts";
 import {
   type DbExecutor,
@@ -295,8 +294,6 @@ type SubmitSigningOptions = {
   /** Set when a signing provider signed: see provider-signing.ts. */
   providerSignature?: ProviderSignatureCompletion;
   requestMeta?: SigningRequestMeta;
-  /** The account this browser is signed in to, if any: see saved-signature.ts. */
-  signedInAccount?: SignedInAccount | null;
   storageService?: StorageService;
   /** The extra checks this browser has passed for the link (from its cookie). */
   verifiedMethods?: readonly SignerCheckMethod[];
@@ -2810,18 +2807,23 @@ export async function approveSigningForToken(
 }
 
 /**
- * Kept only for a browser signed in to the account that confirmed the
- * signer's address, never from the link alone, and never when embedded: the
- * framing site holds the link. Never fails the signing.
+ * Kept for the account that confirmed the signer's address, from the link
+ * alone, but never when embedded: the framing site holds the link. Never
+ * fails the signing.
  */
 async function rememberSignedSignature(
   email: string,
-  account: SignedInAccount | null | undefined,
   input: SigningSubmission,
   embedded: boolean,
   database: DbExecutor,
 ): Promise<void> {
-  const userId = savedSignatureAccountForSigner(account, email);
+  if (embedded || !input.rememberSignatureFieldId) {
+    return;
+  }
+
+  const userId = await signatureAccountForAddress(email, database).catch(
+    () => null,
+  );
 
   const field = input.fields.find(
     (entry) => entry.fieldId === input.rememberSignatureFieldId,
@@ -2853,7 +2855,6 @@ async function submitSigningOnce(
     emailService: givenEmailService,
     providerSignature,
     requestMeta = {},
-    signedInAccount,
     storageService: givenStorageService,
     verifiedMethods = [],
     verifyPassword,
@@ -3265,7 +3266,6 @@ async function submitSigningOnce(
 
       await rememberSignedSignature(
         context.signer.email,
-        signedInAccount,
         parsedInput,
         Boolean(embedded),
         database,
@@ -3568,7 +3568,6 @@ async function submitSigningOnce(
 
     await rememberSignedSignature(
       context.signer.email,
-      signedInAccount,
       parsedInput,
       Boolean(embedded),
       database,

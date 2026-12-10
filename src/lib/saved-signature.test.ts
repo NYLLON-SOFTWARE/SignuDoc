@@ -4,7 +4,6 @@ import { test } from "node:test";
 import {
   SavedSignatureError,
   parseSignatureDataUrl,
-  savedSignatureAccountForSigner,
 } from "./saved-signature.ts";
 import { clearPaper } from "./signature-image.ts";
 
@@ -35,25 +34,6 @@ test("a PNG over the drawn-signature limit is refused", () => {
   assert.throws(
     () => parseSignatureDataUrl(`data:image/png;base64,${big}`),
     (error) => error instanceof SavedSignatureError && error.statusCode === 413,
-  );
-});
-
-test("a saved signature is offered only to the signed-in owner of the address", () => {
-  const user = { email: "Ana@Example.com", emailVerified: true, id: "u1" };
-
-  assert.equal(savedSignatureAccountForSigner(user, " ana@example.com "), "u1");
-  // The link alone, someone else's account, or an unconfirmed address.
-  assert.equal(savedSignatureAccountForSigner(null, "ana@example.com"), null);
-  assert.equal(
-    savedSignatureAccountForSigner(user, "bo@example.com"),
-    null,
-  );
-  assert.equal(
-    savedSignatureAccountForSigner(
-      { ...user, emailVerified: false },
-      "ana@example.com",
-    ),
-    null,
   );
 });
 

@@ -2,11 +2,10 @@ import { cookies, headers } from "next/headers";
 
 import { SigningShell } from "@/components/signing/signing-shell";
 import { getDb } from "@/lib/db/connection";
-import { getAuthSession } from "@/lib/auth/server";
 import { isEmbeddedEnvelope } from "@/lib/embedding";
 import {
   readSignature,
-  savedSignatureAccountForSigner,
+  signatureAccountForAddress,
 } from "@/lib/saved-signature";
 import {
   getClientIpAddress,
@@ -74,14 +73,9 @@ export default async function SignPage({
     }
   }
 
-  // Only for someone signed in to the account that confirmed the signer's
-  // address: the link alone may have been forwarded or sent to a shared
-  // inbox. Never on an embedded envelope, whose framing app holds the link.
+  // Never on an embedded envelope, whose framing app holds the link.
   const signatureAccount = record
-    ? savedSignatureAccountForSigner(
-        (await getAuthSession().catch(() => null))?.user,
-        record.signer.email,
-      )
+    ? await signatureAccountForAddress(record.signer.email).catch(() => null)
     : null;
   const canRememberSignature =
     record && signatureAccount
