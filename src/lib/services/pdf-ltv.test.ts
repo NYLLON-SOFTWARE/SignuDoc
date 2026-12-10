@@ -33,15 +33,27 @@ import {
   createLookupBudget,
   createValidationFetch,
   describePadesLevel,
+  parseCertificate,
   readCms,
+  readCrl,
   resetValidationCache,
 } from "./pdf-ltv.ts";
 import {
+  SWISSCOM_ROOT_CA_4,
+  SWISSCOM_ROOT_CA_4_CRL,
+  SWISSCOM_TSS_CA_4,
+  SWISSSIGN_ROOT_2023,
+  SWISSSIGN_ROOT_2023_CRL,
+  SWISSSIGN_TSA_ICA_2023,
+} from "./swiss-pki-fixtures.ts";
+import {
+  buildCadesSignature,
   createSelfSignedSealIdentity,
   requestDocumentTimestamp,
   saveSealedPdf,
 } from "./pdf-seal.ts";
-import { sealForTheLongTerm } from "./seal-identity.ts";
+import { finishSignerSignedPdf, sealForTheLongTerm } from "./seal-identity.ts";
+import { isSwissQualifiedTimestampToken } from "./signer-cms.ts";
 import { startTestPki, type TestPki } from "./pki-test-support.ts";
 
 const run = promisify(execFile);
@@ -798,5 +810,162 @@ test("revocation answers dated in the future are refused", async () => {
 
     assert.equal(data.ocsps.length + data.crls.length, 0);
     assert.match(data.problems.join(" "), /dated in the future/);
+  });
+});
+
+test("revocation lists signed with RSA-PSS are read, as Swisscom and SwissSign publish them", () => {
+  const read = (
+    crl: string,
+    certificate: string,
+    issuer: string,
+    now: string,
+  ) =>
+    readCrl(
+      Buffer.from(crl, "base64"),
+      parseCertificate(Buffer.from(certificate, "base64")),
+      parseCertificate(Buffer.from(issuer, "base64")),
+      new Date(now),
+    );
+
+  // Swisscom Root CA 4's list: RSASSA-PSS with SHA-256 and a 32-byte salt.
+  assert.equal(
+    read(
+      SWISSCOM_ROOT_CA_4_CRL,
+      SWISSCOM_TSS_CA_4,
+      SWISSCOM_ROOT_CA_4,
+      "2026-06-01T00:00:00Z",
+    ).status,
+    "good",
+  );
+  // SwissSign's 2023 root: RSASSA-PSS with SHA-512 and a 64-byte salt.
+  assert.equal(
+    read(
+      SWISSSIGN_ROOT_2023_CRL,
+      SWISSSIGN_TSA_ICA_2023,
+      SWISSSIGN_ROOT_2023,
+      "2026-11-01T00:00:00Z",
+    ).status,
+    "good",
+  );
+
+  // A changed byte in the signature is still caught.
+  const tampered = Buffer.from(SWISSCOM_ROOT_CA_4_CRL, "base64");
+
+  tampered[tampered.length - 1]! ^= 1;
+  assert.throws(
+    () =>
+      readCrl(
+        tampered,
+        parseCertificate(Buffer.from(SWISSCOM_TSS_CA_4, "base64")),
+        parseCertificate(Buffer.from(SWISSCOM_ROOT_CA_4, "base64")),
+        new Date("2026-06-01T00:00:00Z"),
+      ),
+    /signature does not verify/,
+  );
+});
+
+test("a short-term certificate that has no revocation status is not looked up", async () => {
+  await withPki(async (pki) => {
+    const content = Buffer.from("signed bytes");
+
+    for (const shortTerm of ["noRevAvail", "valAssured"] as const) {
+      const signer = pki.issueSigner({
+        commonName: "Alice Example",
+        shortTerm,
+      });
+
+      assert.equal(parseCertificate(signer.certificate).ocspNoCheck, true);
+
+      const before = pki.state.ocspRequests + pki.state.crlFetches;
+      const result = await collectValidationData(
+        [await buildCadesSignature(content, signer)],
+        { budget: createLookupBudget(), fetch: localFetch },
+      );
+
+      assert.equal(pki.state.ocspRequests + pki.state.crlFetches, before);
+      assert.doesNotMatch(
+        result.problems.join(" "),
+        /No revocation information/,
+      );
+    }
+
+    // An ordinary one is.
+    const before = pki.state.ocspRequests;
+
+    await collectValidationData(
+      [
+        await buildCadesSignature(
+          content,
+          pki.issueSigner({ commonName: "Alice Example" }),
+        ),
+      ],
+      { budget: createLookupBudget(), fetch: localFetch },
+    );
+    assert.equal(pki.state.ocspRequests, before + 1);
+  });
+});
+
+test("a Swiss envelope's archive timestamp comes only from the Swiss qualified service", async () => {
+  await withPki(async (pki) => {
+    const revision = await sealedWith(pki);
+    const env = (zertes: string | undefined) => ({
+      SEAL_TIMESTAMP_URL: `${pki.timestampUrl}?kind=plain`,
+      ZERTES_TIMESTAMP_URL: zertes,
+      ZERTES_TRUSTED_TIMESTAMP_CERTIFICATES: pki.swissTimestampServicesPem,
+    });
+    const archive = (bytes: Uint8Array) => {
+      const last = findSignatures(bytes).at(-1)!;
+      const [a, b, c, d] = last.byteRange;
+      const covered = createHash("sha256")
+        .update(Buffer.from(bytes).subarray(a, a + b))
+        .update(Buffer.from(bytes).subarray(c, c + d))
+        .digest();
+
+      return isSwissQualifiedTimestampToken(last.contents, covered, {
+        services: pki.swissTimestampServices.map((certificate) =>
+          parseCertificate(certificate),
+        ),
+      });
+    };
+
+    // From ZERTES_TIMESTAMP_URL, and Swiss qualified.
+    const swiss = await finishSignerSignedPdf(revision, {
+      env: env(`${pki.timestampUrl}?kind=swiss-issued`),
+      fetch: localFetch,
+      level: "qualified_ch",
+    });
+
+    assert.equal(await describePadesLevel(swiss), "B-LTA");
+    assert.equal(archive(swiss), true);
+
+    // A Swiss service that gives a time stamp that is not Swiss qualified,
+    // or none set up: no archive timestamp at all, rather than one from
+    // SEAL_TIMESTAMP_URL.
+    for (const zertes of [
+      `${pki.timestampUrl}?kind=swiss-tstinfo`,
+      undefined,
+    ]) {
+      assert.equal(
+        await describePadesLevel(
+          await finishSignerSignedPdf(revision, {
+            env: env(zertes),
+            fetch: localFetch,
+            level: "qualified_ch",
+          }),
+        ),
+        "B-LT",
+        zertes,
+      );
+    }
+
+    // Other envelopes keep using SEAL_TIMESTAMP_URL.
+    const eu = await finishSignerSignedPdf(revision, {
+      env: env(`${pki.timestampUrl}?kind=swiss-issued`),
+      fetch: localFetch,
+      level: "qualified",
+    });
+
+    assert.equal(await describePadesLevel(eu), "B-LTA");
+    assert.equal(archive(eu), false);
   });
 });

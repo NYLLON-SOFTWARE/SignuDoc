@@ -119,6 +119,9 @@ before(async () => {
     SEAL_TIMESTAMP_URL: undefined,
     SIGNING_PROVIDER: undefined,
     ZERTES_TIMESTAMP_URL: undefined,
+    // The test CA's Swiss time-stamping units, as if on the Swiss trusted
+    // list.
+    ZERTES_TRUSTED_TIMESTAMP_CERTIFICATES: pki.swissTimestampServicesPem,
     STORAGE_DRIVER: "local",
     STORAGE_LOCAL_DIR: storageDir,
   });
@@ -1058,7 +1061,7 @@ test("Swiss qualified signatures need Swiss certificates and Swiss qualified tim
   // One request to the test time-stamping service, of the kind given.
   const tsa = (kind: TimestampKind) => `${pki.timestampUrl}?kind=${kind}`;
 
-  setEnv({ ZERTES_TIMESTAMP_URL: tsa("swiss-tstinfo") });
+  setEnv({ ZERTES_TIMESTAMP_URL: tsa("swiss-issued") });
 
   try {
     await send(draft, "qualified_ch");
@@ -1095,10 +1098,25 @@ test("Swiss qualified signatures need Swiss certificates and Swiss qualified tim
         error.statusCode === 503 &&
         /time-stamping service is not set up any more/.test(error.message),
     );
-    setEnv({ ZERTES_TIMESTAMP_URL: tsa("swiss-tstinfo") });
+    setEnv({ ZERTES_TIMESTAMP_URL: tsa("swiss-issued") });
 
-    // An EU qualified certificate is not a Swiss one.
-    await refusedWith(false, /not a Swiss qualified certificate/);
+    // An EU qualified certificate is not a Swiss one. The signing page
+    // tells the signer not to sign again with it.
+    await refusedWith(
+      false,
+      /qualified under EU law \(eIDAS\), not Swiss law/,
+      "jurisdiction",
+    );
+
+    // A time stamp that says it is Swiss qualified, from a unit that is not
+    // on the Swiss trusted list, does not count.
+    setEnv({ ZERTES_TIMESTAMP_URL: tsa("swiss-tstinfo") });
+    await refusedWith(
+      true,
+      /not from a qualified time-stamping service on the Swiss trusted list/,
+      "timestamp",
+    );
+    setEnv({ ZERTES_TIMESTAMP_URL: tsa("swiss-issued") });
 
     // A time-stamping service whose time stamps are not Swiss qualified: a
     // setup problem, so the signing page does not ask the signer to sign
@@ -1116,7 +1134,7 @@ test("Swiss qualified signatures need Swiss certificates and Swiss qualified tim
 
     // The provider's own Swiss qualified time stamp is kept: the install's
     // service, which would give one that is not, is not asked.
-    standIns.state.timestampUrl = tsa("swiss-tstinfo");
+    standIns.state.timestampUrl = tsa("swiss-issued");
     await (
       await signAtProvider(rileyToken, draft.riley, { swiss: true })
     ).finish();
@@ -1124,7 +1142,7 @@ test("Swiss qualified signatures need Swiss certificates and Swiss qualified tim
     // The provider's time stamp is not Swiss qualified, so the install's
     // Swiss one takes its place.
     standIns.state.timestampUrl = tsa("plain");
-    setEnv({ ZERTES_TIMESTAMP_URL: tsa("swiss-tstinfo") });
+    setEnv({ ZERTES_TIMESTAMP_URL: tsa("swiss-issued") });
     await (
       await signAtProvider(await linkFor(draft.casey.id), draft.casey, {
         swiss: true,
@@ -1185,11 +1203,16 @@ test("Swiss qualified signatures need Swiss certificates and Swiss qualified tim
   assert.deepEqual(
     signedEvents.rows.map((row) => [
       row.metadata.providerSignature?.level,
+      row.metadata.providerSignature?.qualifiedUnder,
       row.metadata.providerSignature?.timestamped,
+      /Test ZertES TSA Unit 2/.test(
+        String(row.metadata.providerSignature?.timestampAuthority),
+      ),
+      typeof row.metadata.providerSignature?.timestampGenTime,
     ]),
     [
-      ["qualified_ch", true],
-      ["qualified_ch", true],
+      ["qualified_ch", "zertes", true, true, "number"],
+      ["qualified_ch", "zertes", true, true, "number"],
     ],
   );
   assert.equal((await verifyAuditChain(draft.envelopeId, database)).ok, true);

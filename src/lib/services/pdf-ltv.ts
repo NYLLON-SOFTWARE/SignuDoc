@@ -1,4 +1,5 @@
 import {
+  constants,
   createHash,
   verify as verifySignature,
   X509Certificate,
@@ -59,22 +60,40 @@ const OIDS = {
   freshestCrl: "2.5.29.46",
   infoAccess: "1.3.6.1.5.5.7.1.1",
   issuingDistributionPoint: "2.5.29.28",
+  mgf1: "1.2.840.113549.1.1.8",
+  /** RFC 9608: the issuer publishes no revocation status for it. */
+  noRevAvail: "2.5.29.56",
   ocsp: "1.3.6.1.5.5.7.48.1",
   ocspBasic: "1.3.6.1.5.5.7.48.1.1",
   ocspNoCheck: "1.3.6.1.5.5.7.48.1.5",
   qcLegislation: "0.4.0.1862.1.7",
   qcStatements: "1.3.6.1.5.5.7.1.3",
   qcType: "0.4.0.1862.1.6",
+  rsaPss: "1.2.840.113549.1.1.10",
   sha1: "1.3.14.3.2.26",
   sha1WithRsa: "1.2.840.113549.1.1.5",
   sha256: "2.16.840.1.101.3.4.2.1",
   sha256WithRsa: "1.2.840.113549.1.1.11",
+  sha384: "2.16.840.1.101.3.4.2.2",
   sha384WithRsa: "1.2.840.113549.1.1.12",
+  sha512: "2.16.840.1.101.3.4.2.3",
   sha512WithRsa: "1.2.840.113549.1.1.13",
   signedData: "1.2.840.113549.1.7.2",
   timeStampToken: "1.2.840.113549.1.9.16.2.14",
   tstInfo: "1.2.840.113549.1.9.16.1.4",
+  /**
+   * ETSI EN 319 412-1 valassured-ST-certs: a short-term certificate, valid
+   * for less time than a revocation could take to publish, so it has none.
+   */
+  valAssuredShortTerm: "0.4.0.194121.2.1",
 } as const;
+
+const DIGEST_HASHES: Record<string, string> = {
+  [OIDS.sha1]: "sha1",
+  [OIDS.sha256]: "sha256",
+  [OIDS.sha384]: "sha384",
+  [OIDS.sha512]: "sha512",
+};
 
 const SIGNATURE_HASHES: Record<string, string> = {
   [OIDS.ecdsaSha256]: "sha256",
@@ -117,6 +136,12 @@ export type Certificate = {
   fingerprint: string;
   /** The issuer Name, as encoded. */
   issuerName: Buffer;
+  /**
+   * Its revocation is not checked: an OCSP responder's own certificate
+   * (ocsp-nocheck), or one its issuer publishes no revocation status for,
+   * such as a short-term certificate (RFC 9608 noRevAvail, or ETSI
+   * valassured-ST-certs).
+   */
   ocspNoCheck: boolean;
   ocspUrls: string[];
   /**
@@ -160,7 +185,10 @@ function httpUrls(urls: string[]): string[] {
 
 export type QcStatements = {
   ids: string[];
-  /** The QcCClegislation statement's country codes, upper case. */
+  /**
+   * The QcCClegislation statement's country codes, upper case, each once.
+   * Empty when it has none, or one that is not a country code.
+   */
   legislation: string[];
   /** The QcType statement's types. */
   types: string[];
@@ -188,14 +216,24 @@ export function readQcStatements(bytes: Buffer, tlv: Tlv): QcStatements {
         statements.types.push(readOid(bytes, type));
       }
     } else if (statementOid === OIDS.qcLegislation) {
-      // CountryNames ::= SEQUENCE OF PrintableString (SIZE (2))
-      for (const country of children(bytes, info)) {
+      // CountryNames ::= SEQUENCE OF PrintableString (SIZE (2)). A country
+      // that is not one leaves the whole statement unread, so that the
+      // certificate names no law rather than a wrong one.
+      const countries = children(bytes, info).map((country) =>
+        country.tag === TAG.printableString
+          ? contentBytes(bytes, country).toString("latin1")
+          : "",
+      );
+
+      if (countries.every((country) => /^[A-Za-z]{2}$/.test(country))) {
         statements.legislation.push(
-          contentBytes(bytes, country).toString("latin1").toUpperCase(),
+          ...countries.map((country) => country.toUpperCase()),
         );
       }
     }
   }
+
+  statements.legislation = [...new Set(statements.legislation)];
 
   return statements;
 }
@@ -253,7 +291,11 @@ export function parseCertificate(input: Uint8Array): Certificate {
       const value = parts[parts.length - 1]!;
       const inner = readTlv(bytes, value.contentStart, value.end);
 
-      if (id === OIDS.ocspNoCheck) {
+      if (
+        id === OIDS.ocspNoCheck ||
+        id === OIDS.noRevAvail ||
+        id === OIDS.valAssuredShortTerm
+      ) {
         parsed.ocspNoCheck = true;
       } else if (id === "2.5.29.14") {
         parsed.subjectKeyIdentifier = contentBytes(bytes, inner);
@@ -295,7 +337,10 @@ export function parseCertificate(input: Uint8Array): Certificate {
  * issuer check also wants the issuer to be allowed to sign certificates,
  * which a self-made seal certificate is not.)
  */
-function isIssuedBy(certificate: Certificate, issuer: Certificate): boolean {
+export function isIssuedBy(
+  certificate: Certificate,
+  issuer: Certificate,
+): boolean {
   try {
     return (
       certificate.issuerName.equals(issuer.subjectName) &&
@@ -702,18 +747,105 @@ function hashName(oid: string): string | null {
   return oid === OIDS.sha1 ? "sha1" : oid === OIDS.sha256 ? "sha256" : null;
 }
 
+/**
+ * RSASSA-PSS-params (RFC 4055): [0] the hash, [1] the mask generation
+ * function, [2] the salt length and [3] the trailer, each SHA-1, MGF1 with
+ * SHA-1, 20 and 1 when left out. Node checks a PSS signature with MGF1 over
+ * the same hash as the message, so parameters that declare any other mask
+ * give null, and the signature is refused rather than checked as something
+ * it does not say it is.
+ */
+export function readPssParameters(
+  bytes: Uint8Array,
+  parameters: Tlv | null | undefined,
+): { hash: string; saltLength: number } | null {
+  let hash: string | undefined = "sha1";
+  let maskHash: string | undefined = "sha1";
+  let saltLength = 20;
+  let trailer = 1;
+  const readNumber = (value: Tlv) => {
+    const content = contentBytes(bytes, value);
+
+    return content.length > 0 && content.length <= 6
+      ? content.readUIntBE(0, content.length)
+      : -1;
+  };
+
+  try {
+    for (const field of parameters ? children(bytes, parameters) : []) {
+      const value = children(bytes, field)[0];
+
+      if (!value) {
+        maskHash = undefined;
+      } else if (field.tag === contextTag(0)) {
+        hash = DIGEST_HASHES[readOid(bytes, children(bytes, value)[0]!)];
+      } else if (field.tag === contextTag(1)) {
+        const [mask, maskParameters] = children(bytes, value);
+
+        maskHash =
+          mask && maskParameters && readOid(bytes, mask) === OIDS.mgf1
+            ? DIGEST_HASHES[readOid(bytes, children(bytes, maskParameters)[0]!)]
+            : undefined;
+      } else if (field.tag === contextTag(2)) {
+        saltLength = readNumber(value);
+      } else if (field.tag === contextTag(3)) {
+        trailer = readNumber(value);
+      }
+    }
+  } catch {
+    return null;
+  }
+
+  return hash && maskHash === hash && saltLength >= 0 && trailer === 1
+    ? { hash, saltLength }
+    : null;
+}
+
+/**
+ * How an AlgorithmIdentifier says to check a signature: the hash, and for
+ * RSASSA-PSS its salt length. Null for an algorithm not read here.
+ */
+function readSignatureAlgorithm(
+  body: Buffer,
+  signatureAlgorithm: Tlv,
+): { hash: string; pss: { saltLength: number } | null } | null {
+  const [id, parameters] = children(body, signatureAlgorithm);
+  const oid = readOid(body, id!);
+
+  if (oid === OIDS.rsaPss) {
+    const pss = readPssParameters(body, parameters);
+
+    return pss ? { hash: pss.hash, pss: { saltLength: pss.saltLength } } : null;
+  }
+
+  const hash = SIGNATURE_HASHES[oid];
+
+  return hash ? { hash, pss: null } : null;
+}
+
 function verifiesWith(
-  hash: string | undefined,
+  algorithm: { hash: string; pss: { saltLength: number } | null } | null,
   data: Buffer,
   signer: Certificate,
   signature: Buffer,
 ): boolean {
-  if (!hash) {
+  if (!algorithm) {
     return false;
   }
 
   try {
-    return verifySignature(hash, data, signer.x509.publicKey, signature);
+    return verifySignature(
+      algorithm.hash,
+      data,
+      algorithm.pss
+        ? {
+            key: signer.x509.publicKey,
+            padding: constants.RSA_PKCS1_PSS_PADDING,
+            saltLength: algorithm.pss.saltLength,
+          }
+        : signer.x509.publicKey,
+      signature,
+    );
   } catch {
     return false;
   }
@@ -873,8 +1005,7 @@ export function readOcspResponse(
           elementBytes(body, cert),
         )
       : [];
-  const hash =
-    SIGNATURE_HASHES[readOid(body, children(body, signatureAlgorithm!)[0]!)];
+  const hash = readSignatureAlgorithm(body, signatureAlgorithm!);
   const signature = contentBytes(body, signatureValue!).subarray(1);
   const signed = elementBytes(body, tbs!);
   // Signed by the issuer itself, or by a responder the issuer authorized.
@@ -1033,8 +1164,7 @@ export function readCrl(
     );
   }
 
-  const hash =
-    SIGNATURE_HASHES[readOid(body, children(body, signatureAlgorithm!)[0]!)];
+  const hash = readSignatureAlgorithm(body, signatureAlgorithm!);
 
   if (
     !verifiesWith(

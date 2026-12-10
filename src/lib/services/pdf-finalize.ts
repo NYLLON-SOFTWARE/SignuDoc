@@ -2096,14 +2096,33 @@ export function describeProviderSignatureEvidence(
     );
   }
 
+  // Kept since Swiss qualified signatures were added; older records say
+  // nothing here, and their lines read as they always did.
+  if (signature.qualifiedUnder === "eidas") {
+    details.push("The signing certificate is qualified under EU law (eIDAS)");
+  } else if (signature.qualifiedUnder === "zertes") {
+    details.push(
+      "The signing certificate is qualified under Swiss law (ZertES)",
+    );
+  }
+
   if (signature.timestamped === true) {
     // A Swiss qualified signature is accepted only with a Swiss qualified
     // time stamp (see addSwissQualifiedTimestamp in provider-signing.ts),
     // which is what makes it equal to a handwritten one under Swiss law.
+    const authority =
+      typeof signature.timestampAuthority === "string"
+        ? signature.timestampAuthority
+        : null;
+    const at =
+      typeof signature.timestampGenTime === "number"
+        ? `, made ${formatAuditTimestamp(signature.timestampGenTime)}`
+        : "";
+
     details.push(
       signature.level === "qualified_ch"
-        ? "The signature carries a Swiss qualified time stamp (ZertES)"
-        : "The signature carries a timestamp from a time-stamping service",
+        ? `The signature carries a Swiss qualified time stamp (ZertES)${authority ? ` from ${authority}` : ""}${at}`
+        : `The signature carries a timestamp from ${authority ?? "a time-stamping service"}${at}`,
     );
   }
 
@@ -2804,7 +2823,9 @@ export async function finalizeEnvelope(
     userId: input.envelope.userId,
   };
   const signedPdfBytes = signedRevision
-    ? await finishSignerSignedPdf(signedRevision)
+    ? await finishSignerSignedPdf(signedRevision, {
+        level: input.envelope.signatureLevel,
+      })
     : await renderFinalizedEnvelopePdf(
         {
           auditEvents: input.auditEvents,

@@ -20,6 +20,7 @@ import {
 } from "../schemas/envelope.ts";
 import { selectionRuleNeedsAnswer, selectionRules } from "../field-choices.ts";
 import { fieldTypeSchema } from "../schemas/field.ts";
+import { ENVELOPE_SIGNATURE_LEVELS } from "../signature-levels.ts";
 import { dateFormats } from "../signing-date.ts";
 import {
   MAX_COPY_RECIPIENTS_PER_ENVELOPE,
@@ -77,9 +78,7 @@ export const apiSendOptionsSchema = z.object({
       "Set permittedUseConfirmed to true to confirm the envelope is an ordinary business agreement (see /electronic-signatures on your install).",
   }),
   reminderIntervalDays: reminderIntervalDaysSchema.optional(),
-  signatureLevel: z
-    .enum(["simple", "advanced", "qualified", "qualified_ch"])
-    .optional(),
+  signatureLevel: z.enum(ENVELOPE_SIGNATURE_LEVELS).optional(),
 });
 
 const apiSignerSchema = z.object({

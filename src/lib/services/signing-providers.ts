@@ -1,7 +1,14 @@
 import { createHash, randomBytes } from "node:crypto";
 
 import { readEnv, type EnvSource } from "../utils/env.ts";
-import { parseCertificate } from "./pdf-ltv.ts";
+import {
+  algorithm,
+  contextTag,
+  der,
+  encode,
+  encodeSmallInteger,
+} from "./der.ts";
+import { parseCertificate, type Certificate } from "./pdf-ltv.ts";
 import {
   assembleSignedData,
   buildSignedAttributes,
@@ -9,7 +16,6 @@ import {
   CMS_OIDS,
   ecdsaSignatureAsDer,
   hasEcKey,
-  signatureAlgorithmFor,
   type SignatureLevel,
 } from "./signer-cms.ts";
 
@@ -24,8 +30,9 @@ import {
 //
 // - eID Easy (EIDEASY_CLIENT_ID, EIDEASY_SECRET): one redirect. eID Easy
 //   offers the signer the methods of their country (Smart-ID, Mobile-ID,
-//   national ID cards, Swisscom and SwissID for Switzerland, and others),
-//   and returns a CAdES signature.
+//   national ID cards, Swisscom for Switzerland, and others) at the level
+//   the envelope asks for, and returns a CAdES signature. Methods that sign
+//   only whole PDFs, such as SwissID, cannot sign the hash SignuDoc sends.
 // - Any trust service provider with the Cloud Signature Consortium API v2
 //   (CSC_API_URL, CSC_CLIENT_ID, CSC_CLIENT_SECRET): the signer signs in at
 //   the provider twice, once to choose their certificate and once to
@@ -159,14 +166,40 @@ function stoppedAt(name: string, query: URLSearchParams): never {
 
 // --- eID Easy --------------------------------------------------------------
 
+/**
+ * The eID Easy levels a signer may pick from for a signature level: a
+ * qualified signature only from qualified methods, so that a signer is not
+ * charged for one that is refused afterwards. Whether a qualified one is
+ * EU or Swiss eID Easy does not say; that is checked after signing.
+ */
+function eidEasyLevels(level: SignatureLevel): string[] {
+  return level === "advanced" ? ["advanced", "qualified"] : ["qualified"];
+}
+
+/** A comma-separated list from the environment, or null when unset. */
+function readList(env: EnvSource, name: string): string[] | null {
+  const items = (readEnv(env, name) ?? "")
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+  return items.length > 0 ? items : null;
+}
+
 export function createEidEasyProvider({
+  allowedMethods = null,
   apiUrl = "https://id.eideasy.com",
   clientId,
   secret,
+  swissAllowedMethods = null,
 }: {
+  /** eID Easy method ids signers may use (allowed_methods), or all. */
+  allowedMethods?: string[] | null;
   apiUrl?: string;
   clientId: string;
   secret: string;
+  /** In their place for Swiss qualified signatures, such as Swisscom's. */
+  swissAllowedMethods?: string[] | null;
 }): SigningProvider {
   const base = trimSlash(apiUrl);
 
@@ -212,8 +245,19 @@ export function createEidEasyProvider({
         method: result.signing_method ?? null,
       };
     },
-    async start({ contentDigest, documentName, language, returnUrl, state }) {
+    async start({
+      contentDigest,
+      documentName,
+      language,
+      level,
+      returnUrl,
+      state,
+    }) {
       const redirect = new URL(returnUrl);
+      const methods =
+        level === "qualified_ch"
+          ? (swissAllowedMethods ?? allowedMethods)
+          : allowedMethods;
 
       redirect.searchParams.set("state", state);
 
@@ -223,6 +267,8 @@ export function createEidEasyProvider({
         `${base}/api/signatures/prepare-files-for-signing`,
         {
           body: {
+            allowed_signature_levels: eidEasyLevels(level),
+            ...(methods ? { allowed_methods: methods } : {}),
             client_id: clientId,
             container_type: "cades",
             files: [
@@ -279,21 +325,88 @@ function pkce(): { challenge: string; verifier: string } {
 
 type CscCredentialInfo = {
   cert?: { certificates?: string[]; status?: string };
-  key?: { status?: string };
+  key?: { algo?: string[]; status?: string };
 };
 
 /**
- * Whether a certificate can make a signature of this level. For a qualified
- * signature it has to say it is qualified, on a qualified device, under the
- * law the level asks for; the CMS is checked again after signing. A
- * certificate that cannot be read is skipped.
+ * Whether a certificate can make a signature of this level now. For a
+ * qualified signature it has to say it is qualified, on a qualified device,
+ * under the law the level asks for; the CMS is checked again after signing.
+ * A certificate that cannot be read is skipped, as is one that has expired
+ * or is not valid yet, so that a valid one later in the list is chosen.
  */
-function meetsLevel(certificate: Buffer, level: SignatureLevel): boolean {
+function meetsLevel(
+  certificate: Buffer,
+  level: SignatureLevel,
+  now = new Date(),
+): boolean {
   try {
-    return certificateMeetsLevel(parseCertificate(certificate), level);
+    const parsed = parseCertificate(certificate);
+
+    return (
+      now >= new Date(parsed.x509.validFrom) &&
+      now <= new Date(parsed.x509.validTo) &&
+      certificateMeetsLevel(parsed, level)
+    );
   } catch {
     return false;
   }
+}
+
+/** RSASSA-PSS-params with SHA-256, MGF1 with SHA-256 and a 32-byte salt. */
+const PSS_SHA256_PARAMETERS = der.sequence(
+  encode(contextTag(0), algorithm(CMS_OIDS.sha256)),
+  encode(
+    contextTag(1),
+    der.sequence(der.oid(CMS_OIDS.mgf1), algorithm(CMS_OIDS.sha256)),
+  ),
+  encode(contextTag(2), encodeSmallInteger(32)),
+);
+
+/**
+ * How to ask a CSC service to sign a SHA-256 hash with a credential, and
+ * the algorithm the CMS names for it. ECDSA for an EC key. For RSA, the
+ * credential's own list (key/algo) decides: sha256WithRSAEncryption when
+ * it lists that, RSASSA-PSS when it lists PSS and not plain RSA, else
+ * rsaEncryption, which is what the CSC specification itself shows and
+ * services that list only the key's algorithm expect.
+ */
+export function cscSignatureAlgorithm(
+  signer: Certificate,
+  listed: readonly string[] = [],
+): { cms: Buffer; signAlgo: string; signAlgoParams: string | null } {
+  if (hasEcKey(signer)) {
+    return {
+      cms: der.sequence(der.oid(CMS_OIDS.ecdsaSha256)),
+      signAlgo: CMS_OIDS.ecdsaSha256,
+      signAlgoParams: null,
+    };
+  }
+
+  if (listed.includes(CMS_OIDS.sha256WithRsa)) {
+    return {
+      cms: algorithm(CMS_OIDS.sha256WithRsa),
+      signAlgo: CMS_OIDS.sha256WithRsa,
+      signAlgoParams: null,
+    };
+  }
+
+  if (
+    listed.includes(CMS_OIDS.rsaPss) &&
+    !listed.includes(CMS_OIDS.rsaEncryption)
+  ) {
+    return {
+      cms: der.sequence(der.oid(CMS_OIDS.rsaPss), PSS_SHA256_PARAMETERS),
+      signAlgo: CMS_OIDS.rsaPss,
+      signAlgoParams: PSS_SHA256_PARAMETERS.toString("base64"),
+    };
+  }
+
+  return {
+    cms: algorithm(CMS_OIDS.sha256WithRsa),
+    signAlgo: CMS_OIDS.rsaEncryption,
+    signAlgoParams: null,
+  };
 }
 
 /** A level kept in a provider's working data, advanced when unknown. */
@@ -392,7 +505,11 @@ export function createCscProvider({
           `${api}/credentials/list`,
           { body: {}, headers: bearer, what: name },
         );
-        let chosen: { certificates: Buffer[]; id: string } | null = null;
+        let chosen: {
+          algorithms: string[];
+          certificates: Buffer[];
+          id: string;
+        } | null = null;
 
         for (const credentialID of (list.credentialIDs ?? []).slice(0, 10)) {
           const info = await callJson<CscCredentialInfo>(
@@ -413,7 +530,11 @@ export function createCscProvider({
             (info.key?.status ?? "enabled") === "enabled" &&
             meetsLevel(certificates[0]!, level)
           ) {
-            chosen = { certificates, id: credentialID };
+            chosen = {
+              algorithms: info.key?.algo ?? [],
+              certificates,
+              id: credentialID,
+            };
             break;
           }
         }
@@ -437,10 +558,12 @@ export function createCscProvider({
 
         return {
           data: {
+            algorithms: chosen.algorithms,
             certificates: chosen.certificates.map((value) =>
               value.toString("base64"),
             ),
             credentialID: chosen.id,
+            level,
             signedAttributes: signedAttributes.toString("base64"),
             step: "credential",
             verifier: next.verifier,
@@ -474,10 +597,18 @@ export function createCscProvider({
       const certificates = (data.certificates as string[]).map((value) =>
         Buffer.from(value, "base64"),
       );
-      // The algorithm follows the certificate's key: ECDSA or RSA.
+      // The algorithm follows the certificate's key and what the
+      // credential says it signs with.
       const signer = parseCertificate(certificates[0]!);
       const ec = hasEcKey(signer);
-      const signatureAlgorithm = signatureAlgorithmFor(signer);
+      const chosenAlgorithm = cscSignatureAlgorithm(
+        signer,
+        Array.isArray(data.algorithms)
+          ? data.algorithms.filter(
+              (item): item is string => typeof item === "string",
+            )
+          : [],
+      );
       const hash = createHash("sha256").update(signedAttributes).digest();
       const credentialToken = await exchange(code, verifier, returnUrl);
       const signed = await callJson<{ signatures?: string[] }>(
@@ -488,7 +619,10 @@ export function createCscProvider({
             hashAlgorithmOID: CMS_OIDS.sha256,
             hashes: [hash.toString("base64")],
             operationMode: "S",
-            signAlgo: ec ? CMS_OIDS.ecdsaSha256 : CMS_OIDS.rsaEncryption,
+            signAlgo: chosenAlgorithm.signAlgo,
+            ...(chosenAlgorithm.signAlgoParams
+              ? { signAlgoParams: chosenAlgorithm.signAlgoParams }
+              : {}),
           },
           headers: { authorization: `Bearer ${credentialToken}` },
           what: name,
@@ -506,7 +640,7 @@ export function createCscProvider({
         cms: assembleSignedData({
           certificates,
           signature: ec ? ecdsaSignatureAsDer(raw) : raw,
-          signatureAlgorithm,
+          signatureAlgorithm: chosenAlgorithm.cms,
           signedAttributes,
         }),
         kind: "signed",
@@ -543,9 +677,11 @@ function configuredProviders(env: EnvSource): SigningProvider[] {
   if (eidEasyClient && eidEasySecret) {
     providers.push(
       createEidEasyProvider({
+        allowedMethods: readList(env, "EIDEASY_ALLOWED_METHODS"),
         apiUrl: readEnv(env, "EIDEASY_API_URL"),
         clientId: eidEasyClient,
         secret: eidEasySecret,
+        swissAllowedMethods: readList(env, "EIDEASY_SWISS_ALLOWED_METHODS"),
       }),
     );
   }

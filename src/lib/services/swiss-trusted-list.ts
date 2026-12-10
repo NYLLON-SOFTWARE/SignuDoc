@@ -1,0 +1,206 @@
+// The Swiss qualified time-stamping services (ZertES), from the Swiss
+// trusted list.
+//
+// Whether a time stamp is qualified under Swiss law is not something the
+// time stamp can say for itself: any time-stamping service can put the
+// markers of a qualified one (esi4-qtstStatement-1, QcCClegislation "CH")
+// in its tokens, and some recognised ones, such as DigiCert's Swiss
+// services, put none. What decides it is the list of recognised providers
+// the Swiss accreditation service publishes (tsl-ch.xml): a service of type
+// TSA/QTST whose current status is "granted". A time stamp is Swiss
+// qualified when its unit's certificate is one the list names, or was
+// issued, directly or through certificates the token carries, by one.
+//
+// The list is read from a copy kept in swiss-trusted-list-data.ts, so a
+// check needs no network and gives the same answer each time. Run
+// `node scripts/update-swiss-trusted-list.ts` to refresh it from the list
+// (its NextUpdate says by when it is republished). An install can add
+// certificates of its own with ZERTES_TRUSTED_TIMESTAMP_CERTIFICATES, for
+// a service recognised since its copy was made.
+
+import { SWISS_TRUSTED_LIST } from "./swiss-trusted-list-data.ts";
+import {
+  certificatesFromBundle,
+  isIssuedBy,
+  isSelfSigned,
+  parseCertificate,
+  type Certificate,
+} from "./pdf-ltv.ts";
+import { readEnv, type EnvSource } from "../utils/env.ts";
+
+export const SWISS_TRUSTED_LIST_URL =
+  "https://trustedlist.tsl-switzerland.ch/tsl-ch.xml";
+
+const QUALIFIED_TIMESTAMP_SERVICE =
+  "https://uri.tsl-switzerland.ch/TrstSvc/Svctype/TSA/QTST";
+const GRANTED =
+  "https://uri.tsl-switzerland.ch/TrstSvc/TrustedList/Svcstatus/granted";
+
+/** How many issuers up from a time-stamping unit a chain is followed. */
+const MAX_CHAIN_LENGTH = 5;
+
+export type TrustedTimestampService = {
+  /** The service's certificate, base64 DER. */
+  certificate: string;
+  name: string;
+  provider: string;
+};
+
+export type SwissTrustedList = {
+  nextUpdate: string;
+  sequenceNumber: number;
+  timestampServices: TrustedTimestampService[];
+};
+
+function firstText(xml: string, tag: string): string | null {
+  const match = new RegExp(
+    `<(?:\\w+:)?${tag}\\b[^>]*>([\\s\\S]*?)</(?:\\w+:)?${tag}>`,
+  ).exec(xml);
+
+  return match ? match[1]!.trim() : null;
+}
+
+function allBlocks(xml: string, tag: string): string[] {
+  return [
+    ...xml.matchAll(
+      new RegExp(
+        `<(?:\\w+:)?${tag}\\b[^>]*>([\\s\\S]*?)</(?:\\w+:)?${tag}>`,
+        "g",
+      ),
+    ),
+  ].map((match) => match[1]!);
+}
+
+function decodeEntities(text: string): string {
+  return text
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, "&");
+}
+
+/**
+ * The qualified time-stamping services a Swiss trusted list (ETSI TS 119
+ * 612) names as granted now. Only each service's current information
+ * counts: its history lists what it was before, withdrawn included.
+ */
+export function readSwissTrustedList(xml: string): SwissTrustedList {
+  const sequenceNumber = Number(firstText(xml, "TSLSequenceNumber"));
+  const nextUpdate = firstText(firstText(xml, "NextUpdate") ?? "", "dateTime");
+
+  if (!Number.isInteger(sequenceNumber) || !nextUpdate) {
+    throw new Error("This is not a trusted list (TSLSequenceNumber).");
+  }
+
+  const timestampServices: TrustedTimestampService[] = [];
+
+  for (const provider of allBlocks(xml, "TrustServiceProvider")) {
+    const providerName = decodeEntities(
+      firstText(firstText(provider, "TSPName") ?? "", "Name") ?? "",
+    );
+
+    for (const service of allBlocks(provider, "TSPService")) {
+      const information = firstText(service, "ServiceInformation") ?? "";
+
+      if (
+        firstText(information, "ServiceTypeIdentifier") !==
+          QUALIFIED_TIMESTAMP_SERVICE ||
+        firstText(information, "ServiceStatus") !== GRANTED
+      ) {
+        continue;
+      }
+
+      const name = decodeEntities(
+        firstText(firstText(information, "ServiceName") ?? "", "Name") ?? "",
+      );
+      const identity = firstText(information, "ServiceDigitalIdentity") ?? "";
+
+      for (const certificate of allBlocks(identity, "X509Certificate")) {
+        const base64 = certificate.replace(/\s+/g, "");
+
+        // Throws on something that is not a certificate.
+        parseCertificate(Buffer.from(base64, "base64"));
+        timestampServices.push({
+          certificate: base64,
+          name,
+          provider: providerName,
+        });
+      }
+    }
+  }
+
+  return { nextUpdate, sequenceNumber, timestampServices };
+}
+
+let bundled: Certificate[] | undefined;
+
+/**
+ * The certificates of the Swiss qualified time-stamping services: the
+ * trusted list's, and any the install adds in
+ * ZERTES_TRUSTED_TIMESTAMP_CERTIFICATES (PEM).
+ */
+export function swissTimestampServices(
+  env: EnvSource = process.env,
+): Certificate[] {
+  bundled ??= SWISS_TRUSTED_LIST.timestampServices.map((service) =>
+    parseCertificate(Buffer.from(service.certificate, "base64")),
+  );
+
+  const extra = readEnv(env, "ZERTES_TRUSTED_TIMESTAMP_CERTIFICATES");
+
+  return extra
+    ? [
+        ...bundled,
+        ...certificatesFromBundle(
+          Buffer.from(extra.replace(/\\n/g, "\n"), "latin1"),
+        ),
+      ]
+    : bundled;
+}
+
+/**
+ * Whether a time-stamping unit's certificate is one of the services', or
+ * was issued by one, directly or through the other certificates given
+ * (those the time stamp carries). Only a service certificate that may
+ * issue certificates (a CA) counts as an issuer; a unit's own certificate
+ * counts only as itself.
+ */
+export function isFromSwissTimestampService(
+  unit: Certificate,
+  carried: readonly Certificate[],
+  services: readonly Certificate[],
+): boolean {
+  let current = unit;
+
+  for (let step = 0; step < MAX_CHAIN_LENGTH; step += 1) {
+    if (
+      services.some(
+        (service) =>
+          service.der.equals(current.der) ||
+          (service.x509.ca && isIssuedBy(current, service)),
+      )
+    ) {
+      return true;
+    }
+
+    if (isSelfSigned(current)) {
+      return false;
+    }
+
+    const issuer = carried.find(
+      (certificate) =>
+        certificate !== current &&
+        certificate.x509.ca &&
+        isIssuedBy(current, certificate),
+    );
+
+    if (!issuer) {
+      return false;
+    }
+
+    current = issuer;
+  }
+
+  return false;
+}

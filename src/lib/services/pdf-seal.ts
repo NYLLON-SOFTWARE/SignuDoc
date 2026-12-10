@@ -46,6 +46,8 @@ const OID = {
 
 // Room for the CMS structure, a certificate chain and a timestamp token.
 const SIGNATURE_PLACEHOLDER_BYTES = 24_576;
+/** The largest time-stamping answer read; a token is a few kilobytes. */
+const MAX_TIMESTAMP_RESPONSE_BYTES = 256 * 1024;
 const TIMESTAMP_TIMEOUT_MS = 10_000;
 
 export type SealIdentity = {
@@ -350,6 +352,12 @@ export function timestampRequestTarget(timestampUrl: string): {
     );
   }
 
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    throw new PdfSealError(
+      "The time-stamping service's address has to start with https:// or http://.",
+    );
+  }
+
   if (!parsed.username && !parsed.password) {
     return { headers: {}, url: timestampUrl };
   }
@@ -375,6 +383,47 @@ export function timestampRequestTarget(timestampUrl: string): {
     },
     url: parsed.toString(),
   };
+}
+
+/**
+ * A response body, refused when it is larger than `limit`: a time stamp is
+ * a few kilobytes, and an address that is not a time-stamping service may
+ * send anything.
+ */
+async function readLimited(response: Response, limit: number): Promise<Buffer> {
+  const declared = Number(response.headers.get("content-length"));
+  const tooLarge = () =>
+    new PdfSealError(
+      `The time-stamping service's answer is larger than ${String(limit / 1024)} KB, so it is not a time stamp. Check the address.`,
+    );
+
+  if (declared > limit) {
+    await response.body?.cancel();
+    throw tooLarge();
+  }
+
+  const chunks: Buffer[] = [];
+  let size = 0;
+  const reader = response.body?.getReader();
+
+  while (reader) {
+    const { done, value } = await reader.read();
+
+    if (done) {
+      break;
+    }
+
+    size += value.byteLength;
+
+    if (size > limit) {
+      await reader.cancel();
+      throw tooLarge();
+    }
+
+    chunks.push(Buffer.from(value));
+  }
+
+  return Buffer.concat(chunks);
 }
 
 async function fetchTimestampToken(
@@ -407,9 +456,24 @@ async function fetchTimestampToken(
       body: Buffer.from(derOf(request), "binary"),
       headers: { ...headers, "content-type": "application/timestamp-query" },
       method: "POST",
+      // A redirect would send the account's password on to wherever it
+      // points, or turn the request into a GET. With an account, the
+      // address has to be the service's own.
+      redirect: headers.authorization ? "error" : "follow",
       signal: AbortSignal.timeout(TIMESTAMP_TIMEOUT_MS),
     });
   } catch (error) {
+    // No cause for a refused redirect: it would quote the address, with
+    // the account's password in it.
+    if (
+      headers.authorization &&
+      /redirect/i.test(String((error as { cause?: unknown }).cause))
+    ) {
+      throw new PdfSealError(
+        "The time-stamping service redirected the request, which is refused when its address has a user name and password. Use the address it redirects to.",
+      );
+    }
+
     throw new PdfSealError("The time-stamping service could not be reached.", {
       cause: error,
       transient: true,
@@ -423,7 +487,7 @@ async function fetchTimestampToken(
     );
   }
 
-  const body = Buffer.from(await response.arrayBuffer());
+  const body = await readLimited(response, MAX_TIMESTAMP_RESPONSE_BYTES);
   let parsed: forge.asn1.Asn1;
   let tokenDer: Buffer | null = null;
 

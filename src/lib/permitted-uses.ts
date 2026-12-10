@@ -3,7 +3,7 @@
 // version is stored with each send, so the record shows which list the
 // sender confirmed.
 
-export const PERMITTED_USE_VERSION = "2026-11-14";
+export const PERMITTED_USE_VERSION = "2026-12-10";
 export const PERMITTED_USE_PATH = "/electronic-signatures";
 
 export type UseSection = { heading: string; items: string[] };
@@ -30,19 +30,31 @@ export const EU_LIMITS: string[] = [
   "Anything your law requires to carry a qualified electronic signature (QES), unless this install has a signing provider and the envelope is sent with qualified signatures under that law (EU or Swiss), each signer holding a qualified certificate.",
 ];
 
+/**
+ * Documents that Swiss law asks more of than a simple electronic signature
+ * (Swiss Code of Obligations, CO; Civil Code, CC).
+ */
+export const CH_LIMITS: string[] = [
+  "Documents that need a public deed (öffentliche Beurkundung) from a notary, such as transfers of real estate, the founding of an AG or GmbH, and marriage and inheritance contracts. No electronic signature made here replaces the deed.",
+  "Handwritten wills, which have to be written entirely in the testator's own hand (Art. 505 CC).",
+  "Suretyships (Bürgschaften) given by individuals: over CHF 2,000 they need a public deed, and up to that the surety has to write the amount in their own hand (Art. 493 CO).",
+  "Anything Swiss law requires in writing (Art. 13 CO), such as an assignment of claims, unless this install has a signing provider and the envelope is sent with Swiss qualified signatures: a ZertES qualified signature with a qualified time stamp counts as handwritten (Art. 14 para. 2bis CO). An EU (eIDAS) qualified signature does not.",
+];
+
 export const WHAT_IT_IS: UseSection = {
   heading: "What SignuDoc is",
   items: [
     "A tool for ordinary business agreements: sales and service contracts, NDAs, offer letters, purchase orders, consent and approval forms, and similar documents.",
     "In the US, signatures made here are electronic signatures under ESIGN and UETA (and New York's ESRA).",
     "In the EU and UK, they are simple electronic signatures (SES) under eIDAS. A court cannot refuse them only because they are electronic, but you may need to show who signed. The audit certificate, the sealed PDF and the optional access code or email code help with that.",
+    "In Switzerland, they are simple electronic signatures. Most contracts need no particular form (Art. 11 CO), so they can be agreed this way; the same evidence helps show who signed.",
   ],
 };
 
 export const WHAT_IT_IS_NOT: UseSection = {
   heading: "What SignuDoc is not",
   items: [
-    "Not an advanced (AdES) or qualified (QES) electronic signature under eIDAS as it comes. An install can add a signing provider, and then a sender can ask each signer to sign with an advanced or qualified signature in their own name through it; without one, the seal on finished PDFs is the install's own or, with a seal certificate the organization buys, an advanced electronic seal for the organization, not for the signers.",
+    "Not an advanced (AdES) or qualified (QES) electronic signature under eIDAS or the Swiss ZertES as it comes. An install can add a signing provider, and then a sender can ask each signer to sign with an advanced or qualified signature in their own name through it; without one, the seal on finished PDFs is the install's own or, with a seal certificate the organization buys, an advanced electronic seal for the organization, not for the signers.",
     "Not a validated FDA 21 CFR Part 11 system as it comes. An administrator can turn on Part 11 mode (signers sign with their own confirmed accounts and password, and each signature shows its meaning), but your organization still has to validate the install, write and follow its own procedures, and certify its electronic signatures to the FDA.",
     "Not a HIPAA-covered service. Do not send protected health information unless your organization has its own agreements and controls for every service the install uses.",
     "Not a consumer-disclosure system beyond the electronic-records agreement each signer gives. If a law requires you to deliver specific consumer notices electronically, check that its own rules are met.",

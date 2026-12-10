@@ -1,5 +1,7 @@
 import {
+  constants,
   createHash,
+  createPrivateKey,
   createSign,
   privateEncrypt,
   randomBytes,
@@ -41,8 +43,17 @@ export type ProviderStandIns = {
   cscUrl: string;
   eidEasyUrl: string;
   state: {
+    /**
+     * The algorithms the CSC credential lists (key/algo). A signHash with
+     * another is refused, as strict providers do.
+     */
+    keyAlgorithms: string[];
     /** The query of the last CSC authorize request. */
     lastAuthorize: URLSearchParams | null;
+    /** The body of the last eID Easy prepare-files-for-signing request. */
+    lastPrepare: Record<string, unknown> | null;
+    /** signAlgo and signAlgoParams of the last CSC signHash request. */
+    lastSignAlgo: { signAlgo: string; signAlgoParams?: string } | null;
     /** Signing requests refused for a hash nobody authorized. */
     refusedHashes: number;
     /**
@@ -87,6 +98,52 @@ function redirect(response: ServerResponse, location: string) {
   response.writeHead(302, { location }).end();
 }
 
+/**
+ * An RSASSA-PSS signature of a SHA-256 hash (RFC 8017 9.1.1, MGF1 with
+ * SHA-256, a 32-byte salt), as a CSC service makes one from the hash
+ * alone: Node signs only data it hashes itself.
+ */
+function pssSignHash(privateKeyPem: string, hash: Buffer): Buffer {
+  const key = createPrivateKey(privateKeyPem);
+  const modulusBits = key.asymmetricKeyDetails!.modulusLength!;
+  const emLength = Math.ceil((modulusBits - 1) / 8);
+  const salt = randomBytes(32);
+  const h = createHash("sha256")
+    .update(Buffer.concat([Buffer.alloc(8), hash, salt]))
+    .digest();
+  const db = Buffer.concat([
+    Buffer.alloc(emLength - salt.length - h.length - 2),
+    Buffer.from([1]),
+    salt,
+  ]);
+  const mask = Buffer.alloc(db.length);
+
+  for (let counter = 0, offset = 0; offset < db.length; counter += 1) {
+    const block = createHash("sha256")
+      .update(Buffer.concat([h, Buffer.from([0, 0, 0, counter])]))
+      .digest();
+
+    block.copy(mask, offset);
+    offset += block.length;
+  }
+
+  for (let index = 0; index < db.length; index += 1) {
+    db[index]! ^= mask[index]!;
+  }
+
+  db[0]! &= 0xff >> (8 * emLength - (modulusBits - 1));
+
+  const encoded = Buffer.concat([db, h, Buffer.from([0xbc])]);
+
+  return privateEncrypt(
+    { key, padding: constants.RSA_NO_PADDING },
+    Buffer.concat([
+      Buffer.alloc(Math.ceil(modulusBits / 8) - encoded.length),
+      encoded,
+    ]),
+  );
+}
+
 /** A CAdES signature of `digest`, as eID Easy returns one. */
 function cmsForDigest(signer: StandInSigner, digest: Buffer): Buffer {
   const signedAttributes = buildSignedAttributes({
@@ -109,7 +166,10 @@ export async function startProviderStandIns(
   { port = 0 }: { port?: number } = {},
 ): Promise<ProviderStandIns> {
   const state: ProviderStandIns["state"] = {
+    keyAlgorithms: [CMS_OIDS.rsaEncryption],
     lastAuthorize: null,
+    lastPrepare: null,
+    lastSignAlgo: null,
     otherCredential: null,
     refusedHashes: 0,
     signedWith: null,
@@ -161,6 +221,8 @@ export async function startProviderStandIns(
         secret: string;
         signature_redirect: string;
       };
+
+      state.lastPrepare = JSON.parse(body) as Record<string, unknown>;
 
       if (
         input.client_id !== STAND_IN_CLIENT.id ||
@@ -343,7 +405,7 @@ export async function startProviderStandIns(
           certificates: holder.chain.map((item) => item.toString("base64")),
           status: "valid",
         },
-        key: { algo: [CMS_OIDS.rsaEncryption], status: "enabled" },
+        key: { algo: state.keyAlgorithms, status: "enabled" },
       });
       return;
     }
@@ -354,8 +416,21 @@ export async function startProviderStandIns(
         hashAlgorithmOID: string;
         hashes: string[];
         signAlgo: string;
+        signAlgoParams?: string;
       };
       const hash = Buffer.from(input.hashes[0] ?? "", "base64");
+
+      state.lastSignAlgo = {
+        signAlgo: input.signAlgo,
+        ...(input.signAlgoParams
+          ? { signAlgoParams: input.signAlgoParams }
+          : {}),
+      };
+
+      if (!state.keyAlgorithms.includes(input.signAlgo)) {
+        json(response, 400, { error: "invalid_request" });
+        return;
+      }
 
       // Only the hash the signer authorized, with this token, once.
       if (
@@ -380,9 +455,12 @@ export async function startProviderStandIns(
       state.signedWith = input.credentialID;
       json(response, 200, {
         signatures: [
-          privateEncrypt(
-            holder.privateKeyPem,
-            Buffer.concat([SHA256_DIGEST_INFO, hash]),
+          (input.signAlgo === CMS_OIDS.rsaPss
+            ? pssSignHash(holder.privateKeyPem, hash)
+            : privateEncrypt(
+                holder.privateKeyPem,
+                Buffer.concat([SHA256_DIGEST_INFO, hash]),
+              )
           ).toString("base64"),
         ],
       });

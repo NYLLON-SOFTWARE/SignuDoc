@@ -10,6 +10,7 @@ import {
   ProviderSigningError,
   resumeProviderSigning,
 } from "./provider-signing.ts";
+import { parseCertificate } from "./services/pdf-ltv.ts";
 import { buildCadesSignature } from "./services/pdf-seal.ts";
 import { startTestPki } from "./services/pki-test-support.ts";
 import { encryptPrivateKey, secretKeyFor } from "./services/seal-identity.ts";
@@ -347,9 +348,13 @@ test("a Swiss qualified time stamp that cannot be had says whether to try again"
         }),
       ),
     );
+    const services = pki.swissTimestampServices.map((certificate) =>
+      parseCertificate(certificate),
+    );
     const stamp = (timestampUrl: string | null) =>
       addSwissQualifiedTimestamp(cms, contentDigest, {
         has: false,
+        services,
         timestampUrl,
       });
     const refused =
@@ -365,6 +370,7 @@ test("a Swiss qualified time stamp that cannot be had says whether to try again"
     assert.equal(
       await addSwissQualifiedTimestamp(cms, contentDigest, {
         has: true,
+        services,
         timestampUrl: null,
       }),
       cms,
@@ -380,12 +386,21 @@ test("a Swiss qualified time stamp that cannot be had says whether to try again"
       refused(/answered 401\. Check ZERTES_TIMESTAMP_URL and its account/),
     );
 
-    // A time stamp that is not Swiss qualified.
-    pki.state.timestampKind = "plain";
-    await assert.rejects(
-      stamp(pki.timestampUrl),
-      refused(/did not give a Swiss qualified time stamp/),
-    );
+    // A time stamp that is not Swiss qualified, even one that says it is:
+    // its unit is not on the Swiss trusted list.
+    for (const kind of ["plain", "swiss-tstinfo"] as const) {
+      pki.state.timestampKind = kind;
+      await assert.rejects(
+        stamp(pki.timestampUrl),
+        refused(
+          /not from a qualified time-stamping service on the Swiss trusted list/,
+        ),
+      );
+    }
+
+    // One from a listed service is added.
+    pki.state.timestampKind = "swiss-issued";
+    assert.notEqual(await stamp(pki.timestampUrl), cms);
   } finally {
     server.close();
     await pki.close();

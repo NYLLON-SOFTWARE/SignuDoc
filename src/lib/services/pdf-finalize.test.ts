@@ -2159,3 +2159,39 @@ test("the certificate says a Swiss qualified signature's time stamp is Swiss qua
     ],
   );
 });
+
+test("the certificate names the law a qualified certificate is under, and the time stamp's unit and time", () => {
+  const signed = (providerSignature: Record<string, unknown>) =>
+    ({ metadata: { providerSignature } }) as unknown as AuditEventRecord;
+  const swiss = signed({
+    level: "qualified_ch",
+    provider: "eID Easy",
+    qualifiedUnder: "zertes",
+    timestampAuthority: "CN=Swisscom TSS Unit",
+    timestampGenTime: 1_800_000_000,
+    timestamped: true,
+  });
+
+  assert.deepEqual(describeProviderSignatureEvidence(swiss, true), [
+    "Signed with a Swiss qualified electronic signature (ZertES) through eID Easy; the signature is in the signed PDF",
+    "The signing certificate is qualified under Swiss law (ZertES)",
+    "The signature carries a Swiss qualified time stamp (ZertES) from CN=Swisscom TSS Unit, made 2027-01-15T08:00:00 UTC",
+  ]);
+  assert.deepEqual(
+    describeProviderSignatureEvidence(
+      signed({
+        level: "qualified",
+        provider: "eID Easy",
+        qualifiedUnder: "eidas",
+        timestampAuthority: "CN=Some TSA",
+        timestamped: true,
+      }),
+      true,
+    ),
+    [
+      "Signed with a qualified electronic signature through eID Easy; the signature is in the signed PDF",
+      "The signing certificate is qualified under EU law (eIDAS)",
+      "The signature carries a timestamp from CN=Some TSA",
+    ],
+  );
+});

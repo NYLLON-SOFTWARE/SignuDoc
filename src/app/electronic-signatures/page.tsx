@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { PublicDocumentShell } from "@/components/layout/public-document-shell";
 import { buildBranding } from "@/lib/branding";
 import {
+  CH_LIMITS,
   EU_LIMITS,
   PERMITTED_USE_VERSION,
   US_EXCLUDED_DOCUMENTS,
@@ -84,6 +85,17 @@ export default async function ElectronicSignaturesPage() {
           Commonly these do:
         </p>
         <List items={EU_LIMITS} />
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="text-xl font-extrabold tracking-[-0.02em] text-(--fg)">
+          Take care with these (Switzerland)
+        </h2>
+        <p>
+          Swiss law asks more than a simple electronic signature of these, and
+          EU qualified signatures do not count as Swiss ones:
+        </p>
+        <List items={CH_LIMITS} />
       </section>
 
       <section className="space-y-3">

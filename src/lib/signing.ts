@@ -89,6 +89,7 @@ import {
   subjectForSigner,
 } from "./services/signing-invitation-email.ts";
 import { findSignersSharingEmailOrNone } from "./signers-sharing-email.ts";
+import type { SignatureLevel } from "./signature-levels.ts";
 import { readEmbedEvidence } from "./embedding.ts";
 import { issueSigningLink } from "./services/signing-links.ts";
 import { signingProviderById } from "./services/signing-providers.ts";
@@ -266,12 +267,22 @@ export type ProviderSignatureEvidence = {
   certificateSubject: string;
   /** Unix seconds. */
   certificateValidTo: number;
-  level: "advanced" | "qualified" | "qualified_ch";
+  level: SignatureLevel;
   /** How the signer identified themselves at the provider, when it says. */
   method: string | null;
   provider: string;
   /** The certificate says it is qualified, on a qualified device. */
   qualified: boolean;
+  /**
+   * The law a qualified certificate is qualified under: eIDAS (EU) or
+   * ZertES (Swiss). Null for another, and missing from records made
+   * before it was kept.
+   */
+  qualifiedUnder?: "eidas" | "zertes" | null;
+  /** The signature timestamp's time-stamping unit, by certificate subject. */
+  timestampAuthority?: string | null;
+  /** When that timestamp says it was made, Unix seconds. */
+  timestampGenTime?: number | null;
   timestamped: boolean;
 };
 

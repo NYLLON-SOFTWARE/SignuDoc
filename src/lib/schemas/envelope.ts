@@ -1,6 +1,10 @@
 import { z } from "zod";
 
 import {
+  ENVELOPE_SIGNATURE_LEVELS,
+  type EnvelopeSignatureLevel,
+} from "../signature-levels.ts";
+import {
   auditActorTypes,
   auditEventTypes,
   downloadFileTypes,
@@ -51,9 +55,7 @@ export const sendEnvelopeOptionsSchema = z.object({
   expiresInDays: deadlineDaysSchema.optional(),
   reminderIntervalDays: reminderIntervalDaysSchema.optional(),
   /** Simple unless the install has a signing provider. */
-  signatureLevel: z
-    .enum(["simple", "advanced", "qualified", "qualified_ch"])
-    .optional(),
+  signatureLevel: z.enum(ENVELOPE_SIGNATURE_LEVELS).optional(),
 });
 
 export const changeRemindersSchema = z.object({
@@ -138,14 +140,9 @@ export const auditEventRecordSchema = z.object({
 });
 
 /** How the signers sign. See provider-signing.ts. */
-export const signatureLevelSchema = z.enum([
-  "simple",
-  "advanced",
-  "qualified",
-  "qualified_ch",
-]);
+export const signatureLevelSchema = z.enum(ENVELOPE_SIGNATURE_LEVELS);
 
-export type EnvelopeSignatureLevel = z.infer<typeof signatureLevelSchema>;
+export type { EnvelopeSignatureLevel };
 
 /** How signers receive signing links. See embedding.ts. */
 export const envelopeDeliverySchema = z.enum(["email", "embedded"]);

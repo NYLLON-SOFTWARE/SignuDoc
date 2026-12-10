@@ -501,3 +501,60 @@ test("a time-stamping service's account in its address is sent as Basic authenti
     await pki.close();
   }
 });
+
+test("a time-stamping service's address has to be http or https", () => {
+  for (const address of [
+    "ftp://tsa.example/tsa",
+    "file:///etc/passwd",
+    "data:,x",
+  ]) {
+    assert.throws(
+      () => timestampRequestTarget(address),
+      /has to start with https:\/\/ or http:\/\//,
+      address,
+    );
+  }
+});
+
+test("with an account in the address, a redirect is refused; an answer too large is not read", async () => {
+  let mode: "huge" | "redirect" = "redirect";
+  let redirected = 0;
+  const server = createServer((request, response) => {
+    if (request.url === "/elsewhere") {
+      redirected += 1;
+      response.writeHead(200).end();
+    } else if (mode === "redirect") {
+      response.writeHead(307, { location: "/elsewhere" }).end();
+    } else {
+      // An HTML page, say, bigger than any time stamp, without a length.
+      response.writeHead(200, { "content-type": "text/html" });
+      response.end(Buffer.alloc(300 * 1024, 0x20));
+    }
+  });
+
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+
+  try {
+    const address = server.address();
+    const base = `http://127.0.0.1:${String(typeof address === "object" && address ? address.port : 0)}`;
+    const withAccount = base.replace("http://", "http://user:secret@");
+
+    await assert.rejects(
+      requestDocumentTimestamp(Buffer.alloc(32, 1), `${withAccount}/tsa`),
+      (error: unknown) =>
+        error instanceof PdfSealError &&
+        /redirected the request/.test(error.message) &&
+        !error.transient &&
+        error.cause === undefined,
+    );
+    assert.equal(redirected, 0);
+
+    mode = "huge";
+    await assert.rejects(
+      requestDocumentTimestamp(Buffer.alloc(32, 1), `${base}/tsa`),
+      /larger than 256 KB/,
+    );
+  } finally {
+    server.close();
+  }
+});

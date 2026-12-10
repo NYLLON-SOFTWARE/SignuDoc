@@ -5,6 +5,7 @@
 
 import { MAX_CHECKBOX_GROUP_BOXES, selectionRules } from "../field-choices.ts";
 import { getMaxSignersPerEnvelope } from "../signer-limit.ts";
+import { ENVELOPE_SIGNATURE_LEVELS } from "../signature-levels.ts";
 import { dateFormats } from "../signing-date.ts";
 import {
   alwaysRequiredFieldTypes,
@@ -206,7 +207,7 @@ export function buildOpenApiDocument(
             pageCount: { type: "integer" },
             sentAt: isoTime,
             signatureLevel: {
-              enum: ["simple", "advanced", "qualified", "qualified_ch"],
+              enum: [...ENVELOPE_SIGNATURE_LEVELS],
               type: "string",
             },
             signers: {
@@ -339,7 +340,7 @@ export function buildOpenApiDocument(
             signatureLevel: {
               description:
                 "advanced, qualified (EU, eIDAS) and qualified_ch (Swiss, ZertES) are sent by email only, not with delivery embedded. qualified_ch needs a Swiss qualified time-stamping service on the install (ZERTES_TIMESTAMP_URL).",
-              enum: ["simple", "advanced", "qualified", "qualified_ch"],
+              enum: [...ENVELOPE_SIGNATURE_LEVELS],
               type: "string",
             },
           },
