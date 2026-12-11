@@ -84,7 +84,9 @@ function decodeEntities(text: string): string {
  * 612) names as granted now. Only each service's current information
  * counts: its history lists what it was before, withdrawn included.
  */
-export function readSwissTrustedList(xml: string): SwissTrustedList {
+export function readSwissTrustedList(source: string): SwissTrustedList {
+  // A service commented out is not on the list.
+  const xml = source.replace(/<!--[\s\S]*?-->/g, "");
   const sequenceNumber = Number(firstText(xml, "TSLSequenceNumber"));
   const nextUpdate = firstText(firstText(xml, "NextUpdate") ?? "", "dateTime");
 
@@ -200,21 +202,38 @@ function readAddedCertificates(pem: string): Certificate[] {
  * was issued by one, directly or through the other certificates given
  * (those the time stamp carries). Only a service certificate that may
  * issue certificates (a CA) counts as an issuer; a unit's own certificate
- * counts only as itself.
+ * counts only as itself. Every certificate on the way, the service's
+ * included, has to have been valid at `at`, the time stamp's time. Each
+ * possible issuer is tried, so a cross-signed CA carried first does not
+ * hide a path that does reach the list.
  */
 export function isFromSwissTimestampService(
   unit: Certificate,
   carried: readonly Certificate[],
   services: readonly Certificate[],
+  at: Date = new Date(),
 ): boolean {
-  let current = unit;
+  const validAt = (certificate: Certificate) =>
+    at >= new Date(certificate.x509.validFrom) &&
+    at <= new Date(certificate.x509.validTo);
+  // The certificates on the path being tried, so that one issued by
+  // itself through others does not loop.
+  const path = new Set<Certificate>();
+  const reaches = (current: Certificate): boolean => {
+    if (
+      path.size >= MAX_CHAIN_LENGTH ||
+      path.has(current) ||
+      !validAt(current)
+    ) {
+      return false;
+    }
 
-  for (let step = 0; step < MAX_CHAIN_LENGTH; step += 1) {
     if (
       services.some(
         (service) =>
-          service.der.equals(current.der) ||
-          (service.x509.ca && isIssuedBy(current, service)),
+          validAt(service) &&
+          (service.der.equals(current.der) ||
+            (service.x509.ca && isIssuedBy(current, service))),
       )
     ) {
       return true;
@@ -224,19 +243,19 @@ export function isFromSwissTimestampService(
       return false;
     }
 
-    const issuer = carried.find(
+    path.add(current);
+
+    const found = carried.some(
       (certificate) =>
-        certificate !== current &&
         certificate.x509.ca &&
-        isIssuedBy(current, certificate),
+        isIssuedBy(current, certificate) &&
+        reaches(certificate),
     );
 
-    if (!issuer) {
-      return false;
-    }
+    path.delete(current);
 
-    current = issuer;
-  }
+    return found;
+  };
 
-  return false;
+  return reaches(unit);
 }

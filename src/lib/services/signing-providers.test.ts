@@ -13,11 +13,13 @@ import {
   configuredSigningProvider,
   createCscProvider,
   createEidEasyProvider,
+  cscSignatureAlgorithm,
   SigningProviderError,
   signingProviderById,
   type SigningProvider,
 } from "./signing-providers.ts";
-import { checkSignerSignature } from "./signer-cms.ts";
+import { checkSignerSignature, CMS_OIDS, hasEcKey } from "./signer-cms.ts";
+import { swissTimestampServices } from "./swiss-trusted-list.ts";
 
 const RETURN_URL = "https://sign.example.org/api/signing/provider/return";
 const digest = createHash("sha256").update("revision bytes").digest();
@@ -264,29 +266,51 @@ test("the CSC provider picks a Swiss or an EU qualified certificate by the envel
     );
   });
 
-  // With only an EU qualified certificate, a Swiss one is not found.
+  // With only an EU qualified certificate, a Swiss one is not found, and
+  // the error says so, so that the signer is not asked to try again with
+  // the same certificate. With one that is not qualified at all, neither
+  // level finds one.
   const pki = await startTestPki();
   const eu = pki.issueSigner({ commonName: "Alice Example", qualified: true });
+  const plain = pki.issueSigner({ commonName: "Alice Example" });
   const onlyEu = await startProviderStandIns({
     chain: [eu.certificate, pki.caCertificate],
     privateKeyPem: eu.privateKeyPem,
   });
+  const onlyPlain = await startProviderStandIns({
+    chain: [plain.certificate, pki.caCertificate],
+    privateKeyPem: plain.privateKeyPem,
+  });
+  const providerAt = (standIns: ProviderStandIns) =>
+    createCscProvider({
+      apiUrl: standIns.cscUrl,
+      clientId: STAND_IN_CLIENT.id,
+      clientSecret: STAND_IN_CLIENT.secret,
+      name: "Test QTSP",
+    });
 
   try {
     await assert.rejects(
-      signWith(
-        createCscProvider({
-          apiUrl: onlyEu.cscUrl,
-          clientId: STAND_IN_CLIENT.id,
-          clientSecret: STAND_IN_CLIENT.secret,
-          name: "Test QTSP",
-        }),
-        "qualified_ch",
-      ),
-      /Test QTSP has no Swiss qualified \(ZertES\) signing certificate/,
+      signWith(providerAt(onlyEu), "qualified_ch"),
+      (error: unknown) =>
+        error instanceof SigningProviderError &&
+        /Test QTSP has no Swiss qualified \(ZertES\) signing certificate/.test(
+          error.message,
+        ) &&
+        error.problem === "jurisdiction",
     );
+
+    for (const level of ["qualified", "qualified_ch"] as const) {
+      await assert.rejects(
+        signWith(providerAt(onlyPlain), level),
+        (error: unknown) =>
+          error instanceof SigningProviderError && error.problem === "level",
+        level,
+      );
+    }
   } finally {
     await onlyEu.close();
+    await onlyPlain.close();
     await pki.close();
   }
 });
@@ -320,6 +344,11 @@ test("the CSC provider signs with an algorithm the credential lists", async () =
         standIns.state.lastSignAlgo?.signAlgoParams !== undefined,
         expected === pss,
       );
+      // The hash is named only beside the bare key algorithm.
+      assert.equal(
+        standIns.state.lastSignAlgo?.hashAlgorithmOID,
+        expected === rsa ? "2.16.840.1.101.3.4.2.1" : undefined,
+      );
       assert.equal(
         checkSignerSignature(signed.cms, digest, { level: "qualified" })
           .qualified,
@@ -328,6 +357,26 @@ test("the CSC provider signs with an algorithm the credential lists", async () =
       );
     }
   });
+});
+
+test("the CSC algorithm for an EC key follows what the credential lists", () => {
+  const ec = swissTimestampServices({}).find((certificate) =>
+    hasEcKey(certificate),
+  );
+
+  assert.ok(ec, "the trusted list has EC certificates (DigiCert's)");
+  assert.deepEqual(
+    [[], [CMS_OIDS.ecdsaSha256], [CMS_OIDS.ecPublicKey]].map((listed) => {
+      const { hashAlgorithmOID, signAlgo } = cscSignatureAlgorithm(ec, listed);
+
+      return { hashAlgorithmOID, signAlgo };
+    }),
+    [
+      { hashAlgorithmOID: null, signAlgo: CMS_OIDS.ecdsaSha256 },
+      { hashAlgorithmOID: null, signAlgo: CMS_OIDS.ecdsaSha256 },
+      { hashAlgorithmOID: CMS_OIDS.sha256, signAlgo: CMS_OIDS.ecPublicKey },
+    ],
+  );
 });
 
 test("the CSC provider passes over an expired certificate, and keeps the level between its steps", async () => {

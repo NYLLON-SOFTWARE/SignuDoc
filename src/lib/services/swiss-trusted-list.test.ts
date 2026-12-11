@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { parseCertificate } from "./pdf-ltv.ts";
-import { startTestPki } from "./pki-test-support.ts";
+import { issueTestCertificate, startTestPki } from "./pki-test-support.ts";
 import {
   SWISSCOM_ROOT_CA_4,
   SWISSCOM_TSS_CA_4,
@@ -163,4 +163,104 @@ test("a time-stamping unit counts when it chains to a listed service through cer
   } finally {
     await pki.close();
   }
+});
+
+test("every certificate on the way to a listed service has to be valid at the time stamp's time, and each path is tried", () => {
+  const read = (issued: { der: Buffer }) => parseCertificate(issued.der);
+  const listedRoot = issueTestCertificate({
+    commonName: "Listed Root",
+    serial: "01",
+  });
+  const otherRoot = issueTestCertificate({
+    commonName: "Other Root",
+    serial: "02",
+  });
+  // One intermediate CA, issued by both roots (cross-signed), and once
+  // more by the listed root, expired. The unit is the intermediate's.
+  const intermediateKeys = issueTestCertificate({
+    commonName: "Keys",
+    serial: "03",
+  }).keys;
+  const intermediate = (issuer: typeof listedRoot, expired = false) =>
+    issueTestCertificate({
+      commonName: "Intermediate",
+      expired,
+      issuer,
+      keys: intermediateKeys,
+      serial: expired ? "05" : "04",
+    });
+  const viaListed = intermediate(listedRoot);
+  const viaOther = intermediate(otherRoot);
+  const viaListedExpired = intermediate(listedRoot, true);
+  const unit = read(
+    issueTestCertificate({
+      ca: false,
+      commonName: "Unit",
+      issuer: viaListed,
+      serial: "06",
+    }),
+  );
+  const services = [read(listedRoot)];
+
+  assert.equal(
+    isFromSwissTimestampService(unit, [read(viaListed)], services),
+    true,
+  );
+  // The cross-signed copy carried first, with its own root, does not hide
+  // the path through the listed root.
+  assert.equal(
+    isFromSwissTimestampService(
+      unit,
+      [read(viaOther), read(otherRoot), read(viaListed)],
+      services,
+    ),
+    true,
+  );
+  assert.equal(
+    isFromSwissTimestampService(
+      unit,
+      [read(viaOther), read(otherRoot)],
+      services,
+    ),
+    false,
+  );
+  // An expired intermediate is no way through.
+  assert.equal(
+    isFromSwissTimestampService(unit, [read(viaListedExpired)], services),
+    false,
+  );
+  // Nor is a listed CA that had expired at the time stamp's time, or not
+  // yet begun.
+  const expiredRoot = issueTestCertificate({
+    commonName: "Listed Root",
+    expired: true,
+    keys: listedRoot.keys,
+    serial: "07",
+  });
+
+  assert.equal(
+    isFromSwissTimestampService(unit, [read(viaListed)], [read(expiredRoot)]),
+    false,
+  );
+  assert.equal(
+    isFromSwissTimestampService(
+      unit,
+      [read(viaListed)],
+      services,
+      new Date(Date.now() - 7 * 24 * 60 * 60 * 1000),
+    ),
+    false,
+  );
+});
+
+test("a service commented out of the trusted list is not on it", () => {
+  const xml = `<TrustServiceStatusList>
+  <TSLSequenceNumber>14</TSLSequenceNumber>
+  <NextUpdate><dateTime>2027-12-01T00:00:00Z</dateTime></NextUpdate>
+  <TrustServiceProvider><TSPName><Name>Swisscom</Name></TSPName>
+    <!-- ${service(TSA, GRANTED, "Retired")} -->
+  </TrustServiceProvider>
+</TrustServiceStatusList>`;
+
+  assert.deepEqual(readSwissTrustedList(xml).timestampServices, []);
 });

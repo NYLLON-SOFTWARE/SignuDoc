@@ -487,7 +487,23 @@ async function fetchTimestampToken(
     );
   }
 
-  const body = await readLimited(response, MAX_TIMESTAMP_RESPONSE_BYTES);
+  let body: Buffer;
+
+  try {
+    body = await readLimited(response, MAX_TIMESTAMP_RESPONSE_BYTES);
+  } catch (error) {
+    if (error instanceof PdfSealError) {
+      throw error;
+    }
+
+    // The answer stopped coming, or took longer than the time allowed:
+    // the service may answer the next request.
+    throw new PdfSealError(
+      "The time-stamping service stopped answering part way through.",
+      { cause: error, transient: true },
+    );
+  }
+
   let parsed: forge.asn1.Asn1;
   let tokenDer: Buffer | null = null;
 

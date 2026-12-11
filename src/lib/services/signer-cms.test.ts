@@ -101,7 +101,10 @@ test("a certificate is qualified under EU law, Swiss law, or neither", async () 
 
 test("a QcCClegislation statement that names no readable country makes a certificate neither EU nor Swiss", async () => {
   await withPki(async (pki) => {
-    const law = (legislation: string[], moreLegislation?: string[]) => {
+    const law = (
+      legislation: string[],
+      moreLegislation?: string[] | "missing",
+    ) => {
       const certificate = parseCertificate(
         pki.issueSigner({
           commonName: "Alice Example",
@@ -125,6 +128,8 @@ test("a QcCClegislation statement that names no readable country makes a certifi
     assert.deepEqual(law(["CH", "C1"]), { countries: [], law: null });
     // So does an unreadable second statement beside a readable one.
     assert.deepEqual(law(["CH"], ["C1"]), { countries: [], law: null });
+    assert.deepEqual(law(["CH"], []), { countries: [], law: null });
+    assert.deepEqual(law(["CH"], "missing"), { countries: [], law: null });
     assert.deepEqual(law(["CH"], ["CH"]), { countries: ["CH"], law: "ch" });
     // Case does not count, and a country named twice is one.
     assert.deepEqual(law(["ch", "CH"]), { countries: ["CH"], law: "ch" });

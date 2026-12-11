@@ -516,8 +516,8 @@ test("a time-stamping service's address has to be http or https", () => {
   }
 });
 
-test("with an account in the address, a redirect is refused; an answer too large is not read", async () => {
-  let mode: "huge" | "redirect" = "redirect";
+test("with an account in the address, a redirect is refused; an answer too large is not read; one cut off can be tried again", async () => {
+  let mode: "cut" | "huge" | "redirect" = "redirect";
   let redirected = 0;
   const server = createServer((request, response) => {
     if (request.url === "/elsewhere") {
@@ -525,6 +525,16 @@ test("with an account in the address, a redirect is refused; an answer too large
       response.writeHead(200).end();
     } else if (mode === "redirect") {
       response.writeHead(307, { location: "/elsewhere" }).end();
+    } else if (mode === "cut") {
+      // The start of an answer, then the connection drops, as when the
+      // service stalls past the time allowed.
+      response.writeHead(200, {
+        "content-length": "4096",
+        "content-type": "application/timestamp-reply",
+      });
+      response.write(Buffer.alloc(100, 0x30), () => {
+        response.destroy();
+      });
     } else {
       // An HTML page, say, bigger than any time stamp, without a length.
       response.writeHead(200, { "content-type": "text/html" });
@@ -552,7 +562,19 @@ test("with an account in the address, a redirect is refused; an answer too large
     mode = "huge";
     await assert.rejects(
       requestDocumentTimestamp(Buffer.alloc(32, 1), `${base}/tsa`),
-      /larger than 256 KB/,
+      (error: unknown) =>
+        error instanceof PdfSealError &&
+        /larger than 256 KB/.test(error.message) &&
+        !error.transient,
+    );
+
+    mode = "cut";
+    await assert.rejects(
+      requestDocumentTimestamp(Buffer.alloc(32, 1), `${base}/tsa`),
+      (error: unknown) =>
+        error instanceof PdfSealError &&
+        /stopped answering/.test(error.message) &&
+        error.transient,
     );
   } finally {
     server.close();

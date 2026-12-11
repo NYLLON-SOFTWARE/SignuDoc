@@ -36,6 +36,7 @@ import {
   parseCertificate,
   readCms,
   readCrl,
+  readPssParameters,
   resetValidationCache,
 } from "./pdf-ltv.ts";
 import {
@@ -862,6 +863,41 @@ test("revocation lists signed with RSA-PSS are read, as Swisscom and SwissSign p
       ),
     /signature does not verify/,
   );
+});
+
+test("RSASSA-PSS parameters that are not well formed are refused, not read as the defaults", () => {
+  const sha256 = "2.16.840.1.101.3.4.2.1";
+  const read = (parameters: Buffer | null) =>
+    readPssParameters(
+      parameters ?? Buffer.alloc(0),
+      parameters ? readTlv(parameters) : null,
+    );
+  const withSalt = (salt: Buffer) =>
+    der.sequence(
+      encode(0xa0, der.sequence(der.oid(sha256), der.null())),
+      encode(
+        0xa1,
+        der.sequence(
+          der.oid("1.2.840.113549.1.1.8"),
+          der.sequence(der.oid(sha256), der.null()),
+        ),
+      ),
+      encode(0xa2, salt),
+    );
+
+  assert.deepEqual(read(withSalt(encodeSmallInteger(32))), {
+    hash: "sha256",
+    saltLength: 32,
+  });
+  // An empty SEQUENCE is every default: SHA-1, a 20-byte salt.
+  assert.deepEqual(read(der.sequence()), { hash: "sha1", saltLength: 20 });
+  // NULL, or nothing, is not RSASSA-PSS-params.
+  assert.equal(read(der.null()), null);
+  assert.equal(read(null), null);
+  // A salt length of -1 (02 01 FF) is not 255, and one that is not an
+  // INTEGER is not read as one.
+  assert.equal(read(withSalt(Buffer.from([TAG.integer, 1, 0xff]))), null);
+  assert.equal(read(withSalt(Buffer.from([TAG.octetString, 1, 0x20]))), null);
 });
 
 test("a short-term certificate that has no revocation status is not looked up", async () => {

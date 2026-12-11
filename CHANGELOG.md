@@ -49,19 +49,30 @@ release says when it does.
 - A certificate qualified only under another country's law, such as a Swiss
   one, is no longer taken for an EU qualified signature: EU and Swiss
   qualified signatures do not recognise each other. A certificate whose
-  QcCClegislation statement names no readable country counts as neither.
+  QcCClegislation statement names no readable country counts as neither,
+  and so does one with a second statement that is empty or names none.
 - A signer whose certificate is not of the kind the envelope asks for (not
   qualified, or qualified under the other law) is told not to sign again
-  with it, instead of being asked to try again.
+  with it, instead of being asked to try again. With a CSC service this
+  holds too when none of the signer's certificates is of that kind.
 - A CSC remote signing service is asked to sign with
   sha256WithRSAEncryption, or RSASSA-PSS, when the credential lists it,
-  and an expired certificate is passed over for a valid one.
+  and with the bare EC key algorithm when that is all an EC credential
+  lists. `hashAlgorithmOID` is sent only when the algorithm does not name
+  the hash. An expired certificate is passed over for a valid one.
+- A signature made with the bare EC key algorithm (`ecPublicKey`), as some
+  services write it, is checked with the digest algorithm it names.
 - A signature time stamp counts only when it names the certificate of the
   unit that made it, and its time is not in the future and falls within the
-  signer's certificate's validity.
+  signer's certificate's validity. A Swiss one also needs every certificate
+  between the unit and the trusted list valid at its time, and each path
+  there is tried, so that a cross-signed CA does not hide one.
+- RSASSA-PSS parameters that are not a SEQUENCE, or a salt length that is
+  negative or not an INTEGER, are refused rather than read as the defaults.
 - A timestamp server's answer is read up to 256 KB, its address has to be
   http or https, and with a user name and password in the address
-  redirects are refused.
+  redirects are refused. An answer cut off part way is treated as the
+  service being down, so the signer may try again.
 
 ## [0.9.9] - 2026-12-08
 

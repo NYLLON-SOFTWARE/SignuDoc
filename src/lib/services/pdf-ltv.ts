@@ -208,30 +208,33 @@ export function readQcStatements(bytes: Buffer, tlv: Tlv): QcStatements {
 
     statements.ids.push(statementOid);
 
-    if (info?.tag !== TAG.sequence) {
-      continue;
-    }
+    if (statementOid === OIDS.qcLegislation) {
+      // CountryNames ::= SEQUENCE SIZE (1..MAX) OF PrintableString (SIZE
+      // (2)). A statement without one, with none, or with something that
+      // is not a country leaves the certificate with no law rather than a
+      // wrong one.
+      const countries =
+        info?.tag === TAG.sequence
+          ? children(bytes, info).map((country) =>
+              country.tag === TAG.printableString
+                ? contentBytes(bytes, country).toString("latin1")
+                : "",
+            )
+          : [];
 
-    if (statementOid === OIDS.qcType) {
-      for (const type of children(bytes, info)) {
-        statements.types.push(readOid(bytes, type));
-      }
-    } else if (statementOid === OIDS.qcLegislation) {
-      // CountryNames ::= SEQUENCE OF PrintableString (SIZE (2)). A country
-      // that is not one leaves the whole statement unread, so that the
-      // certificate names no law rather than a wrong one.
-      const countries = children(bytes, info).map((country) =>
-        country.tag === TAG.printableString
-          ? contentBytes(bytes, country).toString("latin1")
-          : "",
-      );
-
-      if (countries.every((country) => /^[A-Za-z]{2}$/.test(country))) {
+      if (
+        countries.length > 0 &&
+        countries.every((country) => /^[A-Za-z]{2}$/.test(country))
+      ) {
         statements.legislation.push(
           ...countries.map((country) => country.toUpperCase()),
         );
       } else {
         unreadableLegislation = true;
+      }
+    } else if (statementOid === OIDS.qcType && info?.tag === TAG.sequence) {
+      for (const type of children(bytes, info)) {
+        statements.types.push(readOid(bytes, type));
       }
     }
   }
@@ -770,16 +773,26 @@ export function readPssParameters(
   let maskHash: string | undefined = "sha1";
   let saltLength = 20;
   let trailer = 1;
+  // A non-negative INTEGER; -1 for anything else, which is refused.
   const readNumber = (value: Tlv) => {
     const content = contentBytes(bytes, value);
 
-    return content.length > 0 && content.length <= 6
+    return value.tag === TAG.integer &&
+      content.length > 0 &&
+      content.length <= 6 &&
+      (content[0]! & 0x80) === 0
       ? content.readUIntBE(0, content.length)
       : -1;
   };
 
+  // The parameters are a SEQUENCE, an empty one for all the defaults. NULL
+  // or nothing is not RSASSA-PSS-params (RFC 4055 section 3.1).
+  if (parameters?.tag !== TAG.sequence) {
+    return null;
+  }
+
   try {
-    for (const field of parameters ? children(bytes, parameters) : []) {
+    for (const field of children(bytes, parameters)) {
       const value = children(bytes, field)[0];
 
       if (!value) {

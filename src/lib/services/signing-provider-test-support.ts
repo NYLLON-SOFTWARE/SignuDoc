@@ -53,7 +53,11 @@ export type ProviderStandIns = {
     /** The body of the last eID Easy prepare-files-for-signing request. */
     lastPrepare: Record<string, unknown> | null;
     /** signAlgo and signAlgoParams of the last CSC signHash request. */
-    lastSignAlgo: { signAlgo: string; signAlgoParams?: string } | null;
+    lastSignAlgo: {
+      hashAlgorithmOID?: string;
+      signAlgo: string;
+      signAlgoParams?: string;
+    } | null;
     /** Signing requests refused for a hash nobody authorized. */
     refusedHashes: number;
     /**
@@ -413,7 +417,7 @@ export async function startProviderStandIns(
     if (url.pathname === "/csc/signatures/signHash") {
       const input = JSON.parse(body) as {
         credentialID: string;
-        hashAlgorithmOID: string;
+        hashAlgorithmOID?: string;
         hashes: string[];
         signAlgo: string;
         signAlgoParams?: string;
@@ -421,6 +425,9 @@ export async function startProviderStandIns(
       const hash = Buffer.from(input.hashes[0] ?? "", "base64");
 
       state.lastSignAlgo = {
+        ...(input.hashAlgorithmOID
+          ? { hashAlgorithmOID: input.hashAlgorithmOID }
+          : {}),
         signAlgo: input.signAlgo,
         ...(input.signAlgoParams
           ? { signAlgoParams: input.signAlgoParams }
@@ -437,7 +444,10 @@ export async function startProviderStandIns(
         token?.scope !== "credential" ||
         token.hashes !== hash.toString("base64url") ||
         input.hashes.length !== 1 ||
-        input.hashAlgorithmOID !== CMS_OIDS.sha256
+        // Only a bare key algorithm needs the hash named beside it.
+        (input.signAlgo === CMS_OIDS.rsaEncryption
+          ? input.hashAlgorithmOID !== CMS_OIDS.sha256
+          : input.hashAlgorithmOID !== undefined)
       ) {
         state.refusedHashes += 1;
         json(response, 403, { error: "invalid_request" });

@@ -16,6 +16,7 @@ import {
   CMS_OIDS,
   ecdsaSignatureAsDer,
   hasEcKey,
+  qualifiedSignatureLaw,
   type SignatureLevel,
 } from "./signer-cms.ts";
 
@@ -44,9 +45,20 @@ import {
 export type SigningProviderId = "csc" | "eideasy";
 
 export class SigningProviderError extends Error {
-  constructor(message: string, options?: { cause?: unknown }) {
+  /**
+   * Set when the signer's certificates cannot make this level of
+   * signature, so trying again with them fails the same way: "level" when
+   * none is qualified, "jurisdiction" when one is, under the other law.
+   */
+  readonly problem: "jurisdiction" | "level" | null;
+
+  constructor(
+    message: string,
+    options?: { cause?: unknown; problem?: "jurisdiction" | "level" },
+  ) {
     super(message, options);
     this.name = "SigningProviderError";
+    this.problem = options?.problem ?? null;
   }
 }
 
@@ -329,27 +341,25 @@ type CscCredentialInfo = {
 };
 
 /**
- * Whether a certificate can make a signature of this level now. For a
- * qualified signature it has to say it is qualified, on a qualified device,
- * under the law the level asks for; the CMS is checked again after signing.
- * A certificate that cannot be read is skipped, as is one that has expired
- * or is not valid yet, so that a valid one later in the list is chosen.
+ * A credential's certificate, read, when it is valid now: one that cannot
+ * be read, has expired or is not valid yet is skipped, so that a valid one
+ * later in the list is chosen. For a qualified signature it then has to say
+ * it is qualified, on a qualified device, under the law the level asks
+ * for; the CMS is checked again after signing.
  */
-function meetsLevel(
+function validCertificate(
   certificate: Buffer,
-  level: SignatureLevel,
   now = new Date(),
-): boolean {
+): Certificate | null {
   try {
     const parsed = parseCertificate(certificate);
 
-    return (
-      now >= new Date(parsed.x509.validFrom) &&
-      now <= new Date(parsed.x509.validTo) &&
-      certificateMeetsLevel(parsed, level)
-    );
+    return now >= new Date(parsed.x509.validFrom) &&
+      now <= new Date(parsed.x509.validTo)
+      ? parsed
+      : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -365,20 +375,32 @@ const PSS_SHA256_PARAMETERS = der.sequence(
 
 /**
  * How to ask a CSC service to sign a SHA-256 hash with a credential, and
- * the algorithm the CMS names for it. ECDSA for an EC key. For RSA, the
- * credential's own list (key/algo) decides: sha256WithRSAEncryption when
- * it lists that, RSASSA-PSS when it lists PSS and not plain RSA, else
- * rsaEncryption, which is what the CSC specification itself shows and
- * services that list only the key's algorithm expect.
+ * the algorithm the CMS names for it. The credential's own list (key/algo)
+ * decides. For an EC key: ecdsa-with-SHA256, or the bare key algorithm when
+ * that is all it lists. For RSA: sha256WithRSAEncryption when it lists
+ * that, RSASSA-PSS when it lists PSS and not plain RSA, else rsaEncryption,
+ * which is what the CSC specification itself shows and services that list
+ * only the key's algorithm expect. hashAlgorithmOID goes with signHash only
+ * when signAlgo does not name the hash itself, as CSC v2 asks.
  */
 export function cscSignatureAlgorithm(
   signer: Certificate,
   listed: readonly string[] = [],
-): { cms: Buffer; signAlgo: string; signAlgoParams: string | null } {
+): {
+  cms: Buffer;
+  hashAlgorithmOID: string | null;
+  signAlgo: string;
+  signAlgoParams: string | null;
+} {
   if (hasEcKey(signer)) {
+    const bare =
+      listed.includes(CMS_OIDS.ecPublicKey) &&
+      !listed.includes(CMS_OIDS.ecdsaSha256);
+
     return {
       cms: der.sequence(der.oid(CMS_OIDS.ecdsaSha256)),
-      signAlgo: CMS_OIDS.ecdsaSha256,
+      hashAlgorithmOID: bare ? CMS_OIDS.sha256 : null,
+      signAlgo: bare ? CMS_OIDS.ecPublicKey : CMS_OIDS.ecdsaSha256,
       signAlgoParams: null,
     };
   }
@@ -386,6 +408,7 @@ export function cscSignatureAlgorithm(
   if (listed.includes(CMS_OIDS.sha256WithRsa)) {
     return {
       cms: algorithm(CMS_OIDS.sha256WithRsa),
+      hashAlgorithmOID: null,
       signAlgo: CMS_OIDS.sha256WithRsa,
       signAlgoParams: null,
     };
@@ -397,6 +420,7 @@ export function cscSignatureAlgorithm(
   ) {
     return {
       cms: der.sequence(der.oid(CMS_OIDS.rsaPss), PSS_SHA256_PARAMETERS),
+      hashAlgorithmOID: null,
       signAlgo: CMS_OIDS.rsaPss,
       signAlgoParams: PSS_SHA256_PARAMETERS.toString("base64"),
     };
@@ -404,6 +428,7 @@ export function cscSignatureAlgorithm(
 
   return {
     cms: algorithm(CMS_OIDS.sha256WithRsa),
+    hashAlgorithmOID: CMS_OIDS.sha256,
     signAlgo: CMS_OIDS.rsaEncryption,
     signAlgoParams: null,
   };
@@ -510,6 +535,9 @@ export function createCscProvider({
           certificates: Buffer[];
           id: string;
         } | null = null;
+        // A usable certificate qualified under some law, when none is
+        // under the one the level asks for.
+        let qualifiedElsewhere = false;
 
         for (const credentialID of (list.credentialIDs ?? []).slice(0, 10)) {
           const info = await callJson<CscCredentialInfo>(
@@ -524,12 +552,18 @@ export function createCscProvider({
             Buffer.from(value, "base64"),
           );
 
-          if (
+          const signer =
             certificates.length > 0 &&
             (info.cert?.status ?? "valid") === "valid" &&
-            (info.key?.status ?? "enabled") === "enabled" &&
-            meetsLevel(certificates[0]!, level)
-          ) {
+            (info.key?.status ?? "enabled") === "enabled"
+              ? validCertificate(certificates[0]!)
+              : null;
+
+          if (signer && qualifiedSignatureLaw(signer) !== null) {
+            qualifiedElsewhere = true;
+          }
+
+          if (signer && certificateMeetsLevel(signer, level)) {
             chosen = {
               algorithms: info.key?.algo ?? [],
               certificates,
@@ -546,6 +580,9 @@ export function createCscProvider({
               : level === "qualified"
                 ? `${name} has no qualified signing certificate for this signer.`
                 : `${name} has no usable signing certificate for this signer.`,
+            level === "advanced"
+              ? undefined
+              : { problem: qualifiedElsewhere ? "jurisdiction" : "level" },
           );
         }
 
@@ -616,7 +653,9 @@ export function createCscProvider({
         {
           body: {
             credentialID: data.credentialID,
-            hashAlgorithmOID: CMS_OIDS.sha256,
+            ...(chosenAlgorithm.hashAlgorithmOID
+              ? { hashAlgorithmOID: chosenAlgorithm.hashAlgorithmOID }
+              : {}),
             hashes: [hash.toString("base64")],
             operationMode: "S",
             signAlgo: chosenAlgorithm.signAlgo,

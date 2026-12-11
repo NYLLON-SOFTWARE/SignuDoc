@@ -646,7 +646,9 @@ export async function resumeProviderSigning(
       error instanceof SigningProviderError ? error.message : "Signing failed.",
       query.get("error") || /cancel/i.test(String(error))
         ? "cancelled"
-        : "failed",
+        : error instanceof SigningProviderError && error.problem
+          ? error.problem
+          : "failed",
       secret.token,
       { cause: error },
     );

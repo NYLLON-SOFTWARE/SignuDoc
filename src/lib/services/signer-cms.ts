@@ -488,15 +488,26 @@ function verifyValue(info: ParsedSignerInfo, key: KeyObject): boolean {
       return verifySignature("sha384", signedAttributes, key, signature);
     case CMS_OIDS.sha512WithRsa:
       return verifySignature("sha512", signedAttributes, key, signature);
+    case CMS_OIDS.ecPublicKey:
     case CMS_OIDS.ecdsaSha256:
     case CMS_OIDS.ecdsaSha384:
     case CMS_OIDS.ecdsaSha512: {
+      // The bare key algorithm, as some services write it, signs with the
+      // digest algorithm the SignerInfo names.
       const hash =
-        signatureAlgorithm.oid === CMS_OIDS.ecdsaSha256
-          ? "sha256"
-          : signatureAlgorithm.oid === CMS_OIDS.ecdsaSha384
-            ? "sha384"
-            : "sha512";
+        signatureAlgorithm.oid === CMS_OIDS.ecPublicKey
+          ? digestHash
+          : signatureAlgorithm.oid === CMS_OIDS.ecdsaSha256
+            ? "sha256"
+            : signatureAlgorithm.oid === CMS_OIDS.ecdsaSha384
+              ? "sha384"
+              : "sha512";
+
+      if (!hash) {
+        throw new SignerSignatureError(
+          `The digest algorithm ${info.digestAlgorithm} is not supported.`,
+        );
+      }
 
       return verifySignature(
         hash,
@@ -685,12 +696,12 @@ function signatureTimestamps(
  * stamp.
  */
 function isSwissQualifiedTimestamp(
-  { authority, carried }: CheckedTimestamp,
+  { authority, carried, genTime }: CheckedTimestamp,
   services: readonly Certificate[],
 ): boolean {
   return (
     (authority.x509.keyUsage?.includes(CMS_OIDS.timeStamping) ?? false) &&
-    isFromSwissTimestampService(authority, carried, services)
+    isFromSwissTimestampService(authority, carried, services, genTime)
   );
 }
 

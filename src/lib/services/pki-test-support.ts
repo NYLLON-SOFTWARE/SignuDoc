@@ -177,6 +177,45 @@ function issueCertificate({
   return certificate;
 }
 
+/** A certificate and its keys, to issue others with. */
+export type TestIssuer = {
+  certificate: forge.pki.Certificate;
+  der: Buffer;
+  keys: KeyPair;
+};
+
+/**
+ * A certificate for chain tests: a CA unless `ca` is false, self-signed
+ * without an issuer, with new keys unless `keys` gives the same ones as
+ * another (a CA cross-signed by two issuers).
+ */
+export function issueTestCertificate({
+  ca = true,
+  commonName,
+  expired = false,
+  issuer,
+  keys = makeKeys(),
+  serial,
+}: {
+  ca?: boolean;
+  commonName: string;
+  expired?: boolean;
+  issuer?: TestIssuer;
+  keys?: KeyPair;
+  serial: string;
+}): TestIssuer {
+  const certificate = issueCertificate({
+    ca,
+    commonName,
+    expired,
+    issuer: issuer ?? { certificate: null, keys },
+    keys,
+    serial,
+  });
+
+  return { certificate, der: certificateDer(certificate), keys };
+}
+
 function certificateDer(certificate: forge.pki.Certificate): Buffer {
   return Buffer.from(
     forge.asn1.toDer(forge.pki.certificateToAsn1(certificate)).getBytes(),
@@ -211,8 +250,11 @@ export type TestPki = {
     /** Given name and surname, as national eID certificates carry them. */
     givenName?: string;
     legislation?: string[];
-    /** A second QcCClegislation statement, naming these. */
-    moreLegislation?: string[];
+    /**
+     * A second QcCClegislation statement, naming these, or "missing" for
+     * one without its countries at all.
+     */
+    moreLegislation?: string[] | "missing";
     qualified?: boolean;
     /**
      * A short-term certificate that says its issuer publishes no
@@ -770,7 +812,11 @@ export async function startTestPki(): Promise<TestPki> {
             der.sequence(der.oid("0.4.0.1862.1.6.1")),
           ),
           ...(legislation ? [qcLegislation(legislation)] : []),
-          ...(moreLegislation ? [qcLegislation(moreLegislation)] : []),
+          ...(moreLegislation === "missing"
+            ? [der.sequence(der.oid("0.4.0.1862.1.7"))]
+            : moreLegislation
+              ? [qcLegislation(moreLegislation)]
+              : []),
         ),
       ),
     };

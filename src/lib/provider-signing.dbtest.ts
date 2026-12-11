@@ -1108,6 +1108,36 @@ test("Swiss qualified signatures need Swiss certificates and Swiss qualified tim
       "jurisdiction",
     );
 
+    // The same through a CSC provider, which finds no Swiss certificate
+    // among the signer's before signing.
+    setEnv({
+      CSC_API_URL: standIns.cscUrl,
+      CSC_CLIENT_ID: STAND_IN_CLIENT.id,
+      CSC_CLIENT_SECRET: STAND_IN_CLIENT.secret,
+    });
+    await database.query(
+      `update envelopes set signature_provider = 'csc' where id = $1`,
+      [draft.envelopeId],
+    );
+
+    try {
+      await refusedWith(
+        false,
+        /no Swiss qualified \(ZertES\) signing certificate/,
+        "jurisdiction",
+      );
+    } finally {
+      await database.query(
+        `update envelopes set signature_provider = 'eideasy' where id = $1`,
+        [draft.envelopeId],
+      );
+      setEnv({
+        CSC_API_URL: undefined,
+        CSC_CLIENT_ID: undefined,
+        CSC_CLIENT_SECRET: undefined,
+      });
+    }
+
     // A time stamp that says it is Swiss qualified, from a unit that is not
     // on the Swiss trusted list, does not count.
     setEnv({ ZERTES_TIMESTAMP_URL: tsa("swiss-tstinfo") });
