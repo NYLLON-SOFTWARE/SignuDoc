@@ -60,6 +60,7 @@ import {
 } from "@/lib/schemas/signing";
 import { type SigningSubmission } from "@/lib/schemas/field";
 import { MAX_DECLINE_REASON_LENGTH } from "@/lib/schemas/signer";
+import { type ProviderSigningProblem } from "@/lib/signature-levels";
 import {
   countAnswerableFields,
   describeCheckboxGroupProblem,
@@ -581,8 +582,7 @@ function buildSigningSubmissionPayload(
 }
 
 /** Why a signer came back from their signing provider without signing. */
-export type ProviderSignatureProblem =
-  "cancelled" | "expired" | "failed" | "name";
+export type ProviderSignatureProblem = ProviderSigningProblem;
 
 function describeProviderProblem(
   problem: ProviderSignatureProblem,
@@ -593,8 +593,17 @@ function describeProviderProblem(
       return `You did not finish signing at ${providerName}. Nothing was signed, so you can try again.`;
     case "expired":
       return "Your earlier signing session ended before it finished. Nothing was signed, so you can try again.";
+    case "jurisdiction":
+      // EU and Swiss qualified signatures do not stand in for each other,
+      // and the same certificate would be refused again.
+      return `The certificate you signed with at ${providerName} is qualified under different law from what this document asks for (EU and Swiss qualified signatures are not interchangeable). Nothing was signed. Please do not sign again with the same certificate: ask the sender to send the document with the other type of qualified signature, or sign with a certificate of the type it asks for.`;
+    case "level":
+      return `The certificate you signed with at ${providerName} is not a qualified certificate, which this document asks for. Nothing was signed. Please do not sign again with the same certificate: sign with a qualified one, or ask the sender for help.`;
     case "name":
       return `The certificate you signed with at ${providerName} is not in the name this document was sent to. Nothing was signed. If your name was entered wrong, ask the sender to correct it to the name on your certificate. They can change it on this document, and you will get a new signing link.`;
+    case "timestamp":
+      // Signing again would only be charged again: the setup has to change.
+      return "Your signature could not be finished, because this site's Swiss qualified time-stamping service is not set up correctly. Nothing was signed. Please do not sign again yet: ask the sender to have it fixed, and then sign.";
     default:
       return `${providerName} could not complete your signature. Nothing was signed. Try again, or ask the sender for help.`;
   }
@@ -1676,9 +1685,11 @@ export function SigningLiveShell({
             <div className="grid gap-3 text-sm leading-6 text-(--secondary)">
               <p>
                 This document asks for{" "}
-                {providerSignature.level === "qualified"
-                  ? "a qualified electronic signature"
-                  : "an advanced electronic signature"}
+                {providerSignature.level === "qualified_ch"
+                  ? "a Swiss qualified electronic signature (ZertES)"
+                  : providerSignature.level === "qualified"
+                    ? "a qualified electronic signature"
+                    : "an advanced electronic signature"}
                 , made with a certificate in your own name.
               </p>
               <p>

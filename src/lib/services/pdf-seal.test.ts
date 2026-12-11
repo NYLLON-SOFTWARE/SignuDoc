@@ -22,12 +22,16 @@ import {
   buildCadesSignature,
   createSelfSignedSealIdentity,
   isReadableCertificatePem,
+  PdfSealError,
   pdfLiteralText,
   saveSealedPdf,
+  requestDocumentTimestamp,
   SEAL_TEST_OIDS,
   sealIdentityFromPkcs12,
+  timestampRequestTarget,
   type SealIdentity,
 } from "./pdf-seal.ts";
+import { startTestPki } from "./pki-test-support.ts";
 import { sealForTheLongTerm } from "./seal-identity.ts";
 
 const run = promisify(execFile);
@@ -439,4 +443,140 @@ test("a sealed PDF keeps a Thai signer name and reason readable", async () => {
   }
 
   assert.deepEqual(found, { name, reason });
+});
+
+test("a time-stamping service's account in its address is sent as Basic authentication", async () => {
+  assert.deepEqual(timestampRequestTarget("https://tsa.example/tsa"), {
+    headers: {},
+    url: "https://tsa.example/tsa",
+  });
+  assert.deepEqual(
+    timestampRequestTarget("https://user%40siempi:p%3Ass@tsa.example/tsa"),
+    {
+      headers: {
+        authorization: `Basic ${Buffer.from("user@siempi:p:ss").toString("base64")}`,
+      },
+      url: "https://tsa.example/tsa",
+    },
+  );
+
+  // An address with a password the URL parser cannot take is refused
+  // without quoting it, here or in a cause, since the error is logged.
+  for (const [address, message] of [
+    ["https://user:100%@tsa.example/tsa", /Write a % in it as %25/],
+    ["https://user:pa#ss@tsa.example/tsa", /not a valid URL/],
+    ["https://user:pa/ss@tsa.example/tsa", /not a valid URL/],
+    ["https://user:pa?ss@tsa.example/tsa", /not a valid URL/],
+  ] as const) {
+    assert.throws(
+      () => timestampRequestTarget(address),
+      (error: unknown) =>
+        error instanceof PdfSealError &&
+        message.test(error.message) &&
+        error.cause === undefined &&
+        !error.message.includes("tsa.example"),
+      address,
+    );
+  }
+
+  const pki = await startTestPki();
+
+  try {
+    const url = new URL(pki.timestampUrl);
+
+    url.username = "siempi";
+    url.password = "secret";
+
+    await requestDocumentTimestamp(Buffer.alloc(32, 1), url.toString());
+
+    assert.equal(
+      pki.state.timestampAuthorization,
+      `Basic ${Buffer.from("siempi:secret").toString("base64")}`,
+    );
+
+    await requestDocumentTimestamp(Buffer.alloc(32, 1), pki.timestampUrl);
+
+    assert.equal(pki.state.timestampAuthorization, null);
+  } finally {
+    await pki.close();
+  }
+});
+
+test("a time-stamping service's address has to be http or https", () => {
+  for (const address of [
+    "ftp://tsa.example/tsa",
+    "file:///etc/passwd",
+    "data:,x",
+  ]) {
+    assert.throws(
+      () => timestampRequestTarget(address),
+      /has to start with https:\/\/ or http:\/\//,
+      address,
+    );
+  }
+});
+
+test("with an account in the address, a redirect is refused; an answer too large is not read; one cut off can be tried again", async () => {
+  let mode: "cut" | "huge" | "redirect" = "redirect";
+  let redirected = 0;
+  const server = createServer((request, response) => {
+    if (request.url === "/elsewhere") {
+      redirected += 1;
+      response.writeHead(200).end();
+    } else if (mode === "redirect") {
+      response.writeHead(307, { location: "/elsewhere" }).end();
+    } else if (mode === "cut") {
+      // The start of an answer, then the connection drops, as when the
+      // service stalls past the time allowed.
+      response.writeHead(200, {
+        "content-length": "4096",
+        "content-type": "application/timestamp-reply",
+      });
+      response.write(Buffer.alloc(100, 0x30), () => {
+        response.destroy();
+      });
+    } else {
+      // An HTML page, say, bigger than any time stamp, without a length.
+      response.writeHead(200, { "content-type": "text/html" });
+      response.end(Buffer.alloc(300 * 1024, 0x20));
+    }
+  });
+
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+
+  try {
+    const address = server.address();
+    const base = `http://127.0.0.1:${String(typeof address === "object" && address ? address.port : 0)}`;
+    const withAccount = base.replace("http://", "http://user:secret@");
+
+    await assert.rejects(
+      requestDocumentTimestamp(Buffer.alloc(32, 1), `${withAccount}/tsa`),
+      (error: unknown) =>
+        error instanceof PdfSealError &&
+        /redirected the request/.test(error.message) &&
+        !error.transient &&
+        error.cause === undefined,
+    );
+    assert.equal(redirected, 0);
+
+    mode = "huge";
+    await assert.rejects(
+      requestDocumentTimestamp(Buffer.alloc(32, 1), `${base}/tsa`),
+      (error: unknown) =>
+        error instanceof PdfSealError &&
+        /larger than 256 KB/.test(error.message) &&
+        !error.transient,
+    );
+
+    mode = "cut";
+    await assert.rejects(
+      requestDocumentTimestamp(Buffer.alloc(32, 1), `${base}/tsa`),
+      (error: unknown) =>
+        error instanceof PdfSealError &&
+        /stopped answering/.test(error.message) &&
+        error.transient,
+    );
+  } finally {
+    server.close();
+  }
 });

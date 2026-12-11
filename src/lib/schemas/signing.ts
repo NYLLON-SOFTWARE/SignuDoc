@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { selectionRules } from "../field-choices.ts";
+import { PROVIDER_SIGNATURE_LEVELS } from "../signature-levels.ts";
 import { signatureMeanings } from "../types/domain.ts";
 import { envelopePageSchema } from "./envelope.ts";
 import { fieldInputMethodSchema, fieldTypeSchema } from "./field.ts";
@@ -108,7 +109,7 @@ export const signingPayloadSchema = z.object({
    */
   providerSignature: z
     .object({
-      level: z.enum(["advanced", "qualified"]),
+      level: z.enum(PROVIDER_SIGNATURE_LEVELS),
       providerName: z.string().trim().min(1),
       startUrl: z.string().trim().min(1),
     })

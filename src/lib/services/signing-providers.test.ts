@@ -13,11 +13,13 @@ import {
   configuredSigningProvider,
   createCscProvider,
   createEidEasyProvider,
+  cscSignatureAlgorithm,
   SigningProviderError,
   signingProviderById,
   type SigningProvider,
 } from "./signing-providers.ts";
-import { checkSignerSignature } from "./signer-cms.ts";
+import { checkSignerSignature, CMS_OIDS, hasEcKey } from "./signer-cms.ts";
+import { swissTimestampServices } from "./swiss-trusted-list.ts";
 
 const RETURN_URL = "https://sign.example.org/api/signing/provider/return";
 const digest = createHash("sha256").update("revision bytes").digest();
@@ -46,7 +48,7 @@ async function withStandIns(
 /** Runs a provider's whole flow, following each redirect as a browser. */
 async function signWith(
   provider: SigningProvider,
-  level: "advanced" | "qualified" = "qualified",
+  level: "advanced" | "qualified" | "qualified_ch" = "qualified",
 ) {
   const started = await provider.start({
     contentDigest: digest,
@@ -221,6 +223,264 @@ test("for a qualified signature the CSC provider uses the signer's qualified cer
     } finally {
       await onlyOrdinary.close();
     }
+  });
+});
+
+test("the CSC provider picks a Swiss or an EU qualified certificate by the envelope's law", async () => {
+  await withStandIns(async (standIns, pki) => {
+    // Alice holds a Swiss qualified certificate too, listed first, and the
+    // EU one from withStandIns second.
+    const swiss = pki.issueSigner({
+      commonName: "Alice Example",
+      legislation: ["CH"],
+      qualified: true,
+    });
+    const provider = createCscProvider({
+      apiUrl: standIns.cscUrl,
+      clientId: STAND_IN_CLIENT.id,
+      clientSecret: STAND_IN_CLIENT.secret,
+      name: "Test QTSP",
+    });
+
+    standIns.state.otherCredential = {
+      chain: [swiss.certificate, pki.caCertificate],
+      privateKeyPem: swiss.privateKeyPem,
+    };
+
+    const swissSigned = await signWith(provider, "qualified_ch");
+
+    assert.equal(standIns.state.signedWith, "credential-0");
+    assert.equal(
+      checkSignerSignature(swissSigned.cms, digest, { level: "qualified_ch" })
+        .qualifiedLaw,
+      "ch",
+    );
+
+    const euSigned = await signWith(provider, "qualified");
+
+    assert.equal(standIns.state.signedWith, "credential-1");
+    assert.equal(
+      checkSignerSignature(euSigned.cms, digest, { level: "qualified" })
+        .qualifiedLaw,
+      "eu",
+    );
+  });
+
+  // With only an EU qualified certificate, a Swiss one is not found, and
+  // the error says so, so that the signer is not asked to try again with
+  // the same certificate. With one that is not qualified at all, neither
+  // level finds one.
+  const pki = await startTestPki();
+  const eu = pki.issueSigner({ commonName: "Alice Example", qualified: true });
+  const plain = pki.issueSigner({ commonName: "Alice Example" });
+  const onlyEu = await startProviderStandIns({
+    chain: [eu.certificate, pki.caCertificate],
+    privateKeyPem: eu.privateKeyPem,
+  });
+  const onlyPlain = await startProviderStandIns({
+    chain: [plain.certificate, pki.caCertificate],
+    privateKeyPem: plain.privateKeyPem,
+  });
+  const providerAt = (standIns: ProviderStandIns) =>
+    createCscProvider({
+      apiUrl: standIns.cscUrl,
+      clientId: STAND_IN_CLIENT.id,
+      clientSecret: STAND_IN_CLIENT.secret,
+      name: "Test QTSP",
+    });
+
+  try {
+    await assert.rejects(
+      signWith(providerAt(onlyEu), "qualified_ch"),
+      (error: unknown) =>
+        error instanceof SigningProviderError &&
+        /Test QTSP has no Swiss qualified \(ZertES\) signing certificate/.test(
+          error.message,
+        ) &&
+        error.problem === "jurisdiction",
+    );
+
+    for (const level of ["qualified", "qualified_ch"] as const) {
+      await assert.rejects(
+        signWith(providerAt(onlyPlain), level),
+        (error: unknown) =>
+          error instanceof SigningProviderError && error.problem === "level",
+        level,
+      );
+    }
+  } finally {
+    await onlyEu.close();
+    await onlyPlain.close();
+    await pki.close();
+  }
+});
+
+test("the CSC provider signs with an algorithm the credential lists", async () => {
+  await withStandIns(async (standIns) => {
+    const provider = createCscProvider({
+      apiUrl: standIns.cscUrl,
+      clientId: STAND_IN_CLIENT.id,
+      clientSecret: STAND_IN_CLIENT.secret,
+      name: "Test QTSP",
+    });
+    const rsa = "1.2.840.113549.1.1.1";
+    const sha256WithRsa = "1.2.840.113549.1.1.11";
+    const pss = "1.2.840.113549.1.1.10";
+
+    // The stand-in refuses any algorithm the credential does not list, as
+    // strict providers do; each signature still checks out.
+    for (const [listed, expected] of [
+      [[rsa], rsa],
+      [[rsa, sha256WithRsa], sha256WithRsa],
+      [[pss], pss],
+      [[pss, rsa], rsa],
+    ] as const) {
+      standIns.state.keyAlgorithms = [...listed];
+
+      const signed = await signWith(provider);
+
+      assert.equal(standIns.state.lastSignAlgo?.signAlgo, expected);
+      assert.equal(
+        standIns.state.lastSignAlgo?.signAlgoParams !== undefined,
+        expected === pss,
+      );
+      // The hash is named only beside the bare key algorithm.
+      assert.equal(
+        standIns.state.lastSignAlgo?.hashAlgorithmOID,
+        expected === rsa ? "2.16.840.1.101.3.4.2.1" : undefined,
+      );
+      assert.equal(
+        checkSignerSignature(signed.cms, digest, { level: "qualified" })
+          .qualified,
+        true,
+        listed.join(","),
+      );
+    }
+  });
+});
+
+test("the CSC algorithm for an EC key follows what the credential lists", () => {
+  const ec = swissTimestampServices({}).find((certificate) =>
+    hasEcKey(certificate),
+  );
+
+  assert.ok(ec, "the trusted list has EC certificates (DigiCert's)");
+  assert.deepEqual(
+    [[], [CMS_OIDS.ecdsaSha256], [CMS_OIDS.ecPublicKey]].map((listed) => {
+      const { hashAlgorithmOID, signAlgo } = cscSignatureAlgorithm(ec, listed);
+
+      return { hashAlgorithmOID, signAlgo };
+    }),
+    [
+      { hashAlgorithmOID: null, signAlgo: CMS_OIDS.ecdsaSha256 },
+      { hashAlgorithmOID: null, signAlgo: CMS_OIDS.ecdsaSha256 },
+      { hashAlgorithmOID: CMS_OIDS.sha256, signAlgo: CMS_OIDS.ecPublicKey },
+    ],
+  );
+});
+
+test("the CSC provider passes over an expired certificate, and keeps the level between its steps", async () => {
+  await withStandIns(async (standIns, pki) => {
+    // An expired qualified certificate listed first, a valid one second.
+    const expired = pki.issueSigner({
+      commonName: "Alice Example",
+      expired: true,
+      qualified: true,
+    });
+    const provider = createCscProvider({
+      apiUrl: standIns.cscUrl,
+      clientId: STAND_IN_CLIENT.id,
+      clientSecret: STAND_IN_CLIENT.secret,
+      name: "Test QTSP",
+    });
+
+    standIns.state.otherCredential = {
+      chain: [expired.certificate, pki.caCertificate],
+      privateKeyPem: expired.privateKeyPem,
+    };
+
+    await signWith(provider, "qualified");
+    assert.equal(standIns.state.signedWith, "credential-1");
+
+    const started = await provider.start({
+      contentDigest: digest,
+      documentName: "Supply agreement",
+      level: "qualified",
+      returnUrl: RETURN_URL,
+      signer: { email: "alice@example.org", name: "Alice Example" },
+      state: "session-1",
+    });
+    const next = await provider.resume({
+      contentDigest: digest,
+      data: started.data,
+      query: await followSigner(started.redirectUrl),
+      returnUrl: RETURN_URL,
+      state: "session-1",
+    });
+
+    assert.equal(next.kind, "redirect");
+    assert.equal(next.kind === "redirect" && next.data.level, "qualified");
+  });
+});
+
+test("eID Easy offers only methods of the level the envelope asks for", async () => {
+  await withStandIns(async (standIns) => {
+    const prepared = async (
+      level: "advanced" | "qualified" | "qualified_ch",
+      lists: {
+        allowedMethods?: string[] | null;
+        swissAllowedMethods?: string[] | null;
+      } = {},
+    ) => {
+      await createEidEasyProvider({
+        apiUrl: standIns.eidEasyUrl,
+        clientId: STAND_IN_CLIENT.id,
+        secret: STAND_IN_CLIENT.secret,
+        ...lists,
+      }).start({
+        contentDigest: digest,
+        documentName: "Supply agreement",
+        level,
+        returnUrl: RETURN_URL,
+        signer: { email: "alice@example.org", name: "Alice Example" },
+        state: "session-1",
+      });
+
+      const body = standIns.state.lastPrepare!;
+
+      return {
+        levels: body.allowed_signature_levels,
+        methods: body.allowed_methods,
+      };
+    };
+
+    assert.deepEqual(await prepared("advanced"), {
+      levels: ["advanced", "qualified"],
+      methods: undefined,
+    });
+    assert.deepEqual(await prepared("qualified"), {
+      levels: ["qualified"],
+      methods: undefined,
+    });
+
+    const lists = {
+      allowedMethods: ["smart-id-signature"],
+      swissAllowedMethods: ["swiss-com-qes-signature"],
+    };
+
+    assert.deepEqual(await prepared("qualified", lists), {
+      levels: ["qualified"],
+      methods: ["smart-id-signature"],
+    });
+    assert.deepEqual(await prepared("qualified_ch", lists), {
+      levels: ["qualified"],
+      methods: ["swiss-com-qes-signature"],
+    });
+    // Without a Swiss list, the general one applies to Swiss envelopes too.
+    assert.deepEqual(
+      await prepared("qualified_ch", { allowedMethods: ["a", "b"] }),
+      { levels: ["qualified"], methods: ["a", "b"] },
+    );
   });
 });
 

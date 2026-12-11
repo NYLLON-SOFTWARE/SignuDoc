@@ -118,6 +118,7 @@ function subjectAttribute(
 function issueCertificate({
   ca = false,
   commonName,
+  expired = false,
   extensions = [],
   givenName,
   issuer,
@@ -127,6 +128,8 @@ function issueCertificate({
 }: {
   ca?: boolean;
   commonName: string;
+  /** Valid only until yesterday. */
+  expired?: boolean;
   extensions?: object[];
   givenName?: string;
   issuer: { certificate: forge.pki.Certificate | null; keys: KeyPair };
@@ -135,8 +138,9 @@ function issueCertificate({
   surname?: string;
 }): forge.pki.Certificate {
   const certificate = forge.pki.createCertificate();
-  const notBefore = new Date(Date.now() - 24 * 60 * 60 * 1000);
-  const notAfter = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000);
+  const day = 24 * 60 * 60 * 1000;
+  const notBefore = new Date(Date.now() - (expired ? 30 : 1) * day);
+  const notAfter = new Date(Date.now() + (expired ? -1 : 365) * day);
   const subject = [
     subjectAttribute("2.5.4.3", commonName),
     ...(surname ? [subjectAttribute("2.5.4.4", surname)] : []),
@@ -173,10 +177,61 @@ function issueCertificate({
   return certificate;
 }
 
+/** A certificate and its keys, to issue others with. */
+export type TestIssuer = {
+  certificate: forge.pki.Certificate;
+  der: Buffer;
+  keys: KeyPair;
+};
+
+/**
+ * A certificate for chain tests: a CA unless `ca` is false, self-signed
+ * without an issuer, with new keys unless `keys` gives the same ones as
+ * another (a CA cross-signed by two issuers).
+ */
+export function issueTestCertificate({
+  ca = true,
+  commonName,
+  expired = false,
+  issuer,
+  keys = makeKeys(),
+  serial,
+}: {
+  ca?: boolean;
+  commonName: string;
+  expired?: boolean;
+  issuer?: TestIssuer;
+  keys?: KeyPair;
+  serial: string;
+}): TestIssuer {
+  const certificate = issueCertificate({
+    ca,
+    commonName,
+    expired,
+    issuer: issuer ?? { certificate: null, keys },
+    keys,
+    serial,
+  });
+
+  return { certificate, der: certificateDer(certificate), keys };
+}
+
 function certificateDer(certificate: forge.pki.Certificate): Buffer {
   return Buffer.from(
     forge.asn1.toDer(forge.pki.certificateToAsn1(certificate)).getBytes(),
     "binary",
+  );
+}
+
+/** A QcCClegislation statement naming these countries (EN 319 412-5). */
+function qcLegislation(countries: string[]): Buffer {
+  return der.sequence(
+    der.oid("0.4.0.1862.1.7"),
+    der.sequence(
+      ...countries.map((country) =>
+        encode(0x13, Buffer.from(country, "latin1")),
+      ),
+    ),
   );
 }
 
@@ -186,14 +241,30 @@ export type TestPki = {
   caCertificate: Buffer;
   /**
    * A person's signing certificate from the CA, as a signing provider would
-   * hold it; `qualified` adds the qualified certificate statements.
+   * hold it; `qualified` adds the qualified certificate statements, and
+   * `legislation` a QcCClegislation statement naming those countries (["CH"]
+   * for a Swiss ZertES certificate).
    */
   issueSigner: (options: {
     commonName: string;
     /** Given name and surname, as national eID certificates carry them. */
     givenName?: string;
+    legislation?: string[];
+    /**
+     * A second QcCClegislation statement, naming these, or "missing" for
+     * one without its countries at all.
+     */
+    moreLegislation?: string[] | "missing";
     qualified?: boolean;
+    /**
+     * A short-term certificate that says its issuer publishes no
+     * revocation status for it: RFC 9608 noRevAvail, or ETSI
+     * valassured-ST-certs.
+     */
+    shortTerm?: "noRevAvail" | "valAssured";
     surname?: string;
+    /** Valid only until yesterday. */
+    expired?: boolean;
   }) => SealIdentity & { certificate: Buffer };
   /** A seal identity issued by the CA, its chain holding only itself. */
   seal: SealIdentity;
@@ -218,9 +289,42 @@ export type TestPki = {
     /** False: OCSP answers come without a next update. */
     ocspNextUpdate: boolean;
     timestampRequests: number;
+    /**
+     * What the time-stamping service's tokens are. plain (the default): an
+     * ordinary unit. swiss-certificate: a unit whose own certificate is on
+     * the stand-in Swiss trusted list (swissTimestampServices), as
+     * DigiCert's are; swiss-issued: a unit issued by a CA on it, as
+     * Swisscom's and SwissSign's are. swiss-tstinfo and eu-tstinfo: an
+     * unlisted unit that marks its TSTInfo as qualified, under Swiss law
+     * or not. swiss-not-for-timestamps: a listed CA's certificate without
+     * id-kp-timeStamping, such as a person's own. swiss-future: the listed
+     * unit, dated an hour ahead. swiss-unnamed: the listed unit, without
+     * the signing-certificate attributes that name it. A request to
+     * timestampUrl?kind=... uses that kind instead, for one request.
+     */
+    timestampKind: TimestampKind;
+    /** The Authorization header of the last timestamp request. */
+    timestampAuthorization: string | null;
   };
+  /**
+   * The stand-in for the Swiss trusted list's qualified time-stamping
+   * services: the swiss-certificate unit and the swiss-issued unit's CA.
+   */
+  swissTimestampServices: Buffer[];
+  /** The same as PEM, for ZERTES_TRUSTED_TIMESTAMP_CERTIFICATES. */
+  swissTimestampServicesPem: string;
   timestampUrl: string;
 };
+
+export type TimestampKind =
+  | "eu-tstinfo"
+  | "plain"
+  | "swiss-certificate"
+  | "swiss-future"
+  | "swiss-issued"
+  | "swiss-not-for-timestamps"
+  | "swiss-tstinfo"
+  | "swiss-unnamed";
 
 async function readBody(request: IncomingMessage): Promise<Buffer> {
   const chunks: Buffer[] = [];
@@ -299,6 +403,94 @@ export async function startTestPki(): Promise<TestPki> {
   });
   const tsaDer = certificateDer(tsaCertificate);
   const tsaParsed = parseCertificate(tsaDer);
+  // A Swiss qualified time-stamping service's CA, as the Swiss trusted list
+  // names Swisscom's and SwissSign's, and a unit it issued.
+  const swissTsaCaKeys = makeKeys();
+  const swissTsaCaCertificate = issueCertificate({
+    ca: true,
+    commonName: "Test ZertES TSA CA",
+    issuer: { certificate: ca, keys: caKeys },
+    keys: swissTsaCaKeys,
+    serial: "2004",
+  });
+  const swissTsaCaDer = certificateDer(swissTsaCaCertificate);
+  // A time-stamping unit with a Swiss qualified certificate: QcCompliance,
+  // QcSSCD, QcType eseal and QcCClegislation "CH", as SwissSign issues them.
+  const swissTsaKeys = makeKeys();
+  const swissTsaDer = certificateDer(
+    issueCertificate({
+      commonName: "Test ZertES TSA Unit",
+      extensions: [
+        { critical: true, name: "extKeyUsage", timeStamping: true },
+        infoAccess,
+        crlPoints,
+        {
+          id: "1.3.6.1.5.5.7.1.3",
+          value: binary(
+            der.sequence(
+              der.sequence(der.oid("0.4.0.1862.1.1")),
+              der.sequence(der.oid("0.4.0.1862.1.4")),
+              der.sequence(
+                der.oid("0.4.0.1862.1.6"),
+                der.sequence(der.oid("0.4.0.1862.1.6.2")),
+              ),
+              qcLegislation(["CH"]),
+            ),
+          ),
+        },
+      ],
+      issuer: { certificate: ca, keys: caKeys },
+      keys: swissTsaKeys,
+      serial: "2002",
+    }),
+  );
+  const swissTsaParsed = parseCertificate(swissTsaDer);
+  const swissIssuedKeys = makeKeys();
+  const swissIssuedDer = certificateDer(
+    issueCertificate({
+      commonName: "Test ZertES TSA Unit 2",
+      extensions: [
+        { critical: true, name: "extKeyUsage", timeStamping: true },
+        infoAccess,
+        crlPoints,
+      ],
+      issuer: { certificate: swissTsaCaCertificate, keys: swissTsaCaKeys },
+      keys: swissIssuedKeys,
+      serial: "2005",
+    }),
+  );
+  const swissIssuedParsed = parseCertificate(swissIssuedDer);
+  // A Swiss qualified certificate that is not for time-stamping, such as a
+  // person's own: no extended key usage for it. From the listed CA, so
+  // that only the key usage tells it apart.
+  const swissSignerKeys = makeKeys();
+  const swissSignerDer = certificateDer(
+    issueCertificate({
+      commonName: "Test Swiss qualified signer",
+      extensions: [
+        infoAccess,
+        crlPoints,
+        {
+          id: "1.3.6.1.5.5.7.1.3",
+          value: binary(
+            der.sequence(
+              der.sequence(der.oid("0.4.0.1862.1.1")),
+              der.sequence(der.oid("0.4.0.1862.1.4")),
+              der.sequence(
+                der.oid("0.4.0.1862.1.6"),
+                der.sequence(der.oid("0.4.0.1862.1.6.1")),
+              ),
+              qcLegislation(["CH"]),
+            ),
+          ),
+        },
+      ],
+      issuer: { certificate: swissTsaCaCertificate, keys: swissTsaCaKeys },
+      keys: swissSignerKeys,
+      serial: "2003",
+    }),
+  );
+  const swissSignerParsed = parseCertificate(swissSignerDer);
   const responderKeys = makeKeys();
   const responderDer = certificateDer(
     issueCertificate({
@@ -336,6 +528,8 @@ export async function startTestPki(): Promise<TestPki> {
     revoked: new Set(),
     staleByMs: 0,
     ocspNextUpdate: true,
+    timestampAuthorization: null,
+    timestampKind: "plain",
     timestampRequests: 0,
   };
   let tokenSerial = 1;
@@ -426,19 +620,61 @@ export async function startTestPki(): Promise<TestPki> {
     );
   }
 
-  function timestampAnswer(requestBody: Buffer): Buffer {
+  function timestampAnswer(requestBody: Buffer, kind: TimestampKind): Buffer {
     // TimeStampReq { version, messageImprint, nonce, certReq }
     const fields = children(requestBody, readTlv(requestBody));
     const messageImprint = elementBytes(requestBody, fields[1]!);
     const nonce = fields.slice(2).find((field) => field.tag === TAG.integer);
+    // TSTInfo extensions [1]: qcStatements saying the time stamp is
+    // qualified (esi4-qtstStatement-1), under Swiss law for Swisscom's.
+    const qualifiedExtensions =
+      kind === "swiss-tstinfo" || kind === "eu-tstinfo"
+        ? [
+            encode(
+              0xa1,
+              der.sequence(
+                der.oid("1.3.6.1.5.5.7.1.3"),
+                der.octets(
+                  der.sequence(
+                    der.sequence(der.oid("0.4.0.19422.1.1")),
+                    ...(kind === "swiss-tstinfo"
+                      ? [qcLegislation(["CH"])]
+                      : []),
+                  ),
+                ),
+              ),
+            ),
+          ]
+        : [];
     const tstInfo = der.sequence(
       encodeSmallInteger(1),
       der.oid("1.2.3.4.1"),
       messageImprint,
       encodeSmallInteger(tokenSerial++),
-      generalizedTime(new Date()),
+      generalizedTime(
+        new Date(Date.now() + (kind === "swiss-future" ? 60 * 60 * 1000 : 0)),
+      ),
       ...(nonce ? [elementBytes(requestBody, nonce)] : []),
+      ...qualifiedExtensions,
     );
+    const unit =
+      kind === "swiss-certificate" ||
+      kind === "swiss-future" ||
+      kind === "swiss-unnamed"
+        ? { der: swissTsaDer, keys: swissTsaKeys, parsed: swissTsaParsed }
+        : kind === "swiss-issued"
+          ? {
+              der: swissIssuedDer,
+              keys: swissIssuedKeys,
+              parsed: swissIssuedParsed,
+            }
+          : kind === "swiss-not-for-timestamps"
+            ? {
+                der: swissSignerDer,
+                keys: swissSignerKeys,
+                parsed: swissSignerParsed,
+              }
+            : { der: tsaDer, keys: tsaKeys, parsed: tsaParsed };
     const attributes = [
       der.sequence(der.oid(OID.contentType), der.set(der.oid(OID.tstInfo))),
       der.sequence(
@@ -447,44 +683,60 @@ export async function startTestPki(): Promise<TestPki> {
       ),
       // macOS ships LibreSSL's openssl ts -verify, which checks ESSCertID
       // (v1), while OpenSSL checks ESSCertIDv2.
-      der.sequence(
-        der.oid(OID.signingCertificate),
-        der.set(
-          der.sequence(
+      ...(kind === "swiss-unnamed"
+        ? []
+        : [
             der.sequence(
-              der.sequence(
-                der.octets(createHash("sha1").update(tsaDer).digest()),
+              der.oid(OID.signingCertificate),
+              der.set(
+                der.sequence(
+                  der.sequence(
+                    der.sequence(
+                      der.octets(createHash("sha1").update(unit.der).digest()),
+                    ),
+                  ),
+                ),
               ),
             ),
-          ),
-        ),
-      ),
-      der.sequence(
-        der.oid(OID.signingCertificateV2),
-        der.set(
-          der.sequence(
             der.sequence(
-              der.sequence(
-                der.octets(createHash("sha256").update(tsaDer).digest()),
+              der.oid(OID.signingCertificateV2),
+              der.set(
+                der.sequence(
+                  der.sequence(
+                    der.sequence(
+                      der.octets(
+                        createHash("sha256").update(unit.der).digest(),
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
-          ),
-        ),
-      ),
+          ]),
     ].sort(Buffer.compare);
     const signerInfo = der.sequence(
       encodeSmallInteger(1),
-      der.sequence(tsaParsed.issuerName, encode(TAG.integer, tsaParsed.serial)),
+      der.sequence(
+        unit.parsed.issuerName,
+        encode(TAG.integer, unit.parsed.serial),
+      ),
       algorithm(OID.sha256),
       encode(0xa0, ...attributes),
       algorithm(OID.sha256WithRsa),
-      der.octets(signSha256(sortedSet(attributes), tsaKeys)),
+      der.octets(signSha256(sortedSet(attributes), unit.keys)),
     );
     const signedData = der.sequence(
       encodeSmallInteger(3),
       der.set(algorithm(OID.sha256)),
       der.sequence(der.oid(OID.tstInfo), encode(0xa0, der.octets(tstInfo))),
-      encode(0xa0, tsaDer, caDer),
+      encode(
+        0xa0,
+        unit.der,
+        ...(kind === "swiss-issued" || kind === "swiss-not-for-timestamps"
+          ? [swissTsaCaDer]
+          : []),
+        caDer,
+      ),
       der.set(signerInfo),
     );
     const token = der.sequence(
@@ -518,11 +770,19 @@ export async function startTestPki(): Promise<TestPki> {
           .writeHead(200, { "content-type": "application/ocsp-response" })
           .end(ocspAnswer(body));
       }
-    } else if (request.url === "/tsa") {
+    } else if (request.url?.split("?")[0] === "/tsa") {
+      const kind = new URL(request.url, "http://pki").searchParams.get("kind");
+
       state.timestampRequests += 1;
+      state.timestampAuthorization = request.headers.authorization ?? null;
       response
         .writeHead(200, { "content-type": "application/timestamp-reply" })
-        .end(timestampAnswer(body));
+        .end(
+          timestampAnswer(
+            body,
+            (kind as TimestampKind | null) ?? state.timestampKind,
+          ),
+        );
     } else {
       response.writeHead(404).end();
     }
@@ -531,8 +791,12 @@ export async function startTestPki(): Promise<TestPki> {
   let signerSerial = 0x4000;
   const issueSigner: TestPki["issueSigner"] = ({
     commonName,
+    expired,
     givenName,
+    legislation,
+    moreLegislation,
     qualified,
+    shortTerm,
     surname,
   }) => {
     const keys = makeKeys();
@@ -547,6 +811,12 @@ export async function startTestPki(): Promise<TestPki> {
             der.oid("0.4.0.1862.1.6"),
             der.sequence(der.oid("0.4.0.1862.1.6.1")),
           ),
+          ...(legislation ? [qcLegislation(legislation)] : []),
+          ...(moreLegislation === "missing"
+            ? [der.sequence(der.oid("0.4.0.1862.1.7"))]
+            : moreLegislation
+              ? [qcLegislation(moreLegislation)]
+              : []),
         ),
       ),
     };
@@ -555,7 +825,21 @@ export async function startTestPki(): Promise<TestPki> {
 
     const certificate = issueCertificate({
       commonName,
-      extensions: [infoAccess, crlPoints, ...(qualified ? [qcStatements] : [])],
+      expired,
+      extensions: [
+        infoAccess,
+        crlPoints,
+        ...(qualified ? [qcStatements] : []),
+        ...(shortTerm
+          ? [
+              {
+                id:
+                  shortTerm === "noRevAvail" ? "2.5.29.56" : "0.4.0.194121.2.1",
+                value: binary(der.null()),
+              },
+            ]
+          : []),
+      ],
       givenName,
       issuer: { certificate: ca, keys: caKeys },
       keys,
@@ -583,6 +867,13 @@ export async function startTestPki(): Promise<TestPki> {
     },
     sealCertificate: sealDer,
     state,
+    swissTimestampServices: [swissTsaDer, swissTsaCaDer],
+    swissTimestampServicesPem: [swissTsaDer, swissTsaCaDer]
+      .map(
+        (certificate) =>
+          `-----BEGIN CERTIFICATE-----\n${certificate.toString("base64")}\n-----END CERTIFICATE-----\n`,
+      )
+      .join(""),
     timestampUrl: `${base}/tsa`,
   };
 }

@@ -33,7 +33,11 @@ import { verifyAuditChain } from "./services/audit.ts";
 import { findSignatures } from "./services/pdf-incremental.ts";
 import { resetValidationCache } from "./services/pdf-ltv.ts";
 import { resetSealIdentityCache } from "./services/seal-identity.ts";
-import { startTestPki, type TestPki } from "./services/pki-test-support.ts";
+import {
+  startTestPki,
+  type TestPki,
+  type TimestampKind,
+} from "./services/pki-test-support.ts";
 import { checkSignerSignature } from "./services/signer-cms.ts";
 import {
   followSigner,
@@ -114,6 +118,10 @@ before(async () => {
     EMAIL_DRIVER: "capture",
     SEAL_TIMESTAMP_URL: undefined,
     SIGNING_PROVIDER: undefined,
+    ZERTES_TIMESTAMP_URL: undefined,
+    // The test CA's Swiss time-stamping units, as if on the Swiss trusted
+    // list.
+    ZERTES_TRUSTED_TIMESTAMP_CERTIFICATES: pki.swissTimestampServicesPem,
     STORAGE_DRIVER: "local",
     STORAGE_LOCAL_DIR: storageDir,
   });
@@ -253,7 +261,7 @@ async function createDraft() {
 
 function send(
   draft: { envelopeId: string; userId: string },
-  signatureLevel: "advanced" | "qualified" | "simple",
+  signatureLevel: "advanced" | "qualified" | "qualified_ch" | "simple",
 ) {
   return sendDraftEnvelope(
     draft.userId,
@@ -312,13 +320,21 @@ function submissionFor(signer: {
 
 const certificates = new Map<string, ReturnType<TestPki["issueSigner"]>>();
 
-/** A qualified certificate in this name, from the test CA. */
-function certificateFor(name: string) {
+/**
+ * A qualified certificate in this name, from the test CA: under EU law, or
+ * Swiss law with `swiss`.
+ */
+function certificateFor(name: string, { swiss = false } = {}) {
+  const key = `${name}${swiss ? " (CH)" : ""}`;
   const issued =
-    certificates.get(name) ??
-    pki.issueSigner({ commonName: name, qualified: true });
+    certificates.get(key) ??
+    pki.issueSigner({
+      commonName: name,
+      legislation: swiss ? ["CH"] : undefined,
+      qualified: true,
+    });
 
-  certificates.set(name, issued);
+  certificates.set(key, issued);
 
   return {
     chain: [issued.certificate, pki.caCertificate],
@@ -333,9 +349,9 @@ function certificateFor(name: string) {
 async function signAtProvider(
   token: string,
   signer: { fields: { id: string; type: string }[]; name: string },
-  { as = signer.name }: { as?: string } = {},
+  { as = signer.name, swiss = false }: { as?: string; swiss?: boolean } = {},
 ) {
-  standIns.setSigner(certificateFor(as));
+  standIns.setSigner(certificateFor(as, { swiss }));
 
   const started = await startProviderSigning(token, submissionFor(signer), {
     database,
@@ -371,16 +387,28 @@ async function stored(key: string) {
 test("the sender can choose a provider's signature only when the install has one", async () => {
   const draft = await createDraft();
 
-  assert.deepEqual(
+  const signingProvider = async () =>
     (
       await getReviewEnvelopeDataForUser(
         draft.userId,
         draft.envelopeId,
         database,
       )
-    )?.signingProvider,
-    { name: "eID Easy" },
-  );
+    )?.signingProvider;
+
+  // Swiss qualified signatures are offered only with a Swiss qualified
+  // time-stamping service.
+  assert.deepEqual(await signingProvider(), { name: "eID Easy", swiss: false });
+  setEnv({ ZERTES_TIMESTAMP_URL: pki.timestampUrl });
+
+  try {
+    assert.deepEqual(await signingProvider(), {
+      name: "eID Easy",
+      swiss: true,
+    });
+  } finally {
+    setEnv({ ZERTES_TIMESTAMP_URL: undefined });
+  }
 
   setEnv({ EIDEASY_CLIENT_ID: undefined });
 
@@ -1018,6 +1046,206 @@ test("a revision the cleanup cannot delete is tried again, and the current one i
     caseyRevision.revision_key,
   );
   assert.equal(await stored(caseyRevision.revision_key), true);
+});
+
+test("Swiss qualified signatures need Swiss certificates and Swiss qualified time stamps", async () => {
+  const draft = await createDraft();
+
+  // Without a Swiss time-stamping service the envelope is refused before
+  // anyone signs.
+  await assert.rejects(
+    send(draft, "qualified_ch"),
+    /Swiss qualified time-stamping service/,
+  );
+
+  // One request to the test time-stamping service, of the kind given.
+  const tsa = (kind: TimestampKind) => `${pki.timestampUrl}?kind=${kind}`;
+
+  setEnv({ ZERTES_TIMESTAMP_URL: tsa("swiss-issued") });
+
+  try {
+    await send(draft, "qualified_ch");
+
+    const sent = await database.query<{ signature_level: string }>(
+      `select signature_level from envelopes where id = $1`,
+      [draft.envelopeId],
+    );
+
+    assert.equal(sent.rows[0]?.signature_level, "qualified_ch");
+
+    const rileyToken = await linkFor(draft.riley.id);
+    const refusedWith = async (
+      swiss: boolean,
+      message: RegExp,
+      problem: ProviderSigningError["problem"] = "failed",
+    ) => {
+      await assert.rejects(
+        (await signAtProvider(rileyToken, draft.riley, { swiss })).finish(),
+        (error: unknown) =>
+          error instanceof ProviderSigningError &&
+          error.problem === problem &&
+          message.test(error.message),
+      );
+    };
+
+    // The Swiss time-stamping service went after sending: the signer is
+    // stopped before going to the provider, not after signing there.
+    setEnv({ ZERTES_TIMESTAMP_URL: undefined });
+    await assert.rejects(
+      signAtProvider(rileyToken, draft.riley, { swiss: true }),
+      (error: unknown) =>
+        error instanceof SigningMutationError &&
+        error.statusCode === 503 &&
+        /time-stamping service is not set up any more/.test(error.message),
+    );
+    setEnv({ ZERTES_TIMESTAMP_URL: tsa("swiss-issued") });
+
+    // An EU qualified certificate is not a Swiss one. The signing page
+    // tells the signer not to sign again with it.
+    await refusedWith(
+      false,
+      /qualified under EU law \(eIDAS\), not Swiss law/,
+      "jurisdiction",
+    );
+
+    // The same through a CSC provider, which finds no Swiss certificate
+    // among the signer's before signing.
+    setEnv({
+      CSC_API_URL: standIns.cscUrl,
+      CSC_CLIENT_ID: STAND_IN_CLIENT.id,
+      CSC_CLIENT_SECRET: STAND_IN_CLIENT.secret,
+    });
+    await database.query(
+      `update envelopes set signature_provider = 'csc' where id = $1`,
+      [draft.envelopeId],
+    );
+
+    try {
+      await refusedWith(
+        false,
+        /no Swiss qualified \(ZertES\) signing certificate/,
+        "jurisdiction",
+      );
+    } finally {
+      await database.query(
+        `update envelopes set signature_provider = 'eideasy' where id = $1`,
+        [draft.envelopeId],
+      );
+      setEnv({
+        CSC_API_URL: undefined,
+        CSC_CLIENT_ID: undefined,
+        CSC_CLIENT_SECRET: undefined,
+      });
+    }
+
+    // A time stamp that says it is Swiss qualified, from a unit that is not
+    // on the Swiss trusted list, does not count.
+    setEnv({ ZERTES_TIMESTAMP_URL: tsa("swiss-tstinfo") });
+    await refusedWith(
+      true,
+      /not from a qualified time-stamping service on the Swiss trusted list/,
+      "timestamp",
+    );
+    setEnv({ ZERTES_TIMESTAMP_URL: tsa("swiss-issued") });
+
+    // A time-stamping service whose time stamps are not Swiss qualified: a
+    // setup problem, so the signing page does not ask the signer to sign
+    // (and pay the provider) again.
+    setEnv({ ZERTES_TIMESTAMP_URL: tsa("plain") });
+    await refusedWith(
+      true,
+      /did not give a Swiss qualified time stamp/,
+      "timestamp",
+    );
+
+    // One that cannot be reached may be back in a moment: try again.
+    setEnv({ ZERTES_TIMESTAMP_URL: "http://127.0.0.1:9/tsa" });
+    await refusedWith(true, /could not be reached\. Try again/, "failed");
+
+    // The provider's own Swiss qualified time stamp is kept: the install's
+    // service, which would give one that is not, is not asked.
+    standIns.state.timestampUrl = tsa("swiss-issued");
+    await (
+      await signAtProvider(rileyToken, draft.riley, { swiss: true })
+    ).finish();
+
+    // The provider's time stamp is not Swiss qualified, so the install's
+    // Swiss one takes its place.
+    standIns.state.timestampUrl = tsa("plain");
+    setEnv({ ZERTES_TIMESTAMP_URL: tsa("swiss-issued") });
+    await (
+      await signAtProvider(await linkFor(draft.casey.id), draft.casey, {
+        swiss: true,
+      })
+    ).finish();
+  } finally {
+    standIns.state.timestampUrl = null;
+    setEnv({ ZERTES_TIMESTAMP_URL: undefined });
+  }
+
+  const finished = await database.query<{
+    signed_pdf_key: string;
+    status: string;
+  }>(`select signed_pdf_key, status from envelopes where id = $1`, [
+    draft.envelopeId,
+  ]);
+
+  assert.equal(finished.rows[0]!.status, "completed");
+
+  const signedPdf = (
+    await storageService.getObject(finished.rows[0]!.signed_pdf_key)
+  ).body;
+  const signatures = findSignatures(signedPdf).filter(
+    (signature) => signature.subFilter === "ETSI.CAdES.detached",
+  );
+
+  assert.equal(signatures.length, 2);
+
+  for (const signature of signatures) {
+    const [, firstLength, restStart, restLength] = signature.byteRange;
+    const digest = createHash("sha256")
+      .update(signedPdf.subarray(0, firstLength))
+      .update(signedPdf.subarray(restStart, restStart + restLength))
+      .digest();
+    const checked = checkSignerSignature(signature.contents, digest, {
+      level: "qualified_ch",
+    });
+
+    assert.equal(checked.qualifiedLaw, "ch");
+    assert.equal(checked.timestampedSwissQualified, true);
+    // One signature time stamp each: Casey's was replaced, not added to.
+    assert.equal(
+      signature.contents.toString("latin1").split(
+        // The timeStampToken attribute's OID, as DER.
+        Buffer.from("060b2a864886f70d010910020e", "hex").toString("latin1"),
+      ).length - 1,
+      1,
+    );
+  }
+
+  const signedEvents = await database.query<{
+    metadata: { providerSignature?: Record<string, unknown> };
+  }>(
+    `select metadata from audit_events where envelope_id = $1 and event = 'signed' order by sequence`,
+    [draft.envelopeId],
+  );
+
+  assert.deepEqual(
+    signedEvents.rows.map((row) => [
+      row.metadata.providerSignature?.level,
+      row.metadata.providerSignature?.qualifiedUnder,
+      row.metadata.providerSignature?.timestamped,
+      /Test ZertES TSA Unit 2/.test(
+        String(row.metadata.providerSignature?.timestampAuthority),
+      ),
+      typeof row.metadata.providerSignature?.timestampGenTime,
+    ]),
+    [
+      ["qualified_ch", "zertes", true, true, "number"],
+      ["qualified_ch", "zertes", true, true, "number"],
+    ],
+  );
+  assert.equal((await verifyAuditChain(draft.envelopeId, database)).ok, true);
 });
 
 test("a certificate in someone else's name does not sign for the invited signer", async () => {

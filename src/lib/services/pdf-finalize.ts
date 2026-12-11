@@ -2043,7 +2043,7 @@ function readStringArray(value: unknown): string[] {
  * A signature the signer made with their own certificate through the
  * install's signing provider: its level, the provider, and the certificate.
  */
-function describeProviderSignatureEvidence(
+export function describeProviderSignatureEvidence(
   signed: AuditEventRecord | undefined,
   redacted: boolean,
 ): string[] {
@@ -2055,11 +2055,13 @@ function describeProviderSignatureEvidence(
 
   const signature = value as Record<string, unknown>;
   const level =
-    signature.level === "qualified"
-      ? "a qualified electronic signature"
-      : signature.level === "advanced"
-        ? "an advanced electronic signature"
-        : null;
+    signature.level === "qualified_ch"
+      ? "a Swiss qualified electronic signature (ZertES)"
+      : signature.level === "qualified"
+        ? "a qualified electronic signature"
+        : signature.level === "advanced"
+          ? "an advanced electronic signature"
+          : null;
 
   if (!level) {
     return [];
@@ -2094,9 +2096,33 @@ function describeProviderSignatureEvidence(
     );
   }
 
-  if (signature.timestamped === true) {
+  // Kept since Swiss qualified signatures were added; older records say
+  // nothing here, and their lines read as they always did.
+  if (signature.qualifiedUnder === "eidas") {
+    details.push("The signing certificate is qualified under EU law (eIDAS)");
+  } else if (signature.qualifiedUnder === "zertes") {
     details.push(
-      "The signature carries a timestamp from a time-stamping service",
+      "The signing certificate is qualified under Swiss law (ZertES)",
+    );
+  }
+
+  if (signature.timestamped === true) {
+    // A Swiss qualified signature is accepted only with a Swiss qualified
+    // time stamp (see addSwissQualifiedTimestamp in provider-signing.ts),
+    // which is what makes it equal to a handwritten one under Swiss law.
+    const authority =
+      typeof signature.timestampAuthority === "string"
+        ? signature.timestampAuthority
+        : null;
+    const at =
+      typeof signature.timestampGenTime === "number"
+        ? `, made ${formatAuditTimestamp(signature.timestampGenTime)}`
+        : "";
+
+    details.push(
+      signature.level === "qualified_ch"
+        ? `The signature carries a Swiss qualified time stamp (ZertES)${authority ? ` from ${authority}` : ""}${at}`
+        : `The signature carries a timestamp from ${authority ?? "a time-stamping service"}${at}`,
     );
   }
 
@@ -2797,7 +2823,9 @@ export async function finalizeEnvelope(
     userId: input.envelope.userId,
   };
   const signedPdfBytes = signedRevision
-    ? await finishSignerSignedPdf(signedRevision)
+    ? await finishSignerSignedPdf(signedRevision, {
+        level: input.envelope.signatureLevel,
+      })
     : await renderFinalizedEnvelopePdf(
         {
           auditEvents: input.auditEvents,

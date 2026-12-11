@@ -25,6 +25,9 @@ import {
   parseCertificate,
   type ValidationFetch,
 } from "./pdf-ltv.ts";
+import { isSwissQualifiedTimestampToken } from "./signer-cms.ts";
+import { swissTimestampServices } from "./swiss-trusted-list.ts";
+import type { EnvelopeSignatureLevel } from "../signature-levels.ts";
 import {
   buildCadesSignature,
   createSelfSignedSealIdentity,
@@ -362,13 +365,14 @@ async function withLongTermValidation(
   timestampUrl: string | null,
   fetch: ValidationFetch | undefined,
   whose: "seal" | "signers" = "seal",
+  timestamp: ((digest: Buffer) => Promise<Buffer>) | null = timestampUrl
+    ? (digest) => requestDocumentTimestamp(digest, timestampUrl)
+    : null,
 ): Promise<Uint8Array> {
   try {
     const result = await addLongTermValidation(sealed, {
       fetch,
-      timestamp: timestampUrl
-        ? (digest) => requestDocumentTimestamp(digest, timestampUrl)
-        : null,
+      timestamp,
     });
 
     if (result.revoked.length > 0) {
@@ -398,21 +402,58 @@ async function withLongTermValidation(
 /**
  * The finished PDF of an envelope whose signers signed with certificates in
  * their own names: the last signer's revision, with the validation data of
- * every signature in it (PAdES B-LT), and with SEAL_TIMESTAMP_URL an archive
- * timestamp over all of it (B-LTA). The signers' signatures already protect
- * the document, so the install adds no seal of its own here.
+ * every signature in it (PAdES B-LT), and an archive timestamp over all of
+ * it (B-LTA). The signers' signatures already protect the document, so the
+ * install adds no seal of its own here.
+ *
+ * The archive timestamp comes from SEAL_TIMESTAMP_URL, or for Swiss
+ * qualified signatures from ZERTES_TIMESTAMP_URL, and only when it is a
+ * Swiss qualified time stamp: an EU or other one on top of Swiss qualified
+ * signatures would leave validators asking why. Without one the document
+ * stays at B-LT, and the reason is logged.
  */
 export async function finishSignerSignedPdf(
   revision: Uint8Array,
   {
     env = process.env,
     fetch,
-  }: { env?: EnvSource; fetch?: ValidationFetch } = {},
+    level,
+  }: {
+    env?: EnvSource;
+    fetch?: ValidationFetch;
+    level?: EnvelopeSignatureLevel;
+  } = {},
 ): Promise<Uint8Array> {
+  if (level !== "qualified_ch") {
+    return withLongTermValidation(
+      revision,
+      readEnv(env, "SEAL_TIMESTAMP_URL") ?? null,
+      fetch,
+      "signers",
+    );
+  }
+
+  const timestampUrl = readEnv(env, "ZERTES_TIMESTAMP_URL") ?? null;
+  const services = swissTimestampServices(env);
+
   return withLongTermValidation(
     revision,
-    readEnv(env, "SEAL_TIMESTAMP_URL") ?? null,
+    timestampUrl,
     fetch,
     "signers",
+    timestampUrl
+      ? async (digest) => {
+          const token = await requestDocumentTimestamp(digest, timestampUrl);
+
+          // The digest is already the SHA-256 of the covered bytes.
+          if (!isSwissQualifiedTimestampToken(token, digest, { services })) {
+            throw new Error(
+              "ZERTES_TIMESTAMP_URL did not give a Swiss qualified time stamp, so the document has no archive timestamp.",
+            );
+          }
+
+          return token;
+        }
+      : null,
   );
 }

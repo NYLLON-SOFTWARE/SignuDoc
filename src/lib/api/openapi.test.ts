@@ -3,7 +3,9 @@ import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 
+import { signatureLevelSchema } from "../schemas/envelope.ts";
 import { fieldPlacementSchema, fieldTypeSchema } from "../schemas/field.ts";
+import { ENVELOPE_SIGNATURE_LEVELS } from "../signature-levels.ts";
 import {
   alwaysRequiredFieldTypes,
   fieldTypes,
@@ -178,4 +180,34 @@ test("the OpenAPI description documents 503 for routes that email signers", () =
       `${pathKey} should document 503 when email is unconfigured`,
     );
   }
+});
+
+test("every signatureLevel in the OpenAPI description lists the levels the API accepts", () => {
+  const document = buildOpenApiDocument("https://sign.example.com/api/v1");
+  const found: unknown[] = [];
+  const walk = (value: unknown) => {
+    if (Array.isArray(value)) {
+      value.forEach(walk);
+    } else if (value && typeof value === "object") {
+      for (const [key, child] of Object.entries(value)) {
+        if (key === "signatureLevel") {
+          found.push((child as { enum?: unknown }).enum);
+        }
+
+        walk(child);
+      }
+    }
+  };
+
+  walk(document);
+
+  assert.ok(found.length >= 2);
+
+  for (const levels of found) {
+    assert.deepEqual(levels, [...ENVELOPE_SIGNATURE_LEVELS]);
+  }
+
+  assert.deepEqual(signatureLevelSchema.options, [
+    ...ENVELOPE_SIGNATURE_LEVELS,
+  ]);
 });

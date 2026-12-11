@@ -15,12 +15,22 @@ import {
   encode,
   encodeSmallInteger,
   readOid,
+  readTime,
   readTlv,
   TAG,
   type Tlv,
 } from "./der.ts";
-import { parseCertificate, type Certificate } from "./pdf-ltv.ts";
+import {
+  parseCertificate,
+  readPssParameters as readPss,
+  type Certificate,
+} from "./pdf-ltv.ts";
+import {
+  isFromSwissTimestampService,
+  swissTimestampServices,
+} from "./swiss-trusted-list.ts";
 import { namesMatch } from "../name-match.ts";
+import type { SignatureLevel } from "../signature-levels.ts";
 
 // The CMS of one signer's own signature (CAdES, as PAdES uses it).
 //
@@ -29,10 +39,20 @@ import { namesMatch } from "../name-match.ts";
 // way, before a signature goes into a document it is checked here: that it
 // signs this revision's bytes, that the signature verifies with the
 // certificate it names, and, for a qualified signature, that the certificate
-// says it is qualified and its key is on a qualified signature creation
-// device. Whether the certificate's issuer is a qualified trust service
-// provider on the EU trusted list is for the reader to check: Acrobat and
-// the EU's validation service do, from the list.
+// says it is qualified, under the law the envelope asks for, and its key is
+// on a qualified signature creation device. Whether the certificate's issuer
+// is a qualified trust service provider on the trusted list is for the
+// reader to check: Acrobat and the EU's validation service do, from the EU
+// list, and for Swiss ZertES certificates the list of recognised providers.
+// A Swiss qualified signature's time stamp is the exception, checked here
+// against the Swiss trusted list (swiss-trusted-list.ts), because this
+// install adds one when the provider did not, and has to know whether the
+// one it got counts.
+//
+// EU (eIDAS) and Swiss (ZertES) qualified signatures do not recognise each
+// other. A certificate qualified only under the law of a country outside the
+// EU names it in a QcCClegislation statement ("CH" for Switzerland); an EU
+// qualified certificate has none (ETSI EN 319 412-5).
 
 export const CMS_OIDS = {
   contentType: "1.2.840.113549.1.9.3",
@@ -44,7 +64,10 @@ export const CMS_OIDS = {
   messageDigest: "1.2.840.113549.1.9.4",
   mgf1: "1.2.840.113549.1.1.8",
   qcCompliance: "0.4.0.1862.1.1",
+  /** QcCClegislation (ETSI EN 319 412-5). */
+  qcLegislation: "0.4.0.1862.1.7",
   qcSscd: "0.4.0.1862.1.4",
+  qcStatements: "1.3.6.1.5.5.7.1.3",
   qcTypeSignature: "0.4.0.1862.1.6.1",
   rsaEncryption: "1.2.840.113549.1.1.1",
   rsaPss: "1.2.840.113549.1.1.10",
@@ -59,6 +82,7 @@ export const CMS_OIDS = {
   signingCertificateV2: "1.2.840.113549.1.9.16.2.47",
   signingTime: "1.2.840.113549.1.9.5",
   sha1: "1.3.14.3.2.26",
+  timeStamping: "1.3.6.1.5.5.7.3.8",
   timeStampToken: "1.2.840.113549.1.9.16.2.14",
   tstInfo: "1.2.840.113549.1.9.16.1.4",
 } as const;
@@ -78,6 +102,23 @@ export class SignerSignatureError extends Error {
 }
 
 // --- Building ------------------------------------------------------------
+
+/**
+ * The signature is sound, but its certificate is not of the kind the
+ * envelope asks for: not qualified, or qualified under the other law (EU
+ * against Swiss). Signing again with the same certificate fails the same
+ * way.
+ */
+export class SignerCertificateLevelError extends SignerSignatureError {
+  /** The certificate is qualified, only under the other law. */
+  readonly otherLaw: boolean;
+
+  constructor(message: string, { otherLaw }: { otherLaw: boolean }) {
+    super(message);
+    this.name = "SignerCertificateLevelError";
+    this.otherLaw = otherLaw;
+  }
+}
 
 function attribute(type: string, value: Uint8Array): Buffer {
   return der.sequence(der.oid(type), der.set(value));
@@ -123,13 +164,6 @@ export function hasEcKey(certificate: Certificate): boolean {
   const keyAlgorithm = children(bytes, children(bytes, spki)[0]!)[0]!;
 
   return readOid(bytes, keyAlgorithm) === CMS_OIDS.ecPublicKey;
-}
-
-/** The algorithm a signature value was made with, for the SignerInfo. */
-export function signatureAlgorithmFor(certificate: Certificate): Buffer {
-  return hasEcKey(certificate)
-    ? der.sequence(der.oid(CMS_OIDS.ecdsaSha256))
-    : algorithm(CMS_OIDS.sha256WithRsa);
 }
 
 /**
@@ -257,18 +291,27 @@ type ParsedSignerInfo = {
   unsignedAttributeValues: Map<string, Tlv[]>;
 };
 
-function readAttributes(bytes: Buffer, tlv: Tlv): Map<string, Tlv[]> {
+/**
+ * The attributes, each type's values together. A signed attribute may
+ * appear once; an unsigned one may repeat (RFC 5652 5.3), as a signature
+ * with two timestamp tokens in separate attributes does.
+ */
+function readAttributes(
+  bytes: Buffer,
+  tlv: Tlv,
+  { repeats = false }: { repeats?: boolean } = {},
+): Map<string, Tlv[]> {
   const values = new Map<string, Tlv[]>();
 
   for (const item of children(bytes, tlv)) {
     const [id, set] = children(bytes, item);
     const oid = readOid(bytes, id!);
 
-    if (values.has(oid)) {
+    if (values.has(oid) && !repeats) {
       throw new SignerSignatureError(`The attribute ${oid} appears twice.`);
     }
 
-    values.set(oid, children(bytes, set!));
+    values.set(oid, [...(values.get(oid) ?? []), ...children(bytes, set!)]);
   }
 
   return values;
@@ -377,7 +420,7 @@ function readSignerInfo(
     signerIdentifier: signerIdentifier!,
     unsignedAttributeValues:
       unsigned && unsigned.tag === contextTag(1)
-        ? readAttributes(cms, unsigned)
+        ? readAttributes(cms, unsigned, { repeats: true })
         : new Map(),
   };
 }
@@ -416,57 +459,20 @@ function findSigner(
   return match;
 }
 
-/**
- * RSASSA-PSS-params (RFC 4055): [0] the hash, [1] the mask generation
- * function, [2] the salt length and [3] the trailer, each SHA-1, MGF1 with
- * SHA-1, 20 and 1 when left out. Node checks a PSS signature with MGF1 over
- * the same hash as the message, so a signature that declares any other mask
- * is refused rather than checked as something it does not say it is.
- */
+/** The PSS parameters, refused when they cannot be checked as declared. */
 function readPssParameters(
   bytes: Buffer,
   parameters: Tlv | null,
 ): { hash: string; saltLength: number } {
-  let hash: string | undefined = "sha1";
-  let maskHash: string | undefined = "sha1";
-  let saltLength = 20;
-  let trailer = 1;
-  const readNumber = (value: Tlv) => {
-    const content = contentBytes(bytes, value);
+  const pss = readPss(bytes, parameters);
 
-    return content.length > 0 && content.length <= 6
-      ? content.readUIntBE(0, content.length)
-      : -1;
-  };
-
-  for (const field of parameters ? children(bytes, parameters) : []) {
-    const value = children(bytes, field)[0];
-
-    if (!value) {
-      maskHash = undefined;
-    } else if (field.tag === contextTag(0)) {
-      hash = HASHES[readOid(bytes, children(bytes, value)[0]!)];
-    } else if (field.tag === contextTag(1)) {
-      const [mask, maskParameters] = children(bytes, value);
-
-      maskHash =
-        mask && maskParameters && readOid(bytes, mask) === CMS_OIDS.mgf1
-          ? HASHES[readOid(bytes, children(bytes, maskParameters)[0]!)]
-          : undefined;
-    } else if (field.tag === contextTag(2)) {
-      saltLength = readNumber(value);
-    } else if (field.tag === contextTag(3)) {
-      trailer = readNumber(value);
-    }
-  }
-
-  if (!hash || maskHash !== hash || saltLength < 0 || trailer !== 1) {
+  if (!pss) {
     throw new SignerSignatureError(
       "The RSA-PSS signature uses parameters that cannot be checked (its mask has to use the same hash as the signature).",
     );
   }
 
-  return { hash, saltLength };
+  return pss;
 }
 
 function verifyValue(info: ParsedSignerInfo, key: KeyObject): boolean {
@@ -482,15 +488,26 @@ function verifyValue(info: ParsedSignerInfo, key: KeyObject): boolean {
       return verifySignature("sha384", signedAttributes, key, signature);
     case CMS_OIDS.sha512WithRsa:
       return verifySignature("sha512", signedAttributes, key, signature);
+    case CMS_OIDS.ecPublicKey:
     case CMS_OIDS.ecdsaSha256:
     case CMS_OIDS.ecdsaSha384:
     case CMS_OIDS.ecdsaSha512: {
+      // The bare key algorithm, as some services write it, signs with the
+      // digest algorithm the SignerInfo names.
       const hash =
-        signatureAlgorithm.oid === CMS_OIDS.ecdsaSha256
-          ? "sha256"
-          : signatureAlgorithm.oid === CMS_OIDS.ecdsaSha384
-            ? "sha384"
-            : "sha512";
+        signatureAlgorithm.oid === CMS_OIDS.ecPublicKey
+          ? digestHash
+          : signatureAlgorithm.oid === CMS_OIDS.ecdsaSha256
+            ? "sha256"
+            : signatureAlgorithm.oid === CMS_OIDS.ecdsaSha384
+              ? "sha384"
+              : "sha512";
+
+      if (!hash) {
+        throw new SignerSignatureError(
+          `The digest algorithm ${info.digestAlgorithm} is not supported.`,
+        );
+      }
 
       return verifySignature(
         hash,
@@ -557,24 +574,41 @@ function assertSigningCertificate(
   }
 }
 
+/** How far a time-stamping service's clock may be ahead of this one. */
+const CLOCK_SKEW_MS = 5 * 60 * 1000;
+
+/** A timestamp token that checked out. */
+type CheckedTimestamp = {
+  /** The time-stamping unit's certificate, from the token. */
+  authority: Certificate;
+  /** The other certificates the token carries, such as the unit's issuer. */
+  carried: Certificate[];
+  /** When the time-stamping service says it made the time stamp. */
+  genTime: Date;
+};
+
 /**
- * Whether a timestamp token is a signature timestamp for this signature
- * value: its TSTInfo's message imprint is the hash of the value, its signed
- * attributes hold the hash of that TSTInfo, and the time-stamping authority's
- * signature over them verifies with the certificate the token carries.
+ * A timestamp token, if it is one over `imprint`'s data, made by now: its
+ * TSTInfo's message imprint is the hash of that data (`imprint` gives it,
+ * by hash), its signed attributes hold the hash of the TSTInfo and name the
+ * unit's certificate (signing-certificate, as RFC 3161 asks), the unit's
+ * signature over them verifies with that certificate, and the certificate
+ * was valid at the time the token gives.
  */
-function isTimestampFor(
-  bytes: Buffer,
-  token: Tlv,
-  signatureValue: Buffer,
-): boolean {
+function readTimestampToken(
+  token: Buffer,
+  imprint: (hash: string) => Buffer,
+  now: Date,
+): CheckedTimestamp | null {
   try {
-    const info = readSignerInfo(elementBytes(bytes, token), "timestamp");
+    const info = readSignerInfo(token, "timestamp");
     const tstInfo = info.content!;
-    // TSTInfo { version, policy, messageImprint, ... }
-    const imprint = children(tstInfo, children(tstInfo, readTlv(tstInfo))[2]!);
+    // TSTInfo { version, policy, messageImprint, serialNumber, genTime, ... }
+    const tstFields = children(tstInfo, readTlv(tstInfo));
+    const imprintFields = children(tstInfo, tstFields[2]!);
     const imprintHash =
-      HASHES[readOid(tstInfo, children(tstInfo, imprint[0]!)[0]!)];
+      HASHES[readOid(tstInfo, children(tstInfo, imprintFields[0]!)[0]!)];
+    const genTime = readTime(tstInfo, tstFields[4]!);
     const digestHash = HASHES[info.digestAlgorithm];
     const contentType = info.signedAttributeValues.get(CMS_OIDS.contentType);
     const messageDigest = info.signedAttributeValues.get(
@@ -584,49 +618,132 @@ function isTimestampFor(
     if (
       !imprintHash ||
       !digestHash ||
-      !contentBytes(tstInfo, imprint[1]!).equals(
-        createHash(imprintHash).update(signatureValue).digest(),
-      ) ||
+      !contentBytes(tstInfo, imprintFields[1]!).equals(imprint(imprintHash)) ||
       contentType?.length !== 1 ||
       readOid(info.bytes, contentType[0]!) !== CMS_OIDS.tstInfo ||
       messageDigest?.length !== 1 ||
       !contentBytes(info.bytes, messageDigest[0]!).equals(
         createHash(digestHash).update(tstInfo).digest(),
-      )
+      ) ||
+      genTime.getTime() > now.getTime() + CLOCK_SKEW_MS
     ) {
-      return false;
+      return null;
     }
 
-    const authority = findSigner(
-      info,
-      info.certificates.map((certificate) => parseCertificate(certificate)),
+    const certificates = info.certificates.map((certificate) =>
+      parseCertificate(certificate),
     );
+    const authority = findSigner(info, certificates);
 
-    return verifyValue(info, authority.x509.publicKey);
+    // Throws when the token names another certificate, or none.
+    assertSigningCertificate(info, authority);
+
+    if (
+      genTime < new Date(authority.x509.validFrom) ||
+      genTime > new Date(authority.x509.validTo) ||
+      !verifyValue(info, authority.x509.publicKey)
+    ) {
+      return null;
+    }
+
+    return {
+      authority,
+      carried: certificates.filter((certificate) => certificate !== authority),
+      genTime,
+    };
   } catch {
-    return false;
+    return null;
   }
 }
 
-/** Whether the CMS carries a signature timestamp that checks out. */
-function hasSignatureTimestamp(info: ParsedSignerInfo): boolean {
+/**
+ * The CMS's signature timestamps that check out: each over the signature
+ * value, made while the signer's certificate was valid.
+ */
+function signatureTimestamps(
+  info: ParsedSignerInfo,
+  signer: Certificate | null,
+  now: Date,
+): CheckedTimestamp[] {
   const tokens =
     info.unsignedAttributeValues.get(CMS_OIDS.timeStampToken) ?? [];
 
-  return tokens.some((token) =>
-    isTimestampFor(info.bytes, token, info.signature),
+  return tokens.flatMap((token) => {
+    const checked = readTimestampToken(
+      elementBytes(info.bytes, token),
+      (hash) => createHash(hash).update(info.signature).digest(),
+      now,
+    );
+
+    return checked &&
+      (!signer ||
+        (checked.genTime >= new Date(signer.x509.validFrom) &&
+          checked.genTime <= new Date(signer.x509.validTo)))
+      ? [checked]
+      : [];
+  });
+}
+
+/**
+ * Whether a timestamp is a qualified electronic time stamp under Swiss law
+ * (ZertES): its unit's certificate is for time-stamping (RFC 3161's
+ * extended key usage) and belongs to a qualified time-stamping service on
+ * the Swiss trusted list, as swiss-trusted-list.ts reads it. The markers a
+ * token may carry (esi4-qtstStatement-1, QcCClegislation "CH") do not
+ * count on their own: any service can write them, and some recognised
+ * ones do not. Article 14 paragraph 2bis of the Swiss Code of Obligations
+ * treats a qualified signature as handwritten only with a qualified time
+ * stamp.
+ */
+function isSwissQualifiedTimestamp(
+  { authority, carried, genTime }: CheckedTimestamp,
+  services: readonly Certificate[],
+): boolean {
+  return (
+    (authority.x509.keyUsage?.includes(CMS_OIDS.timeStamping) ?? false) &&
+    isFromSwissTimestampService(authority, carried, services, genTime)
   );
 }
 
-export type SignatureLevel = "advanced" | "qualified";
+/**
+ * Whether a document timestamp token (an archive timestamp, RFC 3161) is a
+ * Swiss qualified time stamp over `digest`, the SHA-256 of the covered
+ * bytes, as appendDocumentTimestamp gives it.
+ */
+export function isSwissQualifiedTimestampToken(
+  token: Uint8Array,
+  digest: Uint8Array,
+  {
+    now = new Date(),
+    services = swissTimestampServices(),
+  }: { now?: Date; services?: readonly Certificate[] } = {},
+): boolean {
+  const checked = readTimestampToken(
+    Buffer.from(token),
+    (hash) => (hash === "sha256" ? Buffer.from(digest) : Buffer.alloc(0)),
+    now,
+  );
+
+  return checked !== null && isSwissQualifiedTimestamp(checked, services);
+}
+
+export type { SignatureLevel };
+
+/** The law a qualified signature is qualified under. */
+export type QualifiedSignatureLaw = "ch" | "eu";
 
 export type CheckedSignerSignature = {
   certificate: Certificate;
   /** The certificates the CMS carries, the signer's first. */
   chain: Buffer[];
   issuer: string;
-  /** The certificate says it is qualified, for signatures, on a QSCD. */
+  /**
+   * The certificate says it is qualified, for signatures, on a QSCD, under
+   * EU law or another country's.
+   */
   qualified: boolean;
+  /** The law the certificate is qualified under, when it is one we know. */
+  qualifiedLaw: QualifiedSignatureLaw | null;
   serialNumber: string;
   subject: string;
   /**
@@ -634,6 +751,20 @@ export type CheckedSignerSignature = {
    * signed by the time-stamping authority whose certificate it includes.
    */
   timestamped: boolean;
+  /**
+   * One of the CMS's signature timestamps is a Swiss qualified electronic
+   * time stamp (ZertES).
+   */
+  timestampedSwissQualified: boolean;
+  /**
+   * The signature timestamp a record should name: the Swiss qualified one
+   * when there is one, else the first. Null without a timestamp.
+   */
+  timestamp: {
+    /** The time-stamping unit's certificate subject. */
+    authority: string;
+    genTime: Date;
+  } | null;
   validTo: Date;
 };
 
@@ -641,7 +772,10 @@ function displayName(distinguishedName: string): string {
   return distinguishedName.replace(/\n/g, ", ");
 }
 
-/** Whether a certificate claims to be qualified for electronic signatures. */
+/**
+ * Whether a certificate claims to be qualified for electronic signatures,
+ * under any law.
+ */
 export function isQualifiedSignatureCertificate(
   certificate: Certificate,
 ): boolean {
@@ -651,6 +785,42 @@ export function isQualifiedSignatureCertificate(
     (certificate.qcTypes.length === 0 ||
       certificate.qcTypes.includes(CMS_OIDS.qcTypeSignature))
   );
+}
+
+/**
+ * The law a qualified signature certificate is qualified under: EU when it
+ * has no QcCClegislation statement (EN 319 412-5 forbids one in an EU
+ * qualified certificate), Switzerland when the statement names "CH". Null
+ * for a certificate that is not qualified, qualified only under another
+ * country's law, or whose statement names no country it can be read for.
+ */
+export function qualifiedSignatureLaw(
+  certificate: Certificate,
+): QualifiedSignatureLaw | null {
+  if (!isQualifiedSignatureCertificate(certificate)) {
+    return null;
+  }
+
+  if (!certificate.qcStatements.includes(CMS_OIDS.qcLegislation)) {
+    return "eu";
+  }
+
+  return certificate.qcLegislation.includes("CH") ? "ch" : null;
+}
+
+/** Whether a certificate can make a signature of this level. */
+export function certificateMeetsLevel(
+  certificate: Certificate,
+  level: SignatureLevel,
+): boolean {
+  switch (level) {
+    case "advanced":
+      return true;
+    case "qualified":
+      return qualifiedSignatureLaw(certificate) === "eu";
+    case "qualified_ch":
+      return qualifiedSignatureLaw(certificate) === "ch";
+  }
 }
 
 const NAME_OIDS = {
@@ -728,12 +898,24 @@ export function certificateMatchesName(
  * Checks a signer's CMS before it goes into the document: it signs exactly
  * `contentDigest` (SHA-256 of the revision's signed bytes), it verifies with
  * the certificate it names, that certificate is valid now, and, for a
- * qualified signature, the certificate says it is one.
+ * qualified signature, the certificate says it is one under the law the
+ * level asks for. A Swiss qualified signature also needs a Swiss qualified
+ * time stamp: `timestampedSwissQualified` says whether the CMS has one, and
+ * the caller adds one when it does not.
  */
 export function checkSignerSignature(
   cms: Uint8Array,
   contentDigest: Uint8Array,
-  { level, now = new Date() }: { level: SignatureLevel; now?: Date },
+  {
+    level,
+    now = new Date(),
+    swissTimestampServices: services = swissTimestampServices(),
+  }: {
+    level: SignatureLevel;
+    now?: Date;
+    /** The Swiss qualified time-stamping services' certificates. */
+    swissTimestampServices?: readonly Certificate[];
+  },
 ): CheckedSignerSignature {
   let info: ParsedSignerInfo;
 
@@ -803,13 +985,26 @@ export function checkSignerSignature(
     throw new SignerSignatureError("The signing certificate is not valid now.");
   }
 
-  const qualified = isQualifiedSignatureCertificate(signer);
+  if (!certificateMeetsLevel(signer, level)) {
+    const law = qualifiedSignatureLaw(signer);
 
-  if (level === "qualified" && !qualified) {
-    throw new SignerSignatureError(
-      "The certificate is not a qualified certificate for electronic signatures on a qualified device.",
+    throw new SignerCertificateLevelError(
+      level === "qualified_ch" && law === "eu"
+        ? "The certificate is qualified under EU law (eIDAS), not Swiss law (ZertES). Send the document with EU qualified signatures instead."
+        : level === "qualified_ch"
+          ? "The certificate is not a Swiss qualified certificate for electronic signatures (ZertES) on a qualified device."
+          : level === "qualified" && law === "ch"
+            ? "The certificate is qualified under Swiss law (ZertES), not EU law (eIDAS). Send the document with Swiss qualified signatures instead."
+            : "The certificate is not a qualified certificate for electronic signatures on a qualified device.",
+      { otherLaw: law !== null },
     );
   }
+
+  const timestamps = signatureTimestamps(info, signer, now);
+  const swissTimestamp = timestamps.find((timestamp) =>
+    isSwissQualifiedTimestamp(timestamp, services),
+  );
+  const named = swissTimestamp ?? timestamps[0];
 
   return {
     certificate: signer,
@@ -820,10 +1015,18 @@ export function checkSignerSignature(
         .map((certificate) => certificate.der),
     ],
     issuer: displayName(signer.x509.issuer),
-    qualified,
+    qualified: isQualifiedSignatureCertificate(signer),
+    qualifiedLaw: qualifiedSignatureLaw(signer),
     serialNumber: signer.serial.toString("hex"),
     subject: displayName(signer.x509.subject),
-    timestamped: hasSignatureTimestamp(info),
+    timestamp: named
+      ? {
+          authority: displayName(named.authority.x509.subject),
+          genTime: named.genTime,
+        }
+      : null,
+    timestamped: timestamps.length > 0,
+    timestampedSwissQualified: swissTimestamp !== undefined,
     validTo,
   };
 }
@@ -836,15 +1039,40 @@ export function checkSignerSignature(
  * unsigned attribute. A timestamp attribute that does not check out (empty,
  * for another signature, or not verifying) is replaced. The signature itself
  * is unchanged.
+ *
+ * With `swissQualifiedBy`, the Swiss qualified time-stamping services'
+ * certificates, a timestamp that checks out but is not a Swiss qualified
+ * time stamp is replaced too.
  */
 export async function addSignatureTimestamp(
   cms: Uint8Array,
   timestamp: (imprint: Buffer) => Promise<Buffer>,
+  {
+    now = new Date(),
+    swissQualifiedBy,
+  }: { now?: Date; swissQualifiedBy?: readonly Certificate[] } = {},
 ): Promise<Buffer> {
   const bytes = Buffer.from(cms);
   const info = readSignerInfo(bytes);
+  let signer: Certificate | null;
 
-  if (hasSignatureTimestamp(info)) {
+  try {
+    signer = findSigner(info, info.certificates.map(parseCertificate));
+  } catch {
+    signer = null;
+  }
+
+  // Counted as checkSignerSignature counts them, so a time stamp it would
+  // not take is replaced rather than kept.
+  const existing = signatureTimestamps(info, signer, now);
+
+  if (
+    swissQualifiedBy
+      ? existing.some((checked) =>
+          isSwissQualifiedTimestamp(checked, swissQualifiedBy),
+        )
+      : existing.length > 0
+  ) {
     return bytes;
   }
 

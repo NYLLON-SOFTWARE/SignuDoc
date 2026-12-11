@@ -73,7 +73,7 @@ type ReviewSigner = {
 
 type SendPhase = "error" | "idle" | "sending";
 
-type SignatureLevel = "advanced" | "qualified" | "simple";
+type SignatureLevel = "advanced" | "qualified" | "qualified_ch" | "simple";
 
 function describeSignatureLevel(level: SignatureLevel, providerName: string) {
   switch (level) {
@@ -81,6 +81,8 @@ function describeSignatureLevel(level: SignatureLevel, providerName: string) {
       return `Advanced electronic signatures through ${providerName}`;
     case "qualified":
       return `Qualified electronic signatures through ${providerName}`;
+    case "qualified_ch":
+      return `Qualified electronic signatures (Swiss, ZertES) through ${providerName}`;
     default:
       return "SignuDoc signatures";
   }
@@ -487,22 +489,30 @@ export function ReviewShell({
                     }
                     value={signatureLevel}
                   >
-                    {(["simple", "advanced", "qualified"] as const).map(
-                      (level) => (
-                        <option key={level} value={level}>
-                          {describeSignatureLevel(
-                            level,
-                            record.signingProvider!.name,
-                          )}
-                        </option>
-                      ),
-                    )}
+                    {(
+                      [
+                        "simple",
+                        "advanced",
+                        "qualified",
+                        // Offered only with a Swiss time-stamping service.
+                        ...(record.signingProvider.swiss
+                          ? (["qualified_ch"] as const)
+                          : []),
+                      ] as const
+                    ).map((level) => (
+                      <option key={level} value={level}>
+                        {describeSignatureLevel(
+                          level,
+                          record.signingProvider!.name,
+                        )}
+                      </option>
+                    ))}
                   </select>
                 </label>
                 <p className="mt-3 text-sm leading-6 text-(--secondary)">
                   {signatureLevel === "simple"
                     ? "Signers sign here, and the finished PDF is sealed by this install."
-                    : `Each signer proves who they are at ${record.signingProvider.name} and signs with a certificate in their own name. ${signatureLevel === "qualified" ? "A qualified signature needs a qualified certificate, which not every signer has. " : ""}Which type a document needs is a legal question; this is not legal advice.`}
+                    : `Each signer proves who they are at ${record.signingProvider.name} and signs with a certificate in their own name. ${signatureLevel === "qualified" ? `A qualified signature needs a qualified certificate, which not every signer has. ${record.signingProvider.swiss ? "EU and Swiss qualified signatures do not stand in for each other. " : ""}` : ""}${signatureLevel === "qualified_ch" ? "Each signer needs a Swiss qualified certificate (ZertES), such as one from Swisscom, and each signature gets a Swiss qualified time stamp: together they count as handwritten under Swiss law (Art. 14 para. 2bis CO). Documents that need a notary, such as a personal guarantee (Bürgschaft) over CHF 2,000, cannot be signed this way. " : ""}Which type a document needs is a legal question; this is not legal advice.`}
                 </p>
                 {providerLevelBlocked ? (
                   <p className="notice notice-danger mt-3" role="alert">

@@ -3,11 +3,16 @@ import { createHash, randomBytes } from "node:crypto";
 import { getDb, queryOne, type DbPool } from "./db/connection.ts";
 import type { SignedInAccount } from "./saved-signature.ts";
 import { findSignatures, fillSignature } from "./services/pdf-incremental.ts";
+import type { Certificate } from "./services/pdf-ltv.ts";
 import {
   prepareRevisionZero,
   prepareSignerRevision,
 } from "./services/pdf-revision.ts";
-import { requestDocumentTimestamp, sha256Hex } from "./services/pdf-seal.ts";
+import {
+  PdfSealError,
+  requestDocumentTimestamp,
+  sha256Hex,
+} from "./services/pdf-seal.ts";
 import {
   decryptPrivateKey,
   encryptPrivateKey,
@@ -17,12 +22,14 @@ import {
   addSignatureTimestamp,
   certificateMatchesName,
   checkSignerSignature,
+  SignerCertificateLevelError,
   SignerSignatureError,
   type SignatureLevel,
 } from "./services/signer-cms.ts";
 import {
   signingProviderById,
   SigningProviderError,
+  swissTimestampUrl,
   type ProviderData,
 } from "./services/signing-providers.ts";
 import {
@@ -30,7 +37,9 @@ import {
   type StorageService,
 } from "./services/storage.ts";
 import { buildSignerRevisionKey } from "./services/storage-keys.ts";
+import { swissTimestampServices } from "./services/swiss-trusted-list.ts";
 import type { SignerCheckMethod } from "./signer-checks.ts";
+import type { ProviderSigningProblem } from "./signature-levels.ts";
 import {
   prepareSignerSubmission,
   submitSigningForToken,
@@ -39,7 +48,8 @@ import {
 } from "./signing.ts";
 import { readEnv, resolveAppUrl, type EnvSource } from "./utils/env.ts";
 
-// Signing with a certificate in the signer's own name (eIDAS AdES or QES).
+// Signing with a certificate in the signer's own name (eIDAS AdES or QES,
+// or Swiss ZertES QES).
 //
 // 1. start: the signer fills in their fields as usual and presses Continue.
 //    Their submission is checked as a submit would be, their revision of the
@@ -57,6 +67,93 @@ const SESSION_SECONDS = 30 * 60;
 const SECRET_CONTEXT = "signudoc/provider-session/v1";
 
 export const PROVIDER_RETURN_PATH = "/api/signing/provider/return";
+
+/**
+ * The Swiss qualified time stamp a signature needs could not be had. A
+ * SignerSignatureError, since the signature is refused without it, but
+ * logged as a problem with the time-stamping service, not the signature.
+ */
+class SwissTimestampError extends SignerSignatureError {
+  /**
+   * True when trying again may work (the service could not be reached or
+   * had a server error), false for a mistake in the setup, which signing
+   * again only pays the provider for.
+   */
+  readonly transient: boolean;
+
+  constructor(
+    message: string,
+    options?: { cause?: unknown; transient?: boolean },
+  ) {
+    super(message, options);
+    this.name = "SwissTimestampError";
+    this.transient = options?.transient ?? false;
+  }
+}
+
+/**
+ * A signer's CMS with a Swiss qualified time stamp (ZertES) on its
+ * signature: as it is when the provider added one, else with one from the
+ * install's Swiss qualified time-stamping service in place of any other.
+ * Throws a SwissTimestampError when there is no such service, it fails, or
+ * what it sent is not a Swiss qualified time stamp.
+ */
+export async function addSwissQualifiedTimestamp(
+  cms: Buffer,
+  contentDigest: Buffer,
+  {
+    has,
+    services,
+    timestampUrl,
+  }: {
+    has: boolean;
+    /** The Swiss qualified time-stamping services' certificates. */
+    services: readonly Certificate[];
+    timestampUrl: string | null;
+  },
+): Promise<Buffer> {
+  if (has) {
+    return cms;
+  }
+
+  if (!timestampUrl) {
+    throw new SwissTimestampError(
+      "A Swiss qualified signature needs a Swiss qualified time stamp. The signing provider did not add one, and this install has no Swiss qualified time-stamping service (ZERTES_TIMESTAMP_URL).",
+    );
+  }
+
+  let stamped: Buffer;
+
+  try {
+    stamped = await addSignatureTimestamp(
+      cms,
+      (imprint) => requestDocumentTimestamp(imprint, timestampUrl),
+      { swissQualifiedBy: services },
+    );
+  } catch (error) {
+    // Only a service that could not be reached, or had a server error, is
+    // worth another try: each one costs the signer a signature.
+    const transient = error instanceof PdfSealError && error.transient;
+
+    throw new SwissTimestampError(
+      `The Swiss qualified time stamp failed: ${error instanceof Error ? error.message : "no answer."} ${transient ? "Try again in a moment." : "Check ZERTES_TIMESTAMP_URL and its account."}`,
+      { cause: error, transient },
+    );
+  }
+
+  if (
+    !checkSignerSignature(stamped, contentDigest, {
+      level: "qualified_ch",
+      swissTimestampServices: services,
+    }).timestampedSwissQualified
+  ) {
+    throw new SwissTimestampError(
+      "The time-stamping service did not give a Swiss qualified time stamp (ZertES): its certificate is not from a qualified time-stamping service on the Swiss trusted list. Set ZERTES_TIMESTAMP_URL to a Swiss qualified time-stamping service.",
+    );
+  }
+
+  return stamped;
+}
 
 type SessionSecret = {
   providerData: ProviderData;
@@ -85,8 +182,7 @@ type SessionRow = {
 };
 
 /** Why a signer is sent back to the signing page, as the page shows it. */
-export type ProviderSigningProblem =
-  "cancelled" | "expired" | "failed" | "name";
+export type { ProviderSigningProblem };
 
 export class ProviderSigningError extends Error {
   readonly problem: ProviderSigningProblem;
@@ -175,6 +271,16 @@ export async function startProviderSigning(
     );
   }
 
+  // Checked before the signer goes to the provider (and pays there): the
+  // signature would be refused afterwards without a Swiss qualified time
+  // stamp. The send checks this too, but the setting may have gone since.
+  if (level === "qualified_ch" && !swissTimestampUrl(env)) {
+    throw new SigningMutationError(
+      "This document asks for Swiss qualified signatures, and this site's Swiss qualified time-stamping service is not set up any more. Ask the sender for help.",
+      503,
+    );
+  }
+
   const returnUrl = returnUrlFor(env);
   let base: Uint8Array;
 
@@ -211,9 +317,11 @@ export async function startProviderSigning(
       fieldName: signatureFieldName(signer.name, prepared.signerIndex),
       name: signer.name,
       reason:
-        level === "qualified"
-          ? "Qualified electronic signature"
-          : "Advanced electronic signature",
+        level === "qualified_ch"
+          ? "Qualified electronic signature (ZertES)"
+          : level === "qualified"
+            ? "Qualified electronic signature"
+            : "Advanced electronic signature",
       signingTime: new Date(submittedAt * 1000),
     },
   });
@@ -538,7 +646,9 @@ export async function resumeProviderSigning(
       error instanceof SigningProviderError ? error.message : "Signing failed.",
       query.get("error") || /cancel/i.test(String(error))
         ? "cancelled"
-        : "failed",
+        : error instanceof SigningProviderError && error.problem
+          ? error.problem
+          : "failed",
       secret.token,
       { cause: error },
     );
@@ -559,8 +669,10 @@ export async function resumeProviderSigning(
   }
 
   try {
+    const services = swissTimestampServices(env);
     const checked = checkSignerSignature(step.cms, contentDigest, {
       level: session.level,
+      swissTimestampServices: services,
     });
 
     // The signature has to be the invited signer's own: a signing link
@@ -572,22 +684,38 @@ export async function resumeProviderSigning(
     }
     const timestampUrl = readEnv(env, "SEAL_TIMESTAMP_URL");
     let cms = step.cms;
-    let timestamped = checked.timestamped;
 
-    // A signature timestamp (PAdES B-T) proves when the signer signed. The
-    // provider usually adds one; when it did not, the install's own
-    // time-stamping service can.
-    if (!timestamped && timestampUrl) {
+    if (session.level === "qualified_ch") {
+      // Swiss law treats a qualified signature as handwritten only with a
+      // qualified time stamp (Art. 14 para. 2bis CO). Without one from the
+      // provider, the install's Swiss qualified time-stamping service adds
+      // it, and without either the signature is refused.
+      cms = await addSwissQualifiedTimestamp(cms, contentDigest, {
+        has: checked.timestampedSwissQualified,
+        services,
+        timestampUrl: swissTimestampUrl(env),
+      });
+    } else if (!checked.timestamped && timestampUrl) {
+      // A signature timestamp (PAdES B-T) proves when the signer signed.
+      // The provider usually adds one; when it did not, the install's own
+      // time-stamping service can.
       try {
         cms = await addSignatureTimestamp(cms, (imprint) =>
           requestDocumentTimestamp(imprint, timestampUrl),
         );
-        timestamped = true;
       } catch (error) {
         console.warn("[signing] The signature timestamp failed:", error);
       }
     }
 
+    // The signature as it goes in, with the timestamp the record names.
+    const final =
+      cms === step.cms
+        ? checked
+        : checkSignerSignature(cms, contentDigest, {
+            level: session.level,
+            swissTimestampServices: services,
+          });
     const prepared = (await storageService.getObject(session.revisionKey)).body;
 
     if (!signedContentDigest(prepared).equals(contentDigest)) {
@@ -621,7 +749,17 @@ export async function resumeProviderSigning(
             method: step.method ?? null,
             provider: provider.name,
             qualified: checked.qualified,
-            timestamped,
+            qualifiedUnder:
+              checked.qualifiedLaw === "ch"
+                ? "zertes"
+                : checked.qualifiedLaw === "eu"
+                  ? "eidas"
+                  : null,
+            timestampAuthority: final.timestamp?.authority ?? null,
+            timestampGenTime: final.timestamp
+              ? Math.floor(final.timestamp.genTime.getTime() / 1000)
+              : null,
+            timestamped: final.timestamped,
           },
           revision: {
             bytes: signed,
@@ -645,10 +783,23 @@ export async function resumeProviderSigning(
     await failSession(session, database, storageService, "signing");
 
     if (error instanceof SignerSignatureError) {
-      console.error("[signing] The provider's signature was refused:", error);
+      console.error(
+        error instanceof SwissTimestampError
+          ? "[signing] The Swiss qualified time stamp failed:"
+          : "[signing] The provider's signature was refused:",
+        error,
+      );
       throw new ProviderSigningError(
         error.message,
-        error instanceof SignerNameError ? "name" : "failed",
+        error instanceof SignerNameError
+          ? "name"
+          : error instanceof SignerCertificateLevelError
+            ? error.otherLaw
+              ? "jurisdiction"
+              : "level"
+            : error instanceof SwissTimestampError && !error.transient
+              ? "timestamp"
+              : "failed",
         secret.token,
         { cause: error },
       );

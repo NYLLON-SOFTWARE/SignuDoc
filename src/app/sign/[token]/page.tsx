@@ -13,6 +13,7 @@ import {
   getRequestUserAgent,
 } from "@/lib/security/request";
 import type { SigningVerificationState } from "@/lib/schemas/signing";
+import { PROVIDER_SIGNING_PROBLEMS } from "@/lib/signature-levels";
 import { verifiedMethodsFromCookies } from "@/lib/signer-checks";
 import {
   SigningAccessError,
@@ -27,8 +28,6 @@ type SignPageProps = {
   searchParams: Promise<{ signatureProblem?: string | string[] }>;
 };
 
-const SIGNATURE_PROBLEMS = ["cancelled", "expired", "failed", "name"] as const;
-
 export default async function SignPage({
   params,
   searchParams,
@@ -36,7 +35,8 @@ export default async function SignPage({
   const { token } = await params;
   const { signatureProblem: problemParam } = await searchParams;
   const signatureProblem =
-    SIGNATURE_PROBLEMS.find((problem) => problem === problemParam) ?? null;
+    PROVIDER_SIGNING_PROBLEMS.find((problem) => problem === problemParam) ??
+    null;
   let initialState:
     | "already-signed"
     | "completed"

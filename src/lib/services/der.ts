@@ -15,6 +15,7 @@ export const TAG = {
   null: 0x05,
   octetString: 0x04,
   oid: 0x06,
+  printableString: 0x13,
   sequence: 0x30,
   set: 0x31,
   utcTime: 0x17,

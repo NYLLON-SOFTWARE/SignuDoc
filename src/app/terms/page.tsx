@@ -153,10 +153,10 @@ export default async function TermsPage() {
         </p>
         <p>
           SignuDoc does not provide qualified electronic signatures under eIDAS
-          and does not promise that a SignuDoc workflow will satisfy any
-          country-specific trust-service, certificate, identity-proofing, or
-          notarization regime outside the ordinary U.S. electronic-signature
-          context.
+          or the Swiss ZertES and does not promise that a SignuDoc workflow will
+          satisfy any country-specific trust-service, certificate,
+          identity-proofing, or notarization regime outside the ordinary U.S.
+          electronic-signature context.
         </p>
       </section>
 

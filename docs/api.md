@@ -188,8 +188,11 @@ Things to know:
   business agreement and not one of the kinds of document that the law does
   not let be signed electronically (see `/electronic-signatures` on your
   install). `expiresInDays` (1 to 365) and `reminderIntervalDays` (1 to 30)
-  are as in the web app, and `signatureLevel` is `advanced` or `qualified` on
-  installs with a signing provider. `"delivery": "embedded"` sends no
+  are as in the web app, and `signatureLevel` is `advanced`, `qualified` (EU,
+  eIDAS) or `qualified_ch` (Swiss, ZertES) on installs with a signing
+  provider. `qualified_ch` also needs a Swiss qualified time-stamping service
+  (`ZERTES_TIMESTAMP_URL`); without one it is refused
+  with 400. `"delivery": "embedded"` sends no
   emails and has your app show the signing page instead (see
   [Embedded signing](#embedded-signing)); the default is `"email"`.
 - **All or nothing.** If anything about the request is wrong, such as a

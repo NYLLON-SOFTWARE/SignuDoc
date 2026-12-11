@@ -8,6 +8,72 @@ release says when it does.
 
 ## [Unreleased]
 
+### Added
+
+- Qualified electronic signatures under Swiss law (ZertES). With a signing
+  provider and a Swiss qualified time-stamping service set up, the review
+  page offers "Qualified electronic signatures (Swiss, ZertES)" next to the
+  EU one, and the API takes `qualified_ch` as `signatureLevel`. Each
+  signer's certificate has to be qualified under Swiss law (QcCClegislation
+  "CH"), and each signature gets a Swiss qualified time stamp, from the
+  provider or from the new `ZERTES_TIMESTAMP_URL`, as Swiss law asks for a
+  signature to count as handwritten (Art. 14 para. 2bis of the Code of
+  Obligations). A time stamp counts as Swiss qualified when its unit's
+  certificate comes from a qualified time-stamping service on the Swiss
+  trusted list, kept as a copy in the code
+  (`scripts/update-swiss-trusted-list.ts` refreshes it), plus any in the new
+  `ZERTES_TRUSTED_TIMESTAMP_CERTIFICATES`. The finished PDF's archive
+  timestamp then comes from `ZERTES_TIMESTAMP_URL` too, and only if it is
+  Swiss qualified. Adds `20261210120000_swiss_qualified_signatures.sql`,
+  which allows the new level. (Issue #117.)
+- A Swiss section on `/electronic-signatures`: what Swiss law asks more of
+  than a simple electronic signature (a public deed, a handwritten will, a
+  personal guarantee), and when a Swiss qualified signature meets written
+  form. The permitted-use list's version moves to 2026-12-10.
+- The certificate of completion says which law a signer's qualified
+  certificate is qualified under (eIDAS or ZertES), and which
+  time-stamping unit stamped the signature, and when.
+- With eID Easy, signers only see methods of the level the envelope asks
+  for, and `EIDEASY_ALLOWED_METHODS` and `EIDEASY_SWISS_ALLOWED_METHODS`
+  narrow them to a list.
+- Long-term validation reads revocation lists and OCSP answers signed with
+  RSA-PSS, as Swisscom's and SwissSign's newer ones are, and does not look
+  for revocation of short-term certificates that say they have none
+  (RFC 9608 noRevAvail, ETSI valassured-ST-certs).
+- A timestamp server's user name and password can be given in its address
+  (`https://user:password@host/path`), and are sent as HTTP Basic
+  authentication, as qualified time-stamping services ask.
+
+### Changed
+
+- A certificate qualified only under another country's law, such as a Swiss
+  one, is no longer taken for an EU qualified signature: EU and Swiss
+  qualified signatures do not recognise each other. A certificate whose
+  QcCClegislation statement names no readable country counts as neither,
+  and so does one with a second statement that is empty or names none.
+- A signer whose certificate is not of the kind the envelope asks for (not
+  qualified, or qualified under the other law) is told not to sign again
+  with it, instead of being asked to try again. With a CSC service this
+  holds too when none of the signer's certificates is of that kind.
+- A CSC remote signing service is asked to sign with
+  sha256WithRSAEncryption, or RSASSA-PSS, when the credential lists it,
+  and with the bare EC key algorithm when that is all an EC credential
+  lists. `hashAlgorithmOID` is sent only when the algorithm does not name
+  the hash. An expired certificate is passed over for a valid one.
+- A signature made with the bare EC key algorithm (`ecPublicKey`), as some
+  services write it, is checked with the digest algorithm it names.
+- A signature time stamp counts only when it names the certificate of the
+  unit that made it, and its time is not in the future and falls within the
+  signer's certificate's validity. A Swiss one also needs every certificate
+  between the unit and the trusted list valid at its time, and each path
+  there is tried, so that a cross-signed CA does not hide one.
+- RSASSA-PSS parameters that are not a SEQUENCE, or a salt length that is
+  negative or not an INTEGER, are refused rather than read as the defaults.
+- A timestamp server's answer is read up to 256 KB, its address has to be
+  http or https, and with a user name and password in the address
+  redirects are refused. An answer cut off part way is treated as the
+  service being down, so the signer may try again.
+
 ## [0.9.9] - 2026-12-08
 
 Thai works from end to end, senders can group checkboxes with a rule, signers
