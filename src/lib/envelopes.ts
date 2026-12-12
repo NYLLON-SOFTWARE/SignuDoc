@@ -98,6 +98,7 @@ import {
 } from "./services/email.ts";
 import { withUserEmailLegalFooter } from "./services/email-legal-footer.ts";
 import { buildSigningInvitationEmail } from "./services/signing-invitation-email.ts";
+import { canSendText } from "./services/sms.ts";
 import {
   findTypedValueTooLongForField,
   loadInstallSealer,
@@ -137,6 +138,11 @@ import {
 import { formatEnvelopeOwner, sharesTeamCondition } from "./envelope-access.ts";
 import { PERMITTED_USE_VERSION } from "./permitted-uses.ts";
 import { hashAccessCode } from "./signer-checks.ts";
+import {
+  type SigningTextInput,
+  textSigningLink,
+  textSigningLinks,
+} from "./signing-texts.ts";
 import {
   describeSignerLimit,
   getMaxSignersPerEnvelope,
@@ -434,6 +440,8 @@ export type DraftSignerStepSigner = {
   id: string;
   name: string;
   order: number;
+  /** Set on the signers step only: the mobile number texts go to. */
+  phone?: string | null;
   requireEmailCode?: boolean;
   /** A signer, or an approver who has no fields. */
   role: RecipientRole;
@@ -452,6 +460,8 @@ export type DraftSignerStepData = {
   part11Mode?: boolean;
   signers: readonly DraftSignerStepSigner[];
   status: EnvelopeRecord["status"];
+  /** The install can text signers their link (SMS_DRIVER is set). */
+  textEnabled?: boolean;
 };
 
 export type PrepareEnvelopeData = {
@@ -640,6 +650,8 @@ const TIMELINE_TONE_MAP: Record<
   reauthentication_failed: "danger",
   reminded_auto: "neutral",
   signer_corrected: "neutral",
+  text_failed: "danger",
+  text_sent: "neutral",
   reminded_manual: "neutral",
   sent: "neutral",
   signed: "success",
@@ -1029,9 +1041,10 @@ export async function copyEnvelopeToDraft(
               require_email_code,
               signature_meaning,
               signing_step,
-              role
+              role,
+              phone
             ) VALUES (
-              $1, $2, $3, $4, $5, 'pending', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, $6, $7, $8, $9, $10, $11, $12
+              $1, $2, $3, $4, $5, 'pending', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, $6, $7, $8, $9, $10, $11, $12, $13
             )
           `,
           [
@@ -1048,6 +1061,7 @@ export async function copyEnvelopeToDraft(
             signingStepOf(signer),
             // An approver stays an approver in the copy.
             signer.role ?? "signer",
+            checks.get(signer.id)?.phone ?? null,
           ],
         );
       }
@@ -1400,6 +1414,7 @@ async function listSignerCheckSettings(
     string,
     {
       hasAccessCode: boolean;
+      phone: string | null;
       requireEmailCode: boolean;
       signatureMeaning: SignatureMeaning | null;
     }
@@ -1408,6 +1423,7 @@ async function listSignerCheckSettings(
   const rows = await queryMany<{
     hasAccessCode: boolean;
     id: string;
+    phone: string | null;
     requireEmailCode: boolean;
     signatureMeaning: string | null;
   }>(
@@ -1416,6 +1432,7 @@ async function listSignerCheckSettings(
       SELECT
         id,
         access_code_hash IS NOT NULL AS "hasAccessCode",
+        phone,
         require_email_code AS "requireEmailCode",
         signature_meaning AS "signatureMeaning"
       FROM signers
@@ -1429,6 +1446,7 @@ async function listSignerCheckSettings(
       row.id,
       {
         hasAccessCode: Boolean(row.hasAccessCode),
+        phone: row.phone,
         requireEmailCode: Boolean(row.requireEmailCode),
         signatureMeaning: parseSignatureMeaning(row.signatureMeaning),
       },
@@ -1939,6 +1957,22 @@ export function buildTimelineDescription(event: AuditEventRecord): string {
       return typeof event.metadata?.recipient === "string"
         ? `Email accepted for delivery to ${event.metadata.recipient}`
         : "Email accepted for delivery";
+    case "text_sent":
+      return typeof event.metadata?.recipient === "string"
+        ? `Text message accepted for delivery to ${event.metadata.recipient}`
+        : "Text message accepted for delivery";
+    case "text_failed": {
+      const recipient =
+        typeof event.metadata?.recipient === "string"
+          ? ` to ${event.metadata.recipient}`
+          : "";
+      const code =
+        typeof event.metadata?.errorCode === "string"
+          ? ` (error ${event.metadata.errorCode})`
+          : "";
+
+      return `Text message could not be delivered${recipient}${code}`;
+    }
     case "completed":
       return "Final signed PDF and certificate generated";
     case "voided":
@@ -2455,6 +2489,7 @@ export async function getDraftSignerStepDataForUser(
         id: signer.id,
         name: signer.name,
         order: signer.signOrder,
+        phone: checks.get(signer.id)?.phone ?? null,
         requireEmailCode: checks.get(signer.id)?.requireEmailCode ?? false,
         role: signer.role ?? "signer",
         signatureMeaning: checks.get(signer.id)?.signatureMeaning ?? null,
@@ -2462,6 +2497,7 @@ export async function getDraftSignerStepDataForUser(
       }),
     ),
     status: envelope.status,
+    textEnabled: canSendText(),
   };
 }
 
@@ -3527,6 +3563,21 @@ export async function sendDraftEnvelope(
     );
   }
 
+  // The same link by text, for signers with a mobile number. A text never
+  // decides whether the envelope went out: the first email does.
+  await textSigningLinks(
+    firstSigners.map((signer) => ({
+      envelopeId,
+      envelopeTitle: envelope.title,
+      kind: "invitation" as const,
+      role: signer.role,
+      senderName: input.senderName,
+      signerId: signer.id,
+      signingUrl: issuedLinks.get(signer.id)!.url,
+    })),
+    { database },
+  );
+
   // Only now that the invitations are out is the envelope really sent.
   await releaseSentWebhook(envelopeId, database).catch((error: unknown) => {
     // Then it goes out when its hold runs out instead.
@@ -3721,7 +3772,10 @@ export async function correctSentEnvelopeSigner(
   const branding = await getBranding();
   const emailAddresses = emailService ? null : await resolveEmailAddresses();
 
-  return withTransaction(async (tx) => {
+  // Texted once the correction is saved, never from inside its transaction.
+  let correctedText: SigningTextInput | null = null;
+
+  const corrected = await withTransaction(async (tx) => {
     const envelope = await queryOne<{
       delivery: string;
       expiresAt: number | null;
@@ -3943,6 +3997,9 @@ export async function correctSentEnvelopeSigner(
           signing_token_expires_at = $4,
           last_notified_at = $5,
           consented_at = NULL,
+          -- A new address can be a different person: never text their link
+          -- to the number saved for the one they replace.
+          phone = CASE WHEN lower(email) = lower($2) THEN phone ELSE NULL END,
           email_code_hash = NULL,
           email_code_expires_at = NULL,
           email_code_attempts = 0,
@@ -4035,6 +4092,15 @@ export async function correctSentEnvelopeSigner(
         },
         tx,
       );
+      correctedText = {
+        envelopeId,
+        envelopeTitle: envelope.title,
+        kind: "invitation",
+        role: signer.role === "approver" ? "approver" : "signer",
+        senderName: context.senderName,
+        signerId,
+        signingUrl: issuedLink.url,
+      };
 
       return correctSentSignerResponseSchema.parse({
         email: nextEmail,
@@ -4074,6 +4140,13 @@ export async function correctSentEnvelopeSigner(
       signerId,
     });
   }, database);
+
+  // The old link no longer works, so a texted one is replaced too.
+  if (correctedText) {
+    await textSigningLink(correctedText, { database });
+  }
+
+  return corrected;
 }
 
 /**
@@ -4808,6 +4881,7 @@ export async function replaceDraftEnvelopeSigners(
       email: signer.email,
       id: persistedSignerId,
       name: signer.name,
+      phone: signer.phone,
       requireEmailCode: signer.requireEmailCode,
       role: signer.role ?? "signer",
       signatureMeaning: signer.signatureMeaning,
@@ -4881,7 +4955,8 @@ export async function replaceDraftEnvelopeSigners(
               require_email_code = COALESCE($9, require_email_code),
               signature_meaning = CASE WHEN $10::boolean THEN $11 ELSE signature_meaning END,
               signing_step = $12,
-              role = $13
+              role = $13,
+              phone = CASE WHEN $14::boolean THEN $15 ELSE phone END
             WHERE id = $5 AND envelope_id = $6
           `,
           [
@@ -4898,6 +4973,8 @@ export async function replaceDraftEnvelopeSigners(
             signer.signatureMeaning ?? null,
             signer.signingStep,
             signer.role,
+            signer.phone !== undefined,
+            signer.phone ?? null,
           ],
         );
 
@@ -4939,9 +5016,10 @@ export async function replaceDraftEnvelopeSigners(
               require_email_code,
               signature_meaning,
               signing_step,
-              role
+              role,
+              phone
             ) VALUES (
-              $1, $2, $3, $4, $5, 'pending', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, $6, $7, $8, $9, $10, $11, $12
+              $1, $2, $3, $4, $5, 'pending', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, $6, $7, $8, $9, $10, $11, $12, $13
             )
           `,
           [
@@ -4957,6 +5035,7 @@ export async function replaceDraftEnvelopeSigners(
             signer.signatureMeaning ?? null,
             signer.signingStep,
             signer.role,
+            signer.phone ?? null,
           ],
         );
       }
@@ -5026,6 +5105,7 @@ export async function replaceDraftEnvelopeSigners(
         hasAccessCode: checks.get(signer.id)?.hasAccessCode ?? false,
         id: signer.id,
         name: signer.name,
+        phone: checks.get(signer.id)?.phone ?? null,
         requireEmailCode: checks.get(signer.id)?.requireEmailCode ?? false,
         role: signer.role ?? "signer",
         signatureMeaning: checks.get(signer.id)?.signatureMeaning ?? null,

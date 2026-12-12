@@ -146,6 +146,7 @@ import {
   signingStepOf,
 } from "./signing-steps.ts";
 import { type DateFormat, formatSigningDate } from "./signing-date.ts";
+import { type SigningTextInput, textSigningLinks } from "./signing-texts.ts";
 
 export type SigningRequestMeta = {
   ipAddress?: string | null;
@@ -3228,6 +3229,8 @@ async function submitSigningOnce(
           ? await findSignersSharingEmailOrNone(context.envelope.id, database)
           : new Set<string>();
 
+      const nextStepTexts: SigningTextInput[] = [];
+
       for (const nextSignerDelivery of invitations) {
         try {
           const delivery = await emailService.send(
@@ -3261,7 +3264,19 @@ async function submitSigningOnce(
             error,
           );
         }
+
+        nextStepTexts.push({
+          envelopeId: context.envelope.id,
+          envelopeTitle: context.envelope.title,
+          kind: "invitation",
+          role: nextSignerDelivery.role,
+          senderName: normalizeSenderName(context.sender),
+          signerId: nextSignerDelivery.id,
+          signingUrl: nextSignerDelivery.url,
+        });
       }
+
+      await textSigningLinks(nextStepTexts, { database });
 
       await rememberSignedSignature(
         context.signer.email,

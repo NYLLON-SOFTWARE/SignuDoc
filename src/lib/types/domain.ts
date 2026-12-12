@@ -98,6 +98,8 @@ export const auditEventTypes = [
   "signer_corrected",
   "approved",
   "rejected",
+  "text_sent",
+  "text_failed",
 ] as const;
 
 /**
