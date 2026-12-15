@@ -8,6 +8,20 @@ release says when it does.
 
 ## [Unreleased]
 
+### Added
+
+- Templates can be shared with the owner's teams (#262). Under Templates,
+  "Share with my teams" (also a box when saving one) lets everyone on any of
+  the owner's teams see and use it, or send it to many; they find it under
+  "From my teams". The draft it makes is theirs. Only the owner shares it or
+  stops sharing it. Administrators see every shared template and may delete
+  one; private templates stay private. When an account is closed on an
+  install that keeps its records, its shared templates move to the
+  administrator who receives its finished envelopes. Sharing, using a
+  teammate's template and deleting someone else's are in the site audit
+  trail. `GET /api/v1/templates` lists shared templates too, with `shared`
+  and `owner`. A migration adds `templates.shared_with_teams`.
+
 ## [0.9.9] - 2026-12-08
 
 Thai works from end to end, senders can group checkboxes with a rule, signers

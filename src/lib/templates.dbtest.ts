@@ -198,8 +198,10 @@ test("a template keeps the document, the fields and the order, and no one's name
       fieldCountLabel: "6 fields",
       id: template.id,
       name: "Residential lease",
+      owner: null,
       pageCountLabel: "2 pages",
       roleNames: ["Tenant", "Landlord"],
+      sharedWithTeams: false,
     },
   ]);
 

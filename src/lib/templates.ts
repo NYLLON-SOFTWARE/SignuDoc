@@ -23,10 +23,12 @@ import {
   describeChoiceFieldProblem,
   findChoiceFieldProblem,
 } from "./field-choices.ts";
+import { sharesTeamCondition } from "./envelope-access.ts";
 import { fieldPlacementListSchema } from "./schemas/field.ts";
 import {
   saveTemplateSchema,
   templateRolesSchema,
+  templateSharingSchema,
   useTemplateSchema,
   type TemplateRole,
 } from "./schemas/template.ts";
@@ -47,6 +49,13 @@ import {
 // the signing order is a role ("Client"), filled in when the template is
 // used. It is made from an envelope and turned back into a draft envelope,
 // so everything a draft can hold, a template can hold.
+//
+// A template is its owner's alone until they share it with their teams.
+// Then everyone on a team with the owner can see it and use it, as can an
+// administrator, who may also delete it. Only the owner shares it or stops
+// sharing it. A draft made from it is an ordinary draft of the person who
+// made it, like one made from their own template. Private templates stay
+// private from administrators too, as drafts do.
 
 /** A guard on storage, not a product limit anyone should run into. */
 export const MAX_TEMPLATES_PER_USER = 100;
@@ -93,8 +102,12 @@ type TemplateRow = {
   fields: unknown;
   id: string;
   name: string;
+  ownerEmail: string;
+  ownerName: string | null;
+  ownerUserId: string;
   pageCount: number;
   roles: unknown;
+  sharedWithTeams: boolean;
   sourcePdfFilename: string;
   sourcePdfKey: string;
 };
@@ -104,9 +117,20 @@ export type TemplateListItem = {
   fieldCountLabel: string;
   id: string;
   name: string;
+  /** Who saved it, when that is someone else; null for the viewer's own. */
+  owner: { email: string; name: string | null } | null;
   pageCountLabel: string;
   /** In signing order. */
   roleNames: string[];
+  sharedWithTeams: boolean;
+};
+
+/** A template that was used or deleted, for the route's audit record. */
+export type TemplateReference = {
+  id: string;
+  name: string;
+  ownerEmail: string | null;
+  ownerUserId: string;
 };
 
 /** What the "use this template" form needs. */
@@ -126,18 +150,49 @@ export type SavedTemplate = {
 export type DraftFromTemplate = {
   envelopeId: string;
   redirectPath: string;
+  /** The template it came from, for the caller's audit record. */
+  template: TemplateReference;
 };
 
 const TEMPLATE_COLUMNS = `
-  id,
-  name,
-  page_count AS "pageCount",
-  roles,
-  fields,
-  source_pdf_key AS "sourcePdfKey",
-  source_pdf_filename AS "sourcePdfFilename",
-  created_at AS "createdAt"
+  templates.id,
+  templates.name,
+  templates.page_count AS "pageCount",
+  templates.roles,
+  templates.fields,
+  templates.source_pdf_key AS "sourcePdfKey",
+  templates.source_pdf_filename AS "sourcePdfFilename",
+  templates.created_at AS "createdAt",
+  templates.user_id AS "ownerUserId",
+  templates.shared_with_teams AS "sharedWithTeams",
+  owner.email AS "ownerEmail",
+  owner.name AS "ownerName"
 `;
+
+const TEMPLATE_FROM = `
+  FROM templates
+  JOIN public."user" owner ON owner.id = templates.user_id
+`;
+
+/** SQL that is true when the account `viewer` (such as "$1") is an administrator. */
+function isAdminCondition(viewer: string): string {
+  return `EXISTS (SELECT 1 FROM public."user" viewer WHERE viewer.id = ${viewer} AND viewer.role = 'admin')`;
+}
+
+/**
+ * SQL that is true when the account `viewer` may see and use the template
+ * row: it is theirs, or it is shared and they are on a team with its owner
+ * or are an administrator.
+ */
+export function templateVisibleCondition(viewer: string): string {
+  return `(
+    templates.user_id = ${viewer}
+    OR (
+      templates.shared_with_teams
+      AND (${sharesTeamCondition(viewer, "templates")} OR ${isAdminCondition(viewer)})
+    )
+  )`;
+}
 
 const dateFormatter = new Intl.DateTimeFormat("en-US", {
   day: "numeric",
@@ -198,9 +253,29 @@ async function getTemplateRow(
 ): Promise<TemplateRow | null> {
   return queryOne<TemplateRow>(
     database,
-    `SELECT ${TEMPLATE_COLUMNS} FROM templates WHERE id = $1 AND user_id = $2`,
+    `SELECT ${TEMPLATE_COLUMNS} ${TEMPLATE_FROM} WHERE templates.id = $1 AND ${templateVisibleCondition("$2")}`,
     [templateId, userId],
   );
+}
+
+function toReference(row: TemplateRow): TemplateReference {
+  return {
+    id: row.id,
+    name: row.name,
+    ownerEmail: row.ownerEmail,
+    ownerUserId: row.ownerUserId,
+  };
+}
+
+/** The template, when `userId` may use it, for a route's audit record. */
+export async function getTemplateReference(
+  userId: string,
+  templateId: string,
+  database: DbExecutor = getDb(),
+): Promise<TemplateReference | null> {
+  const row = await getTemplateRow(userId, templateId, database);
+
+  return row ? toReference(row) : null;
 }
 
 export async function listTemplatesForUser(
@@ -211,9 +286,9 @@ export async function listTemplatesForUser(
     database,
     `
       SELECT ${TEMPLATE_COLUMNS}
-      FROM templates
-      WHERE user_id = $1
-      ORDER BY created_at DESC, id ASC
+      ${TEMPLATE_FROM}
+      WHERE ${templateVisibleCondition("$1")}
+      ORDER BY templates.created_at DESC, templates.id ASC
     `,
     [userId],
   );
@@ -223,13 +298,20 @@ export async function listTemplatesForUser(
     fieldCountLabel: countLabel(countFields(row.fields), "field"),
     id: row.id,
     name: row.name,
+    owner:
+      row.ownerUserId === userId
+        ? null
+        : { email: row.ownerEmail, name: row.ownerName },
     pageCountLabel: countLabel(row.pageCount, "page"),
     roleNames: readRoleNames(row.roles),
+    sharedWithTeams: row.sharedWithTeams,
   }));
 }
 
 export type TemplateForBulkSend = UseTemplateData & {
   fields: unknown;
+  /** Who saved it: someone else's, for a teammate's shared template. */
+  ownerUserId: string;
   sourcePdfFilename: string;
   sourcePdfKey: string;
 };
@@ -409,6 +491,7 @@ export async function getTemplateForBulkSend(
     fields: row.fields,
     id: row.id,
     name: row.name,
+    ownerUserId: row.ownerUserId,
     pageCountLabel: countLabel(row.pageCount, "page"),
     roles: roles.data,
     sourcePdfFilename: row.sourcePdfFilename,
@@ -581,9 +664,10 @@ export async function saveEnvelopeAsTemplate(
             page_count,
             roles,
             fields,
+            shared_with_teams,
             created_at,
             updated_at
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb, $10, $10)
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb, $11, $10, $10)
         `,
         [
           templateId,
@@ -596,6 +680,7 @@ export async function saveEnvelopeAsTemplate(
           JSON.stringify(roles),
           JSON.stringify(fields),
           now,
+          parsedInput.sharedWithTeams ?? false,
         ],
       );
     }, database);
@@ -729,9 +814,15 @@ export async function createDraftFromTemplate(
     // Everything is already in place, so the sender lands where they can
     // check it and send. The earlier steps are one click back.
     redirectPath: `/envelopes/${envelopeId}/review`,
+    template: toReference(template),
   };
 }
 
+/**
+ * Deletes a template: the owner's own, or, for an administrator, one that
+ * its owner shared. Returns what was deleted, so the caller can record an
+ * administrator removing someone else's.
+ */
 export async function deleteTemplate(
   userId: string,
   templateId: string,
@@ -739,13 +830,22 @@ export async function deleteTemplate(
     database = getDb(),
     storageService = createStorageService(),
   }: TemplateOptions = {},
-): Promise<void> {
-  const template = await queryOne<{ sourcePdfKey: string }>(
+): Promise<TemplateReference> {
+  const template = await queryOne<TemplateReference & { sourcePdfKey: string }>(
     database,
     `
-      SELECT source_pdf_key AS "sourcePdfKey"
-      FROM templates
-      WHERE id = $1 AND user_id = $2
+      SELECT
+        templates.id,
+        templates.name,
+        templates.user_id AS "ownerUserId",
+        owner.email AS "ownerEmail",
+        templates.source_pdf_key AS "sourcePdfKey"
+      ${TEMPLATE_FROM}
+      WHERE templates.id = $1
+        AND (
+          templates.user_id = $2
+          OR (templates.shared_with_teams AND ${isAdminCondition("$2")})
+        )
     `,
     [templateId, userId],
   );
@@ -773,8 +873,60 @@ export async function deleteTemplate(
     );
   }
 
-  await database.query(`DELETE FROM templates WHERE id = $1 AND user_id = $2`, [
-    templateId,
-    userId,
-  ]);
+  await database.query(`DELETE FROM templates WHERE id = $1`, [templateId]);
+
+  return {
+    id: template.id,
+    name: template.name,
+    ownerEmail: template.ownerEmail,
+    ownerUserId: template.ownerUserId,
+  };
+}
+
+/**
+ * Shares the owner's template with their teams, or stops sharing it. Only
+ * the owner may. Drafts already made from it are their makers' and stay.
+ * Returns the template, or null when sharing was already as asked.
+ */
+export async function setTemplateSharing(
+  userId: string,
+  templateId: string,
+  input: unknown,
+  database: DbExecutor = getDb(),
+): Promise<(TemplateReference & { sharedWithTeams: boolean }) | null> {
+  const { sharedWithTeams } = templateSharingSchema.parse(input);
+  const current = await queryOne<{ name: string; sharedWithTeams: boolean }>(
+    database,
+    `
+      SELECT name, shared_with_teams AS "sharedWithTeams"
+      FROM templates
+      WHERE id = $1 AND user_id = $2
+    `,
+    [templateId, userId],
+  );
+
+  if (!current) {
+    throw new TemplateError("Template not found.", 404);
+  }
+
+  if (current.sharedWithTeams === sharedWithTeams) {
+    return null;
+  }
+
+  await database.query(
+    `
+      UPDATE templates
+      SET shared_with_teams = $3, updated_at = $4
+      WHERE id = $1 AND user_id = $2
+    `,
+    [templateId, userId, sharedWithTeams, Math.floor(Date.now() / 1000)],
+  );
+
+  return {
+    id: templateId,
+    name: current.name,
+    ownerEmail: null,
+    ownerUserId: userId,
+    sharedWithTeams,
+  };
 }
