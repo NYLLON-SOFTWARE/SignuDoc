@@ -8,6 +8,17 @@ release says when it does.
 
 ## [Unreleased]
 
+### Added
+
+- A template can be set up straight from a PDF, without an envelope.
+  Templates, New template: upload the PDF and name it, name who signs by
+  role ("Client", "Landlord") with the same signing order, approvers and
+  signing at the same time as on an envelope, then place the fields in the
+  same editor. Each step is saved as it goes. A template left before every
+  signer has a Signature field is listed as not ready, with what is missing
+  and a Finish setting up button. A migration adds `templates.fields_revision`
+  and `templates.pages`.
+
 ## [0.9.9] - 2026-12-08
 
 Thai works from end to end, senders can group checkboxes with a rule, signers

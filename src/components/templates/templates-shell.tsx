@@ -83,7 +83,15 @@ export function TemplatesShell({
 
   return (
     <div className="space-y-5">
-      <PageHeader description={pageDescription} title="Templates" />
+      <PageHeader
+        action={
+          <ShellButton className="min-h-11" href="/templates/new">
+            New template
+          </ShellButton>
+        }
+        description={pageDescription}
+        title="Templates"
+      />
 
       {templates.length === 0 ? (
         <section
@@ -100,11 +108,17 @@ export function TemplatesShell({
                 No templates yet
               </h2>
               <p className="text-[0.9375rem] leading-6 text-(--secondary)">
-                Open any document you have prepared or sent and choose Save as
-                template. Next time, you only name the people who sign.
+                Upload a PDF and place its fields once, or open any document you
+                have prepared or sent and choose Save as template. Next time,
+                you only name the people who sign.
               </p>
             </div>
-            <ShellButton href="/dashboard">Go to documents</ShellButton>
+            <div className="flex flex-wrap justify-center gap-3">
+              <ShellButton href="/templates/new">New template</ShellButton>
+              <ShellButton href="/dashboard" variant="secondary">
+                Go to documents
+              </ShellButton>
+            </div>
           </div>
         </section>
       ) : (
@@ -140,6 +154,12 @@ export function TemplatesShell({
                       </li>
                     ))}
                   </ul>
+                  {template.notReady ? (
+                    <p className="flex flex-wrap items-center gap-2 text-sm leading-6 text-(--secondary)">
+                      <span className="pill pill-warning">Not ready</span>
+                      {template.notReady}
+                    </p>
+                  ) : null}
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-2">
                   <button
@@ -153,19 +173,28 @@ export function TemplatesShell({
                   >
                     Delete
                   </button>
-                  <ShellButton
-                    className="min-h-11"
-                    href={`/templates/${template.id}/send-many`}
-                    variant="secondary"
-                  >
-                    Send to many
-                  </ShellButton>
-                  <ShellButton
-                    className="min-h-11"
-                    href={`/templates/${template.id}/use`}
-                  >
-                    Use template
-                  </ShellButton>
+                  {template.setUpHref ? (
+                    // Not ready to send, so the way on is to finish it.
+                    <ShellButton className="min-h-11" href={template.setUpHref}>
+                      Finish setting up
+                    </ShellButton>
+                  ) : (
+                    <>
+                      <ShellButton
+                        className="min-h-11"
+                        href={`/templates/${template.id}/send-many`}
+                        variant="secondary"
+                      >
+                        Send to many
+                      </ShellButton>
+                      <ShellButton
+                        className="min-h-11"
+                        href={`/templates/${template.id}/use`}
+                      >
+                        Use template
+                      </ShellButton>
+                    </>
+                  )}
                 </div>
               </li>
             ))}
