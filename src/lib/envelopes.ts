@@ -2110,9 +2110,10 @@ export async function listAllEnvelopesForAdmin(
 }
 
 /** Whose envelopes a list shows: the viewer's, their teams', or all. */
-type EnvelopeListScope = "all" | "mine" | "team";
+export type EnvelopeListScope = "all" | "mine" | "team";
 
-function envelopeListScopeClause(scope: EnvelopeListScope): string {
+/** SQL for the envelopes in a scope, where "$1" is the viewer's id. */
+export function envelopeListScopeClause(scope: EnvelopeListScope): string {
   switch (scope) {
     case "mine":
       return "user_id = $1";

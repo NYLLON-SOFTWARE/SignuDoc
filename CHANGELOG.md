@@ -8,6 +8,12 @@ release says when it does.
 
 ## [Unreleased]
 
+- A "Signing report" page shows how many of the envelopes sent in a period
+  were completed, declined, voided or expired, and the median and
+  80th-percentile time to complete them. It has the dashboard's Mine, My team
+  and Everyone's, for the same people. Envelopes that are still out are shown
+  apart and are not part of the completion rate. No migration.
+
 ## [0.9.9] - 2026-12-08
 
 Thai works from end to end, senders can group checkboxes with a rule, signers

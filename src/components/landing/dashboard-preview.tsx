@@ -72,7 +72,7 @@ export function LandingDashboardPreview() {
         <div className="flex items-center justify-between gap-4 py-4">
           <div className="flex min-w-0 items-center gap-7">
             <Brand href="/" />
-            <div className="hidden items-center gap-1 md:flex">
+            <div className="hidden items-center gap-1 lg:flex">
               {primaryNavItems.map((item) => (
                 <span
                   className={cn(
