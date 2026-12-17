@@ -25,7 +25,8 @@ export default async function SigningReportPage({
     report = session
       ? await getSigningReport(session.user.id, { period, scope })
       : null;
-  } catch {
+  } catch (error) {
+    console.error("[signing-report] Could not load the report:", error);
     report = null;
   }
 
