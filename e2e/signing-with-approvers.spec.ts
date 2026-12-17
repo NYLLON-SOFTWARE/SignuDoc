@@ -4,8 +4,8 @@ import { signInAsAdministrator } from "./support/admin-session";
 import { extractLink, waitForEmail } from "./support/outbox";
 import { writeSamplePdf } from "./support/sample-pdf";
 
-// Runs after signing-flow.spec.ts, which sets up the install and its
-// administrator. A signer signs, then an approver approves and that
+// The setup project (admin.setup.ts) creates the administrator.
+// A signer signs, then an approver approves and that
 // finishes the envelope.
 
 const SIGNER = { email: "sam.signer@example.com", name: "Sam Signer" };

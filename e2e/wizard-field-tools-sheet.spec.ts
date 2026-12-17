@@ -3,8 +3,7 @@ import { expect, test } from "@playwright/test";
 import { signInAsAdministrator } from "./support/admin-session";
 import { writeSamplePdf } from "./support/sample-pdf";
 
-// Runs after signing-flow.spec.ts, which sets up the install and its
-// administrator.
+// The setup project (admin.setup.ts) creates the administrator.
 
 test("on a short phone the Field tools sheet keeps Done in view, and Escape closes it", async ({
   page,

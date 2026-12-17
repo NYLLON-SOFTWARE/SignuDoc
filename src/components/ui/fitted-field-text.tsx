@@ -34,12 +34,14 @@ function horizontalPadding(element: HTMLElement): number {
  * cannot be measured, the size is estimated from the number of characters.
  */
 export function FittedFieldText({
+  "aria-hidden": ariaHidden,
   as = "span",
   className = "",
   maxPixels,
   style,
   text,
 }: {
+  "aria-hidden"?: boolean;
   as?: "p" | "span";
   className?: string;
   maxPixels: number;
@@ -90,6 +92,7 @@ export function FittedFieldText({
       ? fitFieldTextSize(text, maxPixels)
       : `min(${String(maxPixels)}px, 70cqh, ${sizeByWidth.toFixed(2)}px)`;
   const props = {
+    "aria-hidden": ariaHidden,
     className: `field-fit-text ${className}`,
     style: { ...style, fontSize },
   };

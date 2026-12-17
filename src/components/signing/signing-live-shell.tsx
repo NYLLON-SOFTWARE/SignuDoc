@@ -1,14 +1,16 @@
 "use client";
 
-import { DownloadIcon } from "lucide-react";
+import { ChevronDownIcon, DownloadIcon } from "lucide-react";
 import Image from "next/image";
 import {
   type PointerEvent as ReactPointerEvent,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 
 import {
   PdfPageCanvas,
@@ -1154,7 +1156,7 @@ export function SigningLiveShell({
       event,
       scrollContainer: paperGridRef.current,
       shouldIgnoreTarget: (target) =>
-        Boolean(target.closest("[data-signing-field='true']")),
+        Boolean(target.closest("[data-signing-field='true'], [role='dialog']")),
       zoomLevel,
     });
   }
@@ -1935,6 +1937,166 @@ function SigningToolbarStatus({
   );
 }
 
+function SignerFieldEditor({
+  error,
+  field,
+  onChange,
+  value,
+}: {
+  error: string | null;
+  field: SigningCurrentField;
+  onChange: (value: string) => void;
+  value: string;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const [previewMaxPixels, setPreviewMaxPixels] = useState(14);
+  const [needsSheet, setNeedsSheet] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [focused, setFocused] = useState(false);
+
+  useLayoutEffect(() => {
+    const element = box.current;
+    if (!element) return;
+
+    const mobile = window.matchMedia("(pointer: coarse), (max-width: 767px)");
+    const update = () => {
+      const { height, width } = element.getBoundingClientRect();
+      // Allow 24 by 80 pixels inside the mobile field's 1px border.
+      setPreviewMaxPixels(mobile.matches ? 16 : 14);
+      setNeedsSheet(mobile.matches && (height < 26 || width < 82));
+    };
+
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    mobile.addEventListener("change", update);
+    return () => {
+      observer.disconnect();
+      mobile.removeEventListener("change", update);
+    };
+  }, []);
+
+  const label = getFieldLabel(field);
+  const id = `signing-field-${field.id}`;
+  const dropdown = field.type === "dropdown";
+  const placeholder = dropdown
+    ? field.required
+      ? "Choose one"
+      : "No answer"
+    : field.type === "number"
+      ? "Number"
+      : label;
+  const preview = (
+    <FittedFieldText
+      aria-hidden
+      className={`pointer-events-none absolute inset-0 flex items-center whitespace-nowrap px-1 leading-none ${dropdown ? "pr-5" : ""} ${value ? "text-(--fg)" : "text-(--secondary)"}`}
+      maxPixels={previewMaxPixels}
+      text={value || (shouldShowInlineFieldLabel(field) ? placeholder : "")}
+    />
+  );
+  const control = {
+    "aria-describedby": !open && error ? `${id}-error` : undefined,
+    "aria-invalid": error ? true : undefined,
+    "aria-label": label,
+    className: open
+      ? "field-input min-h-[48px] text-[16px] leading-5"
+      : `block h-full w-full appearance-none border-none bg-transparent py-0 text-sm outline-none pointer-coarse:text-[16px] max-[768px]:text-[16px] ${dropdown ? "cursor-pointer bg-size-[0.75rem] bg-position-[right_0.25rem_center] pr-5 pl-1.5" : "px-2 placeholder:text-(--placeholder) pointer-coarse:px-1 max-[768px]:px-1"} ${!focused ? "text-transparent" : dropdown && !value ? "text-(--secondary)" : "text-(--fg)"}`,
+    id,
+    name: id,
+    onBlur: () => setFocused(false),
+    onFocus: () => setFocused(!open),
+    value,
+  };
+  const editor = dropdown ? (
+    <select {...control} onChange={(event) => onChange(event.target.value)}>
+      <option value="">{placeholder}</option>
+      {(field.options ?? []).map((option) => (
+        <option key={option} value={option}>
+          {option}
+        </option>
+      ))}
+    </select>
+  ) : (
+    <input
+      {...control}
+      autoComplete={field.type === "number" ? "off" : undefined}
+      inputMode={field.type === "number" ? "decimal" : undefined}
+      onChange={(event) => onChange(event.target.value)}
+      onKeyDown={(event) => {
+        if (open && event.key === "Enter" && !event.nativeEvent.isComposing) {
+          event.preventDefault();
+          setOpen(false);
+        }
+      }}
+      placeholder={
+        open || (focused && shouldShowInlineFieldLabel(field))
+          ? placeholder
+          : ""
+      }
+    />
+  );
+
+  return (
+    <div
+      className={`field-box absolute z-2 overflow-hidden rounded-[0.375rem] border-2 focus-within:bg-white pointer-coarse:border max-[768px]:border ${
+        error
+          ? "border-(--danger) bg-(--danger-soft)"
+          : "border-(--accent) bg-[rgb(var(--accent-rgb)/0.07)]"
+      }`}
+      data-signing-field="true"
+      ref={box}
+      style={getFieldFrame(field)}
+      title={error ?? undefined}
+    >
+      {/* Keep the current editor mounted until inline blur or dialog close. */}
+      {open || (needsSheet && !focused) ? (
+        <button
+          aria-haspopup="dialog"
+          aria-label={value ? `${label}: ${value}` : label}
+          className="block h-full w-full text-left"
+          onClick={(event) => {
+            // Safari does not focus tapped buttons. Capture it for DialogFrame,
+            // then focus the mounted control while the tap is still active.
+            event.currentTarget.focus();
+            flushSync(() => setOpen(true));
+            document.getElementById(id)?.focus();
+          }}
+          type="button"
+        >
+          {preview}
+          {dropdown && (
+            <ChevronDownIcon
+              aria-hidden
+              className="absolute top-1/2 right-1 size-3 max-h-full -translate-y-1/2"
+            />
+          )}
+        </button>
+      ) : (
+        <>
+          {editor}
+          {!focused && preview}
+          {error && (
+            <span className="sr-only" id={`${id}-error`}>
+              {error}
+            </span>
+          )}
+        </>
+      )}
+      {open && (
+        <DialogFrame
+          description={error ?? (field.required ? "Required" : "Optional")}
+          fallbackFocusId={id}
+          onClose={() => setOpen(false)}
+          title={label}
+        >
+          {editor}
+          <ShellButton onClick={() => setOpen(false)}>Done</ShellButton>
+        </DialogFrame>
+      )}
+    </div>
+  );
+}
+
 function CurrentSignerField({
   checkboxValue,
   field,
@@ -1964,7 +2126,6 @@ function CurrentSignerField({
   tooLongMessage?: string | null;
 }) {
   const frame = getFieldFrame(field);
-  const showInlineLabel = shouldShowInlineFieldLabel(field);
 
   if (field.type === "signature" || field.type === "initials") {
     return (
@@ -2040,87 +2201,18 @@ function CurrentSignerField({
     );
   }
 
-  if (field.type === "text") {
+  if (
+    field.type === "text" ||
+    field.type === "number" ||
+    field.type === "dropdown"
+  ) {
     return (
-      <div
-        className={`absolute z-2 overflow-hidden rounded-[0.375rem] border-2 focus-within:bg-white ${
-          tooLongMessage
-            ? "border-(--danger) bg-(--danger-soft)"
-            : "border-(--accent) bg-[rgb(var(--accent-rgb)/0.07)]"
-        }`}
-        data-signing-field="true"
-        style={frame}
-        title={tooLongMessage ?? undefined}
-      >
-        <input
-          aria-invalid={tooLongMessage ? true : undefined}
-          aria-label={getFieldLabel(field)}
-          className="h-full w-full border-none bg-transparent px-2 text-sm text-(--fg) outline-none placeholder:text-(--placeholder)"
-          id={`signing-field-${field.id}`}
-          name={`signing-field-${field.id}`}
-          onChange={(event) => onTextChange(event.target.value)}
-          placeholder={showInlineLabel ? getFieldLabel(field) : ""}
-          value={textValue}
-        />
-      </div>
-    );
-  }
-
-  if (field.type === "number") {
-    return (
-      <div
-        className={`absolute z-2 overflow-hidden rounded-[0.375rem] border-2 focus-within:bg-white ${
-          isInvalid
-            ? "border-(--danger) bg-(--danger-soft)"
-            : "border-(--accent) bg-[rgb(var(--accent-rgb)/0.07)]"
-        }`}
-        data-signing-field="true"
-        style={frame}
-        title={tooLongMessage ?? (isInvalid ? NUMBER_ENTRY_MESSAGE : undefined)}
-      >
-        <input
-          aria-invalid={isInvalid ? true : undefined}
-          aria-label={getFieldLabel(field)}
-          autoComplete="off"
-          className="h-full w-full border-none bg-transparent px-2 text-sm text-(--fg) outline-none placeholder:text-(--placeholder)"
-          id={`signing-field-${field.id}`}
-          inputMode="decimal"
-          name={`signing-field-${field.id}`}
-          onChange={(event) => onTextChange(event.target.value)}
-          placeholder={showInlineLabel ? "Number" : ""}
-          value={textValue}
-        />
-      </div>
-    );
-  }
-
-  if (field.type === "dropdown") {
-    return (
-      <div
-        className="absolute z-2 overflow-hidden rounded-[0.375rem] border-2 border-(--accent) bg-[rgb(var(--accent-rgb)/0.07)] focus-within:bg-white"
-        data-signing-field="true"
-        style={frame}
-      >
-        <select
-          aria-label={getFieldLabel(field)}
-          className={`h-full w-full cursor-pointer border-none bg-transparent bg-size-[0.75rem] bg-position-[right_0.25rem_center] pr-5 pl-1.5 text-sm outline-none ${
-            textValue ? "text-(--fg)" : "text-(--secondary)"
-          }`}
-          id={`signing-field-${field.id}`}
-          name={`signing-field-${field.id}`}
-          onChange={(event) => onTextChange(event.target.value)}
-          value={textValue}
-        >
-          <option value="">
-            {field.required ? "Choose one" : "No answer"}
-          </option>
-          {(field.options ?? []).map((option) => (
-            <option key={option} value={option}>
-              {option}
-            </option>
-          ))}
-        </select>
-      </div>
+      <SignerFieldEditor
+        field={field}
+        error={tooLongMessage ?? (isInvalid ? NUMBER_ENTRY_MESSAGE : null)}
+        onChange={onTextChange}
+        value={textValue}
+      />
     );
   }
 
@@ -2794,11 +2886,13 @@ function SignatureDrawCanvas({
 function DialogFrame({
   children,
   description,
+  fallbackFocusId,
   onClose,
   title,
 }: {
   children: ReactNode;
   description: string;
+  fallbackFocusId?: string;
   onClose: () => void;
   title: string;
 }) {
@@ -2823,6 +2917,13 @@ function DialogFrame({
           ) {
             event.preventDefault();
             returnFocusTarget.focus();
+          } else if (fallbackFocusId) {
+            // A resize can replace the trigger with an inline editor.
+            const editor = document.getElementById(fallbackFocusId);
+            if (editor) {
+              event.preventDefault();
+              editor.focus();
+            }
           }
         }}
         showCloseButton={false}

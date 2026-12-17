@@ -1,5 +1,6 @@
 import {
   type Browser,
+  devices,
   expect,
   type Locator,
   type Page,
@@ -9,9 +10,6 @@ import {
 import { signInAsAdministrator } from "./support/admin-session";
 import { extractLink, waitForEmail } from "./support/outbox";
 import { writeSamplePdf } from "./support/sample-pdf";
-
-// Runs after signing-flow.spec.ts, which sets up the install and its
-// administrator.
 
 const SIGNER_EMAIL = "sam.small@example.com";
 
@@ -124,14 +122,21 @@ test("a small date box still shows its label and its date", async ({
 });
 
 /** Opens a signer's invitation and agrees to sign electronically. */
-async function openInvitation(browser: Browser, email: string) {
+async function openInvitation(browser: Browser, email: string, mobile = false) {
   const invitation = await waitForEmail({
     template: "signing_invitation",
     to: email,
   });
-  const context = await browser.newContext({
-    viewport: { height: 900, width: 1440 },
-  });
+  const context = await browser.newContext(
+    mobile
+      ? {
+          ...devices[
+            browser.browserType().name() === "webkit" ? "iPhone 13" : "Pixel 5"
+          ],
+          viewport: { height: 800, width: 360 },
+        }
+      : { viewport: { height: 900, width: 1440 } },
+  );
   const signerPage = await context.newPage();
 
   await signerPage.goto(extractLink(invitation.text, "/sign/"));
@@ -148,6 +153,195 @@ async function openInvitation(browser: Browser, email: string) {
 
   return { context, signerPage };
 }
+
+async function sendSmallAnswers(page: Page, email: string, pdfPath: string) {
+  await signInAsAdministrator(page);
+  await page.goto("/envelopes/new");
+  await page.getByLabel("Envelope title").fill("Small answers");
+  await page
+    .getByLabel("Upload PDF")
+    .setInputFiles(await writeSamplePdf(pdfPath));
+  await page.getByRole("button", { name: "Next ->" }).click();
+  await page.getByLabel("Signer 1 name").fill("Sam Small");
+  await page.getByLabel("Signer 1 email").fill(email);
+  await page.getByRole("button", { name: "Next →" }).click();
+  await expect(page).toHaveURL(/\/prepare$/);
+
+  const place = async (tool: string, y: number) => {
+    await page.getByRole("button", { exact: true, name: tool }).first().click();
+    const target = page.getByLabel(`Place ${tool} on page 1`);
+    const box = (await target.boundingBox())!;
+    await target.click({ position: { x: box.width * 0.4, y: box.height * y } });
+    await expect(page.getByRole("status")).toHaveText("Saved");
+  };
+
+  await place("Signature", 0.2);
+  await place("Text", 0.35);
+  const textBox = (await page
+    .getByRole("button", { name: "Sam Small · Text" })
+    .boundingBox())!;
+  await dragBy(
+    page,
+    page.getByRole("button", { name: "Resize Text field from bottom-right" }),
+    0,
+    -textBox.height * 0.55,
+  );
+  await expect(page.getByRole("status")).toHaveText("Saved");
+  await place("Number", 0.5);
+  await place("Date", 0.75);
+  await place("Name", 0.85);
+  await place("Dropdown", 0.65);
+  await page.getByRole("textbox", { name: "Choices" }).fill("Monthly\nYearly");
+  await page.getByRole("button", { name: "Next →" }).click();
+  await page.getByRole("button", { name: "Send envelope" }).click();
+  const confirmation = page.getByRole("dialog", {
+    name: "Send this envelope?",
+  });
+  await confirmation.getByRole("checkbox").check();
+  await confirmation.getByRole("button", { name: "Send now" }).click();
+  await expect(page).toHaveURL(/\/envelopes\/[^/]+$/);
+}
+
+test("mobile signing keeps small answers visible during and after editing", async ({
+  browser,
+  browserName,
+  baseURL,
+}, testInfo) => {
+  const email = `small-${browserName}-${testInfo.retry}-${Date.now()}@example.com`;
+
+  // Mouse resizing needs a desktop pointer as well as a wide viewport.
+  const sender = await browser.newContext({
+    ...devices[browserName === "webkit" ? "Desktop Safari" : "Desktop Chrome"],
+    baseURL,
+    viewport: { height: 900, width: 1440 },
+  });
+  try {
+    await sendSmallAnswers(
+      await sender.newPage(),
+      email,
+      testInfo.outputPath("answers.pdf"),
+    );
+  } finally {
+    await sender.close();
+  }
+
+  const { context, signerPage } = await openInvitation(browser, email, true);
+  const stamps = signerPage.locator("[data-signing-field] p");
+  await expect(stamps.filter({ hasText: "Sam Small" })).toBeVisible();
+  await expect(
+    stamps.filter({ hasText: /^[A-Z][a-z]+ \d{1,2}, \d{4}$/ }),
+  ).toBeVisible();
+
+  for (const [label, value] of [
+    ["Enter text", "42 Maple"],
+    ["Enter a number", "12.5"],
+    ["Choose one", "Yearly"],
+  ]) {
+    const trigger = signerPage.getByRole("button", {
+      name: new RegExp(`^${label}`),
+    });
+    await expect(trigger).toBeVisible();
+    await trigger.tap();
+    const dialog = signerPage.getByRole("dialog", { name: label });
+    const control = dialog.getByLabel(label, { exact: true });
+    await expect(control).toBeFocused();
+    await expect(control).toHaveCSS("font-size", "16px");
+    expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    if (label === "Choose one") {
+      await control.selectOption(value);
+    } else {
+      if (label === "Enter a number") {
+        await expect(control).toHaveAttribute("inputmode", "decimal");
+        await control.fill("12,5");
+        await expect(control).toHaveAttribute("aria-invalid", "true");
+      }
+      await control.fill(value);
+    }
+    await expect(control).toHaveValue(value);
+    await expect(control).toBeVisible();
+    await expect(control).not.toHaveCSS("color", "rgba(0, 0, 0, 0)");
+    await dialog.getByRole("button", { name: "Done" }).tap();
+    await expect(trigger).toBeFocused();
+    const answer = trigger.getByText(value, { exact: true });
+    await expect(answer).toBeVisible();
+    await expect
+      .poll(() =>
+        answer.evaluate(
+          (element) =>
+            element.scrollWidth <= element.clientWidth + 1 &&
+            element.scrollHeight <= element.clientHeight + 1,
+        ),
+      )
+      .toBe(true);
+  }
+
+  await test.step("edit a small field while the document is zoomed in", async () => {
+    await signerPage.getByRole("button", { name: "Zoom in" }).tap();
+    await expect(signerPage.getByText("110%", { exact: true })).toBeVisible();
+    const trigger = signerPage.getByRole("button", { name: /^Enter text/ });
+    await expect(trigger).toBeVisible();
+    await trigger.tap();
+    const dialog = signerPage.getByRole("dialog", { name: "Enter text" });
+    const input = dialog.getByRole("textbox");
+    await input.tap();
+    await input.fill("Oak St");
+    await input.press("Enter");
+    await expect(dialog).toBeHidden();
+    await expect(trigger.getByText("Oak St", { exact: true })).toBeVisible();
+    await trigger.tap();
+    await expect(input).toHaveValue("Oak St");
+    await dialog.getByRole("button", { name: "Done" }).tap();
+  });
+  const signingUrl = signerPage.url();
+  await context.close();
+
+  if (browserName === "chromium") {
+    await test.step("inline editing survives a change to a narrow viewport", async () => {
+      const desktop = await browser.newPage({
+        viewport: { width: 1440, height: 900 },
+      });
+      await desktop.goto(signingUrl);
+      const number = desktop.getByRole("textbox", { name: "Enter a number" });
+      const field = desktop
+        .locator("[data-signing-field]")
+        .filter({ has: number });
+      await expect(field.locator(".field-fit-text")).toHaveAttribute(
+        "aria-hidden",
+        "true",
+      );
+      await expect(field).toHaveCSS("border-top-width", "2px");
+      await number.fill("12,5");
+      await expect(number).toHaveCSS("font-size", "14px");
+      await expect(number).toHaveCSS("padding-left", "8px");
+      await expect(number).toHaveAccessibleDescription(
+        "Enter a number, such as 1250 or 12.5.",
+      );
+      await desktop.setViewportSize({ width: 360, height: 800 });
+      await expect(
+        desktop.getByRole("button", { name: /^Enter text/ }),
+      ).toBeVisible();
+      await expect(number).toBeFocused();
+      await expect(number).toHaveCSS("font-size", "16px");
+      await number.fill("12.5");
+      await number.blur();
+      const trigger = desktop.getByRole("button", {
+        name: "Enter a number: 12.5",
+      });
+      await trigger.click();
+      const dialog = desktop.getByRole("dialog", { name: "Enter a number" });
+      const input = dialog.getByRole("textbox");
+      await expect(input).toBeFocused();
+      await desktop.setViewportSize({ width: 1440, height: 900 });
+      await expect(dialog).toBeVisible();
+      await expect(input).toBeFocused();
+      await input.press("Enter");
+      await expect(dialog).toBeHidden();
+      await expect(number).toBeFocused();
+      await expect(number).toHaveValue("12.5");
+      await desktop.close();
+    });
+  }
+});
 
 // Chinese and Japanese characters are about twice as wide as Latin ones.
 const LONG_JAPANESE_NAME = "長谷川左衛門太郎右衛門之助介之丞山田花子";

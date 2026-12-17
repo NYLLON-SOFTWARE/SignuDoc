@@ -3,8 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { signInAsAdministrator } from "./support/admin-session";
 import { writeSamplePdf } from "./support/sample-pdf";
 
-// Runs after signing-flow.spec.ts, which sets up the install and its
-// administrator.
+// The setup project (admin.setup.ts) creates the administrator.
 
 // The sender is in Detroit. The server, as on any deployment, is not.
 test.use({ timezoneId: "America/Detroit" });

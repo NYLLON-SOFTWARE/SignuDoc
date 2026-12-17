@@ -6,6 +6,12 @@ import {
   e2eOutboxDir,
   e2eSetupToken,
 } from "../playwright.config";
+import {
+  ORGANIZATION_NAME,
+  signInAsAdministrator,
+  supportEmail,
+  watchForContentSecurityPolicyViolations,
+} from "./support/admin-session";
 import { extractLink, extractLinks, waitForEmail } from "./support/outbox";
 import { totpCode } from "./support/totp";
 import { startEmbedParent } from "./support/embed-parent";
@@ -17,8 +23,6 @@ import {
 } from "./support/webhook-receiver";
 
 const PASSWORD = "correct horse battery staple 42";
-// The ampersand is on purpose: the name goes into HTML emails and page titles.
-const ORGANIZATION_NAME = "Harbour & Finch Legal";
 // The accent and the em dash are on purpose: download file names are built
 // from the title, and a header value cannot carry the em dash as it is.
 const ENVELOPE_TITLE = "Façade works agreement — phase 1";
@@ -38,16 +42,6 @@ function readAccentColor(page: Page): Promise<string> {
   );
 }
 
-function watchForContentSecurityPolicyViolations(page: Page, sink: string[]) {
-  page.on("console", (message) => {
-    const text = message.text();
-
-    if (/content security policy/i.test(text)) {
-      sink.push(text);
-    }
-  });
-}
-
 async function expectPdfResponse(response: {
   body(): Promise<Buffer>;
   headers(): Record<string, string>;
@@ -59,15 +53,12 @@ async function expectPdfResponse(response: {
   expect((await response.body()).subarray(0, 5).toString()).toBe("%PDF-");
 }
 
-test("a new install is set up, a sender sends a PDF and a recipient signs it", async ({
+test("a sender sends a PDF and a recipient signs it", async ({
   baseURL,
   browser,
   page,
 }, testInfo) => {
   const runId = String(Date.now());
-  const adminEmail = `admin+${runId}@example.com`;
-  // Not the administrator's own address, so the two cannot be mixed up.
-  const supportEmail = `help+${runId}@example.com`;
   const senderEmail = `sender+${runId}@example.com`;
   const outsiderEmail = `outsider+${runId}@elsewhere.example`;
   const signerEmail = `signer+${runId}@example.com`;
@@ -78,7 +69,7 @@ test("a new install is set up, a sender sends a PDF and a recipient signs it", a
 
   watchForContentSecurityPolicyViolations(page, cspViolations);
 
-  await test.step("the first visitor sets the site up", async () => {
+  await test.step("the administrator customizes the site", async () => {
     const adminContext = await browser.newContext({
       viewport: { height: 900, width: 1440 },
     });
@@ -86,70 +77,10 @@ test("a new install is set up, a sender sends a PDF and a recipient signs it", a
 
     watchForContentSecurityPolicyViolations(adminPage, cspViolations);
 
-    // Until someone has set it up, every front door leads to the setup page
-    // and nobody can create an ordinary account.
-    for (const frontDoor of ["/", "/login", "/signup"]) {
-      await adminPage.goto(frontDoor);
-      await expect(adminPage).toHaveURL(/\/setup$/);
-    }
-
-    const earlySignup = await adminContext.request.post(
-      "/api/auth/sign-up/email",
-      {
-        data: {
-          email: outsiderEmail,
-          name: "Olive Outsider",
-          password: PASSWORD,
-        },
-        headers: { origin: new URL(adminPage.url()).origin },
-      },
-    );
-
-    expect(earlySignup.status()).toBe(403);
-    expect(await earlySignup.json()).toMatchObject({ code: "setup_required" });
-
-    await adminPage.getByLabel("Organization name").fill(ORGANIZATION_NAME);
-    await adminPage.getByLabel("Your name").fill("Ada Admin");
-    await adminPage.getByLabel("Your email").fill(adminEmail);
-    await adminPage.getByLabel("Password").fill(PASSWORD);
-
-    // Setup does not finish without an address people can write to for
-    // help. Nothing stands in for it, the administrator's own included.
-    await adminPage.getByLabel("Setup token").fill(e2eSetupToken);
-    await adminPage.getByRole("button", { name: "Finish setup" }).click();
-    await expect(
-      adminPage.getByText(
-        "Enter an email address people can write to for help",
-      ),
-    ).toBeVisible();
-    await expect(adminPage).toHaveURL(/\/setup$/);
-    await adminPage.getByLabel("Support email").fill(supportEmail);
-
-    // The deployment sets SETUP_TOKEN, so knowing the URL is not enough.
-    await adminPage.getByLabel("Setup token").fill("not the token");
-    await adminPage.getByRole("button", { name: "Finish setup" }).click();
-    await expect(
-      adminPage.getByText("This is not the setup token for this site"),
-    ).toBeVisible();
-
-    await adminPage.getByLabel("Setup token").fill(e2eSetupToken);
-    await adminPage.getByRole("button", { name: "Finish setup" }).click();
-
-    // Setup ends signed in, on the administrator's settings.
-    await expect(adminPage).toHaveURL(/\/settings#organization$/);
-    await expect(
-      adminPage.getByRole("link", { exact: true, name: ORGANIZATION_NAME }),
-    ).toBeVisible();
-    await expect(adminPage.getByLabel("Organization name")).toHaveValue(
-      ORGANIZATION_NAME,
-    );
-    await expect(adminPage.getByLabel("Support address")).toHaveValue(
-      supportEmail,
-    );
-    // The starting sign-up rule is the administrator's own email domain.
-    await expect(adminPage.getByLabel("Email domains")).toHaveValue(
-      "example.com",
-    );
+    const adminEmail = await signInAsAdministrator(adminPage);
+    await adminPage.goto("/settings#organization");
+    // The file input is server-rendered. Wait for the settings form to
+    // hydrate and fetch its email status before dispatching a file change.
     await expect(
       adminPage.getByText("Emails are being captured, not sent"),
     ).toBeVisible();

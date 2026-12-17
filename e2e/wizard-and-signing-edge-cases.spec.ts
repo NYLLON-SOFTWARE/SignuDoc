@@ -10,8 +10,7 @@ import { signInAsAdministrator } from "./support/admin-session";
 import { extractLink, waitForEmail } from "./support/outbox";
 import { writeSamplePdf } from "./support/sample-pdf";
 
-// Runs after signing-flow.spec.ts, which sets up the install and its
-// administrator.
+// The setup project (admin.setup.ts) creates the administrator.
 
 async function startEnvelope(
   page: Page,

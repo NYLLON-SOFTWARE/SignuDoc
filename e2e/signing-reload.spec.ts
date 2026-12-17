@@ -4,8 +4,7 @@ import { signInAsAdministrator } from "./support/admin-session";
 import { extractLink, waitForEmail } from "./support/outbox";
 import { writeSamplePdf } from "./support/sample-pdf";
 
-// Runs after signing-flow.spec.ts, which sets up the install and its
-// administrator.
+// The setup project (admin.setup.ts) creates the administrator.
 
 const SIGNER_EMAIL = "reese.reload@example.com";
 const ANSWER = "One answer before refresh";

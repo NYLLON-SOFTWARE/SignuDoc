@@ -3,8 +3,7 @@ import { expect, test } from "@playwright/test";
 import { signInAsAdministrator } from "./support/admin-session";
 import { writeSamplePdf } from "./support/sample-pdf";
 
-// Runs after signing-flow.spec.ts, which sets up the install and its
-// administrator.
+// The setup project (admin.setup.ts) creates the administrator.
 
 // 120 letters with no space: a title the form accepts, and one word the
 // confirmation dialog has to break.

@@ -34,11 +34,23 @@ export default defineConfig({
   globalSetup: "./e2e/global-setup.ts",
   projects: [
     {
+      name: "setup",
+      testMatch: "**/admin.setup.ts",
+    },
+    {
       name: "chromium",
+      dependencies: ["setup"],
       use: {
         ...devices["Desktop Chrome"],
         viewport: { height: 900, width: 1440 },
       },
+    },
+    {
+      name: "mobile-webkit",
+      dependencies: ["setup"],
+      testMatch: "**/small-field-text.spec.ts",
+      grep: /mobile signing/,
+      use: { ...devices["iPhone 13"] },
     },
   ],
   reporter: process.env.CI ? [["github"], ["list"]] : "list",

@@ -5,8 +5,7 @@ import { e2eDatabaseUrl } from "../playwright.config";
 import { signInAsAdministrator } from "./support/admin-session";
 import { writeSamplePdf } from "./support/sample-pdf";
 
-// Runs after signing-flow.spec.ts, which sets up the install and its
-// administrator.
+// The setup project (admin.setup.ts) creates the administrator.
 
 const TITLE = "SAMPLE - Supplier Agreement (view while out)";
 const SIGNER_EMAIL = "valentina.view@example.com";
